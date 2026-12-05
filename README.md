@@ -101,6 +101,7 @@ Setup (one-time): a fine-grained PAT scoped to `Adam-S-Daniel/adamdaniel.ai` wit
 
 ## Guides
 
+- [Claude Duet channels](./docs/claude-duet-channels.md) — how Duet's channels map to projects and sessions, with what was observed versus inferred.
 - [Portable memory across machines](./docs/portable-memory.md) — why auto memory is machine-local by default, the startup index limits, and why relocating it into the repo via `autoMemoryDirectory` is not recommended.
 
 ## Sourcing conventions
