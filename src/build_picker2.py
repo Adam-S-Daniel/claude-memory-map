@@ -237,6 +237,8 @@ function compose(sel){
     flows.push(edge('duet_memory'));
     flows.push(edge('duet_notes'));
     flows.push(edge('duet_search'));
+    // observed on this account: Duet sessions run as project sessions over the project's memory
+    if (pjAny) flows.push(edge('duet_project_memory'));
   }
   if (pjAny){
     flows.push(edge('pji_to_proj'));

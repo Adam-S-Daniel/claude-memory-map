@@ -119,6 +119,21 @@ any other number or any month appears.
 - A label copied from the data (an entrypoint, an attachment type, a runtime kind)
   is published only when it is a short lowercase token; anything else becomes `other`.
 
+## On the map
+
+An edge of the map whose label ends in "(observed)" carries an `observed` key in
+[`data/model.json`](../data/model.json), alone or beside its quote. A key of the
+form `observed-memory:<surface>@<side>:<store>.<mode>` (or `...:flag.<flag>`)
+points into the public file, and `tests/tests_model.js` fails unless the file
+shows it. Edges backed this way:
+
+- `ptl_side`: a project thread on a device loaded that side's user CLAUDE.md
+  and auto memory index (WSL and Windows).
+- `duet_memory`: Duet wrote and read the memory tool's `/account/` folder.
+- `duet_project_memory` (drawn when Duet and a Projects surface are both
+  picked): Duet sessions were handed the project's memory block and wrote its
+  `/channel_private/` folder.
+
 ## Findings from the first real run
 
 Every statement below is marked **observed** or **inferred**. "Not observed" is
