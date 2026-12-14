@@ -114,7 +114,7 @@ Every store, edge, and term traces to documented vanilla behavior in Anthropic's
 
 ### Checking the map against Anthropic's pages
 
-[`data/sources.json`](./data/sources.json) lists each sentence the map quotes or relies on, the page it comes from and the part of the map it backs. `npm run check:sources` fetches those pages and exits 1 when a sentence is gone, naming what it backed, so a changed product fact gets noticed. It needs the network and is run by hand; `npm run test:sources` is the offline half that CI runs. When a check fails, re-read the page, then fix the map or the registry.
+[`data/sources.json`](./data/sources.json) lists each sentence the map quotes or relies on, the page it comes from and the part of the map it backs. `npm run check:sources` fetches those pages and exits 1 when a sentence is gone, naming what it backed, so a changed product fact gets noticed. It needs the network, so CI does not run it; [`source-check.yml`](./.github/workflows/source-check.yml) runs it every day instead. A gone sentence opens one issue labeled `source-check` at once, a page that can't be fetched opens it only on the second run in a row, and a clean run closes it. `npm run test:sources` is the offline half that CI runs, and it covers that issue logic too. When a check fails, re-read the page, then fix the map or the registry.
 
 ## License
 
