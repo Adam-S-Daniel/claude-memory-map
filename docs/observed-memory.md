@@ -139,10 +139,13 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
    the skills listing (about 7,950 sessions), SessionStart hook context (about
    1,350 sessions with a hook result), nested CLAUDE.md loaded when a file under a
    folder is touched (about 500), and MCP server instructions (about 3,900).
-9. **A team memory folder in the sandbox** (a path under `/memory/team/`).
-   Observed: 198 of 526 cloud project threads read it and 191 wrote it. It is the
-   most-written store in the data and is in no table of the model. What it is
-   (who else reads it, how long it lives) is not shown by the transcripts.
+9. **A team memory folder in the sandbox** (a `memory/team/` folder under the
+   sandbox's temporary directory, holding Markdown notes, an index file and an
+   archive folder). Observed: 198 of 526 cloud project threads read it and 191
+   wrote it, mostly with shell commands. It is the most-written store in the data
+   and is in no table of the model. Not shown by the transcripts: whether the
+   product or the account's own instructions set this path, who else reads it and
+   how long it lives.
 10. **Not observed anywhere:** a `.claude/rules` file loaded (0 sessions), a user
     preferences block (0) and a `user_memory` block (0). Inferred: preferences and
     chat memory travel in the system prompt, which no transcript records, so this
