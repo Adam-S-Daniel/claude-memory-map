@@ -217,7 +217,7 @@ function compose(sel){
       if (cwRemoteProject) rInner.push('    '+node('C6R'));
       if (cwRemoteNoproj)  rInner.push('    '+node('C7R'));
       sgs.add('CWR');
-      groups.push(`  subgraph CWR["Remote sessions — run on Anthropic's servers (beta, the default)"]\n  direction TB\n`+rInner.join('\n')+'\n  end');
+      groups.push(`  subgraph CWR["Remote sessions — run in the cloud, on Anthropic's servers"]\n  direction TB\n`+rInner.join('\n')+'\n  end');
     }
     if (cwLocal){
       const lInner = [];

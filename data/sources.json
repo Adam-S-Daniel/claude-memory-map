@@ -6,42 +6,108 @@
       "id": "memory-help",
       "url": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
       "quotes": [
-        { "id": "cowork-cloud-shared-memory", "shown": true, "backs": "Cowork in the cloud reads and writes account memory; local Cowork sessions do not",
-          "text": "Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don't use memory." },
-        { "id": "duet-uses-memory", "shown": true, "backs": "Claude Duet reads and writes account memory",
-          "text": "also uses and adds to your memory" },
-        { "id": "duet-working-notes", "shown": true, "backs": "Duet working notes store",
-          "text": "also keeps some working notes that don't appear in Settings." },
-        { "id": "project-uses-account-memory", "shown": true, "backs": "Project chats use account memory alongside project memory",
-          "text": "While working in a project, Claude uses the project's memory alongside your memory from chats outside of projects" },
-        { "id": "use-account-memory-toggle", "shown": true, "backs": "The toggle that keeps a project's memory separate",
-          "text": "Use account memory" },
-        { "id": "project-own-memory", "shown": false, "backs": "Project memory store, one per project",
-          "text": "Each project has its own memory." }
+        {
+          "id": "cowork-cloud-shared-memory",
+          "shown": true,
+          "backs": "Cowork in the cloud reads and writes account memory; local Cowork sessions do not",
+          "text": "Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don't use memory."
+        },
+        {
+          "id": "duet-uses-memory",
+          "shown": true,
+          "backs": "Claude Duet reads and writes account memory",
+          "text": "also uses and adds to your memory"
+        },
+        {
+          "id": "duet-working-notes",
+          "shown": true,
+          "backs": "Duet working notes store",
+          "text": "also keeps some working notes that don't appear in Settings."
+        },
+        {
+          "id": "project-uses-account-memory",
+          "shown": true,
+          "backs": "Project chats use account memory alongside project memory",
+          "text": "While working in a project, Claude uses the project's memory alongside your memory from chats outside of projects"
+        },
+        {
+          "id": "use-account-memory-toggle",
+          "shown": true,
+          "backs": "The toggle that keeps a project's memory separate",
+          "text": "Use account memory"
+        },
+        {
+          "id": "project-own-memory",
+          "shown": false,
+          "backs": "Project memory store, one per project",
+          "text": "Each project has its own memory."
+        }
       ]
     },
     {
       "id": "one-claude-help",
       "url": "https://support.claude.com/en/articles/16761823",
       "quotes": [
-        { "id": "global-instructions-folded", "shown": false, "backs": "No separate Cowork global instructions store",
-          "text": "The Cowork Global instructions setting is now part of Instructions for Claude" }
+        {
+          "id": "global-instructions-folded",
+          "shown": false,
+          "backs": "No separate Cowork global instructions store",
+          "text": "The Cowork Global instructions setting is now part of Instructions for Claude"
+        },
+        {
+          "id": "single-entry-point",
+          "shown": true,
+          "backs": "Cowork and chat are one experience; the Cowork card's rows are a memory split, not a product split",
+          "text": "Cowork and chat are merged into a single entry point"
+        },
+        {
+          "id": "local-task-memory-stays",
+          "shown": true,
+          "backs": "Local Cowork sessions keep their own memory and do not share account memory",
+          "text": "Memory from Cowork tasks that ran only on your computer stays with those tasks."
+        },
+        {
+          "id": "unified-admin-setting",
+          "shown": true,
+          "backs": "Plan availability of the merged experience",
+          "text": "Chat and Cowork unified"
+        }
       ]
     },
     {
       "id": "projects-docs",
       "url": "https://code.claude.com/docs/en/claude-projects.md",
       "quotes": [
-        { "id": "cloud-threads-no-local-setup", "shown": true, "backs": "Cloud threads do not read the laptop's user CLAUDE.md or auto memory",
-          "text": "Cloud threads don't pick up anything from the Claude Code setup on your own machine." },
-        { "id": "thread-reads-memory-index", "shown": false, "backs": "Cloud threads read project memory at start",
-          "text": "Every cloud thread reads the index file MEMORY.md when it starts and opens the other files when it needs them" },
-        { "id": "local-thread-no-memory", "shown": false, "backs": "A thread on your computer starts without project memory",
-          "text": "but not with its memory files loaded" },
-        { "id": "instructions-to-threads", "shown": false, "backs": "Project instructions reach every thread and the project conversation",
-          "text": "Text sent to each new thread and to Claude in the project conversation, up to 16,000 characters" },
-        { "id": "local-thread-is-claude-code", "shown": false, "backs": "A thread on your computer is a Claude Code session through Remote Control",
-          "text": "connected through Remote Control" }
+        {
+          "id": "cloud-threads-no-local-setup",
+          "shown": true,
+          "backs": "Cloud threads do not read the laptop's user CLAUDE.md or auto memory",
+          "text": "Cloud threads don't pick up anything from the Claude Code setup on your own machine."
+        },
+        {
+          "id": "thread-reads-memory-index",
+          "shown": false,
+          "backs": "Cloud threads read project memory at start",
+          "text": "Every cloud thread reads the index file MEMORY.md when it starts and opens the other files when it needs them"
+        },
+        {
+          "id": "local-thread-no-memory",
+          "shown": false,
+          "backs": "A thread on your computer starts without project memory",
+          "text": "but not with its memory files loaded"
+        },
+        {
+          "id": "instructions-to-threads",
+          "shown": false,
+          "backs": "Project instructions reach every thread and the project conversation",
+          "text": "Text sent to each new thread and to Claude in the project conversation, up to 16,000 characters"
+        },
+        {
+          "id": "local-thread-is-claude-code",
+          "shown": false,
+          "backs": "A thread on your computer is a Claude Code session through Remote Control",
+          "text": "connected through Remote Control"
+        }
       ]
     }
   ]

@@ -607,8 +607,9 @@ function check(cond, name){
         'WM2 footnote: work continues laptop-closed, scheduled tasks need no device online');
   check(wmFoot.includes('projects and artifacts'),
         'WM3 shared home spans projects and artifacts');
-  check(wmFoot.includes('local files and browser') && wmFoot.includes('Max plan'),
-        'WM4 desktop full-experience and Max-first rollout stay footnote-level');
+  check(wmFoot.includes('local files and browser') && wmFoot.includes('single entry point')
+        && !wmFoot.includes('Max plan first') && !wmFoot.includes('“Beta” button'),
+        'WM4 footnote describes the merged chat and Cowork experience, without the retired rollout notes');
   await p.close();
 
   console.log('SETX: chat memory Settings node correction');
