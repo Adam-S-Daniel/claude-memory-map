@@ -29,23 +29,50 @@ test('the picker lists the 22 checkbox ids', () => {
   assert.equal(ids.length, 22);
 });
 
-test('every edge has evidence: a real quote, an observed key or an inferred reason', () => {
+const observedPublic = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'observed-memory.json'), 'utf8'));
+// 'observed-memory:<surface>@<side>:<store>.<mode>' or '...:flag.<flag>': true when the public file shows it
+function observedInData(key) {
+  const m = /^observed-memory:([a-z0-9:_-]+)@([a-z0-9_-]+):([a-z0-9_]+)\.([a-z0-9_]+)$/.exec(key);
+  if (!m) return null;
+  const [, surface, side, what, name] = m;
+  const group = observedPublic.groups.find(g => g.surface === surface && g.side === side);
+  if (!group) return false;
+  if (what === 'flag') return group.flags[name] === true;
+  return Boolean(group.stores[what] && group.stores[what][name] === true);
+}
+
+test('every edge has evidence: a quote or an inferred reason, and/or an observed key', () => {
   for (const [id, edge] of Object.entries(model.edges)) {
     assert.equal(typeof edge.text, 'string', `${id} has no text`);
-    const kinds = Object.keys(edge.evidence || {});
-    assert.equal(kinds.length, 1, `${id} needs exactly one of quote, observed, inferred`);
-    const [kind] = kinds;
-    const value = edge.evidence[kind];
-    assert.ok(['quote', 'observed', 'inferred'].includes(kind), `${id}: unknown evidence kind ${kind}`);
-    assert.ok(typeof value === 'string' && value.trim() !== '', `${id}: empty ${kind}`);
-    if (kind === 'quote') assert.ok(quoteIds.has(value), `${id} names missing quote ${value}`);
-    if (kind === 'observed') assert.ok(edge.text.includes('(observed)'), `${id} is observed but its text lacks "(observed)"`);
+    const ev = edge.evidence || {};
+    const kinds = Object.keys(ev).sort();
+    assert.ok(kinds.length >= 1 && kinds.every(k => ['quote', 'observed', 'inferred'].includes(k)), `${id}: evidence kinds ${kinds}`);
+    assert.ok(!(ev.inferred !== undefined && kinds.length > 1), `${id}: inferred stands alone`);
+    assert.ok(!(ev.quote !== undefined && ev.inferred !== undefined), `${id}: quote and inferred together`);
+    for (const kind of kinds) {
+      const values = kind === 'observed' && Array.isArray(ev.observed) ? ev.observed : [ev[kind]];
+      assert.ok(values.length > 0, `${id}: empty ${kind} list`);
+      for (const value of values)
+        assert.ok(typeof value === 'string' && value.trim() !== '', `${id}: empty ${kind}`);
+    }
+    if (ev.quote !== undefined) assert.ok(quoteIds.has(ev.quote), `${id} names missing quote ${ev.quote}`);
+    if (ev.observed !== undefined) assert.ok(edge.text.includes('(observed)'), `${id} is observed but its text lacks "(observed)"`);
   }
 });
 
 test('an edge that says "(observed)" carries observed evidence', () => {
   for (const [id, edge] of Object.entries(model.edges))
     if (edge.text.includes('(observed)')) assert.ok(edge.evidence.observed, `${id} says (observed) without observed evidence`);
+});
+
+test('every observed-memory key is shown by data/observed-memory.json', () => {
+  for (const [id, edge] of Object.entries(model.edges)) {
+    const keys = [].concat(edge.evidence.observed || []);
+    for (const key of keys.filter(k => k.startsWith('observed-memory:')))
+      assert.equal(observedInData(key), true, `${id}: ${key} is not observed in data/observed-memory.json`);
+  }
+  assert.equal(observedInData('observed-memory:duet@cloud-ccs:no_such_store.loaded'), false);
+  assert.equal(observedInData('observed-memory:bad key'), null);
 });
 
 test('every node, edge and hint is used by compose() for some selection', () => {

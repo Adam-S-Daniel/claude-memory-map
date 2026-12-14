@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "about": "Single source of the memory map's data: node texts, edge texts with their evidence, styles, subgraph titles, the sync-summary tables and the legend. src/build_picker2.py (compose(), which decides WHICH of these appear) and src/build_picker3.py read it; both inject it into the page as `const MODEL`. Not here: the checkbox TREE html and the page's fine-print paragraphs, which stay in src/build_picker3.py. Every edge carries evidence: {quote: '<sourceId>/<quoteId>'} naming a quote in data/sources.json, {observed: '<key>'} for edges whose label says (observed), or {inferred: '<why>'} for edges that follow from documented behavior without a tracked quote. Edge text may hold {placeholders} that compose() fills in.",
+ "about": "Single source of the memory map's data: node texts, edge texts with their evidence, styles, subgraph titles, the sync-summary tables and the legend. src/build_picker2.py (compose(), which decides WHICH of these appear) and src/build_picker3.py read it; both inject it into the page as `const MODEL`. Not here: the checkbox TREE html and the page's fine-print paragraphs, which stay in src/build_picker3.py. Every edge carries evidence: {quote: '<sourceId>/<quoteId>'} naming a quote in data/sources.json, {observed: '<key>' or ['<key>', ...]} for edges whose label says (observed), alone or beside a quote. A key 'observed-memory:<surface>@<side>:<store>.<mode>' or 'observed-memory:<surface>@<side>:flag.<flag>' points into data/observed-memory.json, and a test fails unless that file shows it; other keys name a direct look recorded in docs/observed-memory.md, or {inferred: '<why>'} for edges that follow from documented behavior without a tracked quote. Edge text may hold {placeholders} that compose() fills in.",
  "nodes": {
   "C1": "C1[\"Chats not inside a Project\n  (&quot;standalone&quot; chats)\"]",
   "C2": "C2[\"Chats inside a Project\"]",
@@ -322,9 +322,13 @@
    }
   },
   "duet_memory": {
-   "text": "DU <-- \"uses and adds to your memory — there from your first message\" --> S2",
+   "text": "DU <-- \"uses and adds to your memory — there from your first message (observed)\" --> S2",
    "evidence": {
-    "quote": "memory-help/duet-uses-memory"
+    "quote": "memory-help/duet-uses-memory",
+    "observed": [
+     "observed-memory:duet@cloud-ccs:memory_tool_account.wrote",
+     "observed-memory:duet-own-chat@cloud-ccs:memory_tool_account.read"
+    ]
    }
   },
   "duet_notes": {
@@ -337,6 +341,16 @@
    "text": "DU -. \"searches your past chats (same toggle)\" .-> CH",
    "evidence": {
     "quote": "memory-help/duet-search-toggle"
+   }
+  },
+  "duet_project_memory": {
+   "text": "DU <-- \"runs as a project session: handed the project’s memory, reads and writes its memory folder (observed)\" --> PJM",
+   "evidence": {
+    "observed": [
+     "observed-memory:duet@cloud-ccs:project_memory_block.loaded",
+     "observed-memory:duet-own-chat@cloud-ccs:project_memory_block.loaded",
+     "observed-memory:duet@cloud-sandbox:memory_tool_channel_private.wrote"
+    ]
    }
   },
   "pji_to_proj": {
@@ -382,9 +396,15 @@
    }
   },
   "ptl_side": {
-   "text": "PTL -. \"when it runs here: a Claude Code session with this side’s Claude Code setup\" .-> {side}",
+   "text": "PTL -. \"when it runs here: a Claude Code session with this side’s Claude Code setup · it loaded that side’s user CLAUDE.md and auto memory index (observed)\" .-> {side}",
    "evidence": {
-    "quote": "projects-docs/local-thread-is-claude-code"
+    "quote": "projects-docs/local-thread-is-claude-code",
+    "observed": [
+     "observed-memory:project-session-on-device@wsl:user_claude_md.loaded",
+     "observed-memory:project-session-on-device@wsl:auto_memory_index.loaded",
+     "observed-memory:project-session-on-device@windows:user_claude_md.loaded",
+     "observed-memory:project-session-on-device@windows:auto_memory_index.loaded"
+    ]
    }
   }
  },
