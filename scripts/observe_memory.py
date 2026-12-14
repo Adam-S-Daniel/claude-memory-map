@@ -596,7 +596,7 @@ def load_time_zone(name):
         from zoneinfo import ZoneInfo
         return ZoneInfo(name)
     except (ImportError, KeyError, ValueError, OSError):
-        raise SystemExit("observe_memory: time zone '" + name + "' is not available on this machine")
+        raise SystemExit("observe_memory: time zone '" + name + "' is not available on this machine") from None
 
 
 def collect(roots, cloud_events, cloud_list, tz, jobs=1):
