@@ -83,6 +83,24 @@
           "shown": true,
           "backs": "Reset deletes project memories too",
           "text": "Reset memory: Permanently deletes all memories including project memories."
+        },
+        {
+          "id": "chat-carries-to-new",
+          "shown": false,
+          "backs": "Saved memory is carried into new chats",
+          "text": "Claude can also remember context from your chats and carry it into new conversations and Cowork tasks."
+        },
+        {
+          "id": "project-search-scope",
+          "shown": false,
+          "backs": "Past-chat search inside a project stays in that project",
+          "text": "searches are limited to within each specific project"
+        },
+        {
+          "id": "project-memory-in-chats",
+          "shown": false,
+          "backs": "Project memory can be referenced in chats outside projects",
+          "text": "if you have memory turned on, Claude can reference it in chats outside of projects too"
         }
       ]
     },
@@ -125,6 +143,12 @@
           "shown": true,
           "backs": "Older Cowork tasks are found by name in Recents or Library",
           "text": "you can still find older tasks by name in Recents"
+        },
+        {
+          "id": "instructions-every-conversation",
+          "shown": false,
+          "backs": "Instructions for Claude apply to every conversation",
+          "text": "preferences that apply to every conversation"
         }
       ]
     },
@@ -167,6 +191,30 @@
           "shown": true,
           "backs": "Scheduled tasks in a project run as cloud threads",
           "text": "runs as threads in that project"
+        },
+        {
+          "id": "coordinator-working-set",
+          "shown": false,
+          "backs": "The project conversation works from recent messages, recent threads and project memory",
+          "text": "the conversation works from recent messages, recent threads, and project memory rather than its full history"
+        },
+        {
+          "id": "coordinator-sees-reports",
+          "shown": false,
+          "backs": "The coordinator sees thread reports, not every step",
+          "text": "It sees what threads report back, not every step they take."
+        },
+        {
+          "id": "context-tab-files",
+          "shown": false,
+          "backs": "The Context tab holds added files and files threads produced",
+          "text": "the files and folders you added and the files that threads produced"
+        },
+        {
+          "id": "thread-reads-repo-claude-md",
+          "shown": false,
+          "backs": "Cloud threads read each repository CLAUDE.md at start",
+          "text": "Each cloud thread still reads those CLAUDE.md files from its clone when it starts"
         }
       ]
     },
@@ -209,6 +257,12 @@
           "shown": true,
           "backs": "Tasks on your computer are older tasks on those plans",
           "text": "Tasks you started on your computer before October 6 stay there so you can finish them"
+        },
+        {
+          "id": "files-live-with-account",
+          "shown": false,
+          "backs": "Cowork sessions and files are saved to the account",
+          "text": "Your sessions and files live with your Claude account and go where you go, on any device."
         }
       ]
     },
@@ -245,6 +299,42 @@
           "shown": true,
           "backs": "A Claude Code scheduled task outside a project is a cloud session",
           "text": "Scheduled tasks run autonomously as full Claude Code cloud sessions."
+        }
+      ]
+    },
+    {
+      "id": "memory-docs",
+      "url": "https://code.claude.com/docs/en/memory.md",
+      "quotes": [
+        {
+          "id": "you-write-claude-reads",
+          "shown": false,
+          "backs": "You write CLAUDE.md files and Claude reads them at the start of every session",
+          "text": "You write these files in plain text; Claude reads them at the start of every session."
+        },
+        {
+          "id": "agents-md-only-without-claude-md",
+          "shown": false,
+          "backs": "the repo notes node: AGENTS.md is read when there is no CLAUDE.md",
+          "text": "By default, Claude reads AGENTS.md only when you have no CLAUDE.md in your working directory or above it."
+        },
+        {
+          "id": "claude-md-imports-agents-md",
+          "shown": false,
+          "backs": "observed finding: project CLAUDE.md and AGENTS.md load together when CLAUDE.md imports AGENTS.md",
+          "text": "Your CLAUDE.md, with AGENTS.md included through the import"
+        }
+      ]
+    },
+    {
+      "id": "desktop-docs",
+      "url": "https://code.claude.com/docs/en/desktop.md",
+      "quotes": [
+        {
+          "id": "desktop-cloud-env",
+          "shown": false,
+          "backs": "The desktop app starts a cloud session by selecting a Cloud environment",
+          "text": "select an environment under Cloud in the environment selector when starting a session"
         }
       ]
     }

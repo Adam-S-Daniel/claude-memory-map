@@ -174,7 +174,7 @@
   "chat_uses": {
    "text": "S2 -- \"relevant topics used in your next chats\" --> C1",
    "evidence": {
-    "inferred": "Saved topics exist so that later chats can draw on them; the memory help page describes the feature this way without one quotable sentence."
+    "quote": "memory-help/chat-carries-to-new"
    }
   },
   "chat_search": {
@@ -186,7 +186,7 @@
   "proj_search": {
    "text": "C2 -. \"searches only that project’s chats\" .-> CH",
    "evidence": {
-    "inferred": "In a project, past-chat search is scoped to that project (stated on the claude.ai help page, not tracked as a quote)."
+    "quote": "memory-help/project-search-scope"
    }
   },
   "proj_saves": {
@@ -204,7 +204,7 @@
   "proj_to_chat": {
    "text": "S3 -. \"with memory on, Claude can reference it in chats outside of projects too\" .-> C1",
    "evidence": {
-    "inferred": "The memory help page lets Claude reference project memory outside projects when memory is on; no tracked sentence states that direction."
+    "quote": "memory-help/project-memory-in-chats"
    }
   },
   "settings_manage": {
@@ -216,37 +216,37 @@
   "side_fs": {
    "text": "{side} <-- \"you write the user file · it jots notes, incl. “remember this” · all read at session start\" --> {target}",
    "evidence": {
-    "inferred": "Follows from the documented Claude Code memory files (CLAUDE.md, auto memory); no quote from an Anthropic page is tracked for it."
+    "quote": "memory-docs/you-write-claude-reads"
    }
   },
   "side_repo": {
    "text": "{side} <-- \"you write it · read at session start\" --> S4",
    "evidence": {
-    "inferred": "Follows from the documented Claude Code memory files (CLAUDE.md, auto memory); no quote from an Anthropic page is tracked for it."
+    "quote": "memory-docs/you-write-claude-reads"
    }
   },
   "repo_to_web": {
    "text": "S4 -- \"read at session start\" --> C5",
    "evidence": {
-    "inferred": "A Claude Code cloud session clones the repository and reads its CLAUDE.md at start, per the Claude Code on the web docs."
+    "inferred": "A cloud session clones the repository (https://code.claude.com/docs/en/claude-code-on-the-web.md says it clones the repository and pushes a branch), so it starts from the repository's CLAUDE.md; that page does not itself say the file is read at start."
    }
   },
   "web_to_repo": {
    "text": "C5 -. \"can update it by saving changes to the project\" .-> S4",
    "evidence": {
-    "inferred": "A cloud session can commit and push changes, including to CLAUDE.md, per the Claude Code on the web docs."
+    "inferred": "A cloud session can push changes to the repository, so it can change CLAUDE.md; https://code.claude.com/docs/en/claude-code-on-the-web.md says Claude \"pushes a branch for you to review\" but does not name CLAUDE.md."
    }
   },
   "mac_opens_web": {
    "text": "MAPP -. \"opens Claude Code on the web (cloud sessions)\" .-> C5",
    "evidence": {
-    "inferred": "The desktop app can start a Claude Code on the web session, per the Claude Code desktop docs."
+    "quote": "desktop-docs/desktop-cloud-env"
    }
   },
   "win_opens_web": {
    "text": "WAPP -. \"opens Claude Code on the web (cloud sessions)\" .-> C5",
    "evidence": {
-    "inferred": "The desktop app can start a Claude Code on the web session, per the Claude Code desktop docs."
+    "quote": "desktop-docs/desktop-cloud-env"
    }
   },
   "rc_wsl": {
@@ -258,7 +258,7 @@
   "prf_chat": {
    "text": "PRF -- \"applied to every chat\" --> CHAT",
    "evidence": {
-    "inferred": "Instructions for Claude apply to all conversations, per the Settings page wording the legend cites; the tracked one-claude-help quote covers only the Cowork fold-in."
+    "quote": "one-claude-help/instructions-every-conversation"
    }
   },
   "prf_tasks": {
@@ -270,7 +270,7 @@
   "prf_coord": {
    "text": "PRF -- \"preferences that apply to every conversation\" --> PJC",
    "evidence": {
-    "inferred": "The project conversation is a conversation, so account instructions apply to it; the projects docs do not quote this."
+    "quote": "one-claude-help/instructions-every-conversation"
    }
   },
   "prf_cloud_thread": {
@@ -300,13 +300,13 @@
   "folder_to_cloud": {
    "text": "FI -. \"via the Claude Desktop app — only while it's open & the folder is connected\" .-> CWR",
    "evidence": {
-    "inferred": "Folder instructions live on the computer, so a cloud task reaches them only through the running desktop app; the help pages state the folder behavior, not this limit as a quote."
+    "inferred": "https://support.claude.com/en/articles/15520349-use-claude-cowork-on-web-desktop-and-mobile says a cloud session reaches folders you connected only while the desktop app is open; folder instructions are not named there."
    }
   },
   "delivered": {
    "text": "CWR -- \"the task + files Claude delivers are saved to your account\" --> S8",
    "evidence": {
-    "inferred": "Cloud tasks run on Anthropic's servers and their results reopen on any surface; the tracked quotes cover older-task search, not this storage."
+    "quote": "cowork-surfaces/files-live-with-account"
    }
   },
   "cwr_shared": {
@@ -348,7 +348,7 @@
   "pjc_memory": {
    "text": "PJC <-- \"works from recent messages, recent threads and project memory · saves what you ask it to remember\" --> PJM",
    "evidence": {
-    "inferred": "The project conversation uses project memory; the projects docs describe it in prose that is not tracked as a quote."
+    "quote": "projects-docs/coordinator-working-set"
    }
   },
   "ptc_memory": {
@@ -360,19 +360,19 @@
   "ptc_files": {
    "text": "PTC <-- \"reads the files you added · files it produces land here\" --> PJF",
    "evidence": {
-    "inferred": "The Context tab holds files you add and files threads produce, per the projects docs; not tracked as a quote."
+    "quote": "projects-docs/context-tab-files"
    }
   },
   "repo_to_ptc": {
    "text": "S4 -- \"each repository’s CLAUDE.md, read at start\" --> PTC",
    "evidence": {
-    "inferred": "A cloud thread is a cloud Claude Code session over the repositories, which read their CLAUDE.md at start; the tracked quote says only what threads do not pick up from your machine."
+    "quote": "projects-docs/thread-reads-repo-claude-md"
    }
   },
   "pjc_threads": {
    "text": "PJC -. \"starts threads · sees what they report back, not every step\" .-> {to}",
    "evidence": {
-    "inferred": "The coordinator starts threads and reads their reports, per the projects docs; not tracked as a quote."
+    "quote": "projects-docs/coordinator-sees-reports"
    }
   },
   "pjm_not_loaded": {
