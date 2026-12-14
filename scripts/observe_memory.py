@@ -72,7 +72,7 @@ import sys
 from datetime import datetime, timezone, tzinfo
 from multiprocessing import Pool
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 COLLECTOR_VERSION = "0.2.0"
 SCHEMA_VERSION = 2
@@ -429,7 +429,7 @@ def scan_transcript(task: tuple[str, str]) -> Record:
     is_subagent = "subagents" in parts or name.startswith("agent-")
     rec = Record("transcript", path, name[: -len(".jsonl")], side)
     try:
-        with open(path, "rb") as handle:
+        with Path(path).open("rb") as handle:
             for number, raw in enumerate(handle):
                 if number >= _HEAD_LINES and not any(n in raw for n in _LINE_NEEDLES):
                     continue
@@ -443,19 +443,34 @@ def scan_transcript(task: tuple[str, str]) -> Record:
     return rec
 
 
-def find_transcripts(root: str, side: str) -> list[tuple[str, str]]:
+def walk_files(root: str | Path) -> Iterator[Path]:
+    """Files under ``root``, folder by folder: a folder's files by name, then its subfolders by name.
+
+    Symlinked folders are listed but not entered, as ``os.walk`` does; an
+    unreadable folder is skipped.
+    """
+    try:
+        entries = sorted(Path(root).iterdir(), key=lambda entry: entry.name)
+    except OSError:
+        return
+    folders = [entry for entry in entries if entry.is_dir()]
+    folder_set = set(folders)
+    yield from (entry for entry in entries if entry not in folder_set)
+    for folder in folders:
+        if not folder.is_symlink():
+            yield from walk_files(folder)
+
+
+def find_transcripts(root: str | Path, side: str) -> list[tuple[str, str]]:
     found = []
-    for folder, dirs, files in os.walk(root):
-        dirs.sort()
-        for name in sorted(files):
-            if not name.endswith(".jsonl"):
-                continue
-            path = os.path.join(folder, name)
-            # The desktop app's folder holds other JSONL too; Cowork's
-            # transcripts are the ones under a nested .claude/projects.
-            if side == "desktop-app" and "/.claude/projects/" not in norm(path):
-                continue
-            found.append((path, side))
+    for path in walk_files(root):
+        if not path.name.endswith(".jsonl"):
+            continue
+        # The desktop app's folder holds other JSONL too; Cowork's
+        # transcripts are the ones under a nested .claude/projects.
+        if side == "desktop-app" and "/.claude/projects/" not in norm(str(path)):
+            continue
+        found.append((str(path), side))
     return found
 
 
@@ -463,7 +478,7 @@ def find_transcripts(root: str, side: str) -> list[tuple[str, str]]:
 
 def load_cloud_list(path: str) -> dict[str, dict[str, Any]]:
     sessions = {}
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         for line in handle:
             try:
                 row = json.loads(line)
@@ -484,7 +499,7 @@ def load_cloud_list(path: str) -> dict[str, dict[str, Any]]:
 
 def scan_cloud_events(task: tuple[str, dict[str, Any] | None]) -> Record:
     path, meta = task
-    name = os.path.basename(path)
+    name = Path(path).name
     session_id = name.split(".jsonl")[0]
     rec = Record("cloud-extract", path, session_id, "cloud-unknown")
     opener = gzip.open if path.endswith(".gz") else open
@@ -548,14 +563,8 @@ def listed_record(session_id: str, meta: dict[str, Any]) -> Record:
     return rec
 
 
-def find_cloud_events(root: str) -> list[str]:
-    found = []
-    for folder, dirs, files in os.walk(root):
-        dirs.sort()
-        for name in sorted(files):
-            if name.endswith(".jsonl") or name.endswith(".jsonl.gz"):
-                found.append(os.path.join(folder, name))
-    return found
+def find_cloud_events(root: str | Path) -> list[str]:
+    return [str(path) for path in walk_files(root) if path.name.endswith((".jsonl", ".jsonl.gz"))]
 
 
 # ---------- desktop app metadata ----------
@@ -848,38 +857,36 @@ def parse_roots(values: list[str]) -> list[tuple[str, str]]:
             raise SystemExit(
                 "observe_memory: --transcripts takes SIDE=PATH with SIDE one of "
                 + ", ".join(SIDES) + "; got '" + value + "'")
-        if not os.path.isdir(path):
+        if not Path(path).is_dir():
             raise SystemExit("observe_memory: transcript root for '" + side + "' is not a directory")
         roots.append((side, path))
     return roots
 
 
 def repo_root() -> str:
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return str(Path(__file__).absolute().parent.parent)
 
 
 def default_private_path() -> str:
-    state = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
-    return os.path.join(state, "claude-memory-map", "observed-memory-private.jsonl")
+    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return str(Path(state) / "claude-memory-map" / "observed-memory-private.jsonl")
 
 
 def default_private_counts_path() -> str:
-    return os.path.join(os.path.dirname(default_private_path()), "observed-memory-counts-private.json")
+    return str(Path(default_private_path()).parent / "observed-memory-counts-private.json")
 
 
 def inside_repo(path: str) -> bool:
     """True when ``path`` resolves (symlinks followed) to the repository or below."""
-    root = os.path.realpath(repo_root())
-    target = os.path.realpath(path)
-    try:
-        return os.path.commonpath([target, root]) == root
-    except ValueError:
-        return False
+    root = Path(repo_root()).resolve()
+    target = Path(path).resolve()
+    return target == root or root in target.parents
 
 
 def write_json(path: str, data: dict[str, Any]) -> None:
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
+    out = Path(path)
+    out.absolute().parent.mkdir(parents=True, exist_ok=True)
+    with out.open("w", encoding="utf-8") as handle:
         json.dump(data, handle, indent=1, sort_keys=True)
         handle.write("\n")
 
@@ -906,7 +913,7 @@ def collect(
     cloud_tasks = []
     seen = set()
     for path in find_cloud_events(cloud_events) if cloud_events else []:
-        session_id = os.path.basename(path).split(".jsonl")[0]
+        session_id = Path(path).name.split(".jsonl")[0]
         seen.add(session_id)
         cloud_tasks.append((path, listed.get(session_id)))
     if jobs > 1:
@@ -932,7 +939,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--desktop-app-data", default=os.environ.get(ENV_DESKTOP_APP),
                         help="the Claude desktop app's data folder, holding local-agent-mode-sessions and "
                              "claude-code-sessions (or $" + ENV_DESKTOP_APP + ")")
-    parser.add_argument("--public-out", default=os.path.join(repo_root(), "data", "observed-memory.json"),
+    parser.add_argument("--public-out", default=str(Path(repo_root()) / "data" / "observed-memory.json"),
                         help="the presence-only public file (no counts)")
     parser.add_argument("--private-out", default=default_private_path(),
                         help="per-session report with ids and paths; must be outside the repository")
@@ -956,7 +963,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.presence_from:
         try:
-            with open(args.presence_from, encoding="utf-8") as handle:
+            with Path(args.presence_from).open(encoding="utf-8") as handle:
                 counts = json.load(handle)
             public = presence_from_counts(counts)
         except (OSError, ValueError) as err:
@@ -974,24 +981,24 @@ def main(argv: list[str] | None = None) -> int:
             "observe_memory: no input. Give --transcripts SIDE=PATH (or $" + ENV_TRANSCRIPTS
             + "), --cloud-events DIR (or $" + ENV_CLOUD_EVENTS + "), --cloud-session-list FILE (or $"
             + ENV_CLOUD_LIST + ") and/or --desktop-app-data DIR (or $" + ENV_DESKTOP_APP + ").")
-    if args.desktop_app_data and not os.path.isdir(args.desktop_app_data):
+    if args.desktop_app_data and not Path(args.desktop_app_data).is_dir():
         raise SystemExit("observe_memory: --desktop-app-data is not a directory")
-    if args.cloud_events and not os.path.isdir(args.cloud_events):
+    if args.cloud_events and not Path(args.cloud_events).is_dir():
         raise SystemExit("observe_memory: --cloud-events is not a directory")
-    if args.cloud_session_list and not os.path.isfile(args.cloud_session_list):
+    if args.cloud_session_list and not Path(args.cloud_session_list).is_file():
         raise SystemExit("observe_memory: --cloud-session-list is not a file")
-    private = os.path.abspath(args.private_out)
+    private = str(Path(args.private_out).absolute())
     if inside_repo(private):
         raise SystemExit("observe_memory: the private report holds session ids and paths; --private-out must be outside the repository")
-    counts_out = os.path.abspath(args.private_counts_out)
+    counts_out = str(Path(args.private_counts_out).absolute())
     if inside_repo(counts_out):
         raise SystemExit("observe_memory: the counts are private; --private-counts-out must be outside the repository")
 
     tz = load_time_zone(args.tz)
     records = collect(roots, args.cloud_events, args.cloud_session_list, tz, args.jobs, args.desktop_app_data)
 
-    os.makedirs(os.path.dirname(private), exist_ok=True)
-    with open(private, "w", encoding="utf-8") as handle:
+    Path(private).parent.mkdir(parents=True, exist_ok=True)
+    with Path(private).open("w", encoding="utf-8") as handle:
         for rec in records:
             handle.write(json.dumps(rec, sort_keys=True) + "\n")
     counts = build_counts(records, tz)
