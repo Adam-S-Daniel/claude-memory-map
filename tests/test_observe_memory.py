@@ -1,0 +1,333 @@
+"""Unit tests for scripts/observe_memory.py.
+
+Every fixture is synthetic and written to a temporary folder by the test
+itself; names use example.com only. Run with:
+
+    python3 -m unittest discover -s tests -p 'test_observe_memory.py' -v
+"""
+import gzip
+import json
+import os
+import re
+import sys
+import tempfile
+import unittest
+from collections.abc import Sequence
+from datetime import timezone
+from typing import Any
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+import observe_memory as om  # noqa: E402
+
+SESSION = "11111111-2222-3333-4444-555555555555"
+
+
+def write_jsonl(path: str, rows: list[dict[str, Any]], compress: bool = False) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    opener = gzip.open if compress else open
+    with opener(path, "wt", encoding="utf-8") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, separators=(",", ":")) + "\n")
+
+
+def tool_use(name: str, tool_input: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": tool_input}]}}
+
+
+def transcript_rows(entrypoint: str = "cli", extra: Sequence[dict[str, Any]] = ()) -> list[dict[str, Any]]:
+    head = {"type": "user", "sessionId": SESSION, "entrypoint": entrypoint, "version": "2.1.300",
+            "timestamp": "2026-03-01T02:00:00.000Z", "message": {"content": "hello from user@example.com"}}
+    return [head] + list(extra)
+
+
+class TranscriptScan(unittest.TestCase):
+    def scan(
+        self, rows: list[dict[str, Any]], side: str = "wsl", name: str = SESSION + ".jsonl", sub: str = ""
+    ) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "-home-example-repo", sub, name)
+            write_jsonl(path, rows)
+            return om.scan_transcript((path, side)).as_dict(om.load_time_zone("America/New_York"))
+
+    def test_instructions_attachment_names_each_loaded_file(self) -> None:
+        files = [
+            {"type": "User", "path": "/home/example/.claude/CLAUDE.md", "content": "x"},
+            {"type": "Project", "path": "/home/example/repo/CLAUDE.md", "content": "@AGENTS.md"},
+            {"type": "Project", "path": "/home/example/repo/AGENTS.md", "content": "x"},
+            {"type": "AutoMem", "path": "/home/example/.claude/projects/-home-example-repo/memory/MEMORY.md", "content": "x"},
+            {"type": "Project", "path": "/home/example/repo/.claude/rules/style.md", "content": "x"},
+            {"type": "Local", "path": "/home/example/repo/CLAUDE.local.md", "content": "x"},
+        ]
+        rec = self.scan(transcript_rows(extra=[{"type": "attachment", "attachment": {"type": "instructions", "files": files}}]))
+        for store in ("user_claude_md", "project_claude_md", "project_agents_md", "auto_memory_index", "claude_rules", "claude_local_md"):
+            self.assertEqual(rec["stores"][store], ["loaded"], store)
+        self.assertEqual(rec["surface"], "cli")
+        self.assertEqual(rec["cc_version"], "2.1.300")
+
+    def test_month_is_reported_in_eastern_time(self) -> None:
+        # 02:00 UTC on March 1 is still February in New York.
+        self.assertEqual(self.scan(transcript_rows())["month"], "2026-02")
+
+    def test_auto_memory_file_read_and_write(self) -> None:
+        memory = "/home/example/.claude/projects/-home-example-repo/memory/note.md"
+        rec = self.scan(transcript_rows(extra=[tool_use("Read", {"file_path": memory}), tool_use("Write", {"file_path": memory, "content": "x"})]))
+        self.assertEqual(rec["stores"]["auto_memory_files"], ["read", "wrote"])
+
+    def test_memory_tool_names_its_folder_class(self) -> None:
+        rec = self.scan(transcript_rows(extra=[
+            tool_use("mcp__memory__memory_str_replace", {"path": "/channel_private/notes.md", "old_str": "a", "new_str": "b"}),
+            tool_use("mcp__memory__memory_read", {"path": "/account/profile.md"}),
+            tool_use("mcp__hearthbot__update_memory", {"content": "x"}),
+            tool_use("mcp__example_server__memory_list", {}),
+        ]))
+        self.assertEqual(rec["stores"]["memory_tool_channel_private"], ["wrote"])
+        self.assertEqual(rec["stores"]["memory_tool_account"], ["read"])
+        self.assertEqual(rec["stores"]["project_memory_tool"], ["wrote"])
+        self.assertEqual(rec["stores"]["memory_tool_other_server"], ["read"])
+
+    def test_project_files_bash_read_versus_write(self) -> None:
+        rec = self.scan(transcript_rows(extra=[tool_use("Bash", {"command": "cat /mnt/project-files/log.md"})]))
+        self.assertEqual(rec["stores"]["project_files"], ["read"])
+        rec = self.scan(transcript_rows(extra=[tool_use("Bash", {"command": "echo done >> /mnt/project-files/log.md"})]))
+        self.assertEqual(rec["stores"]["project_files"], ["wrote"])
+
+    def test_injected_blocks_count_only_in_user_text(self) -> None:
+        user = {"type": "user", "message": {"content": [{"type": "text", "text": "<project-memory>x</project-memory> <wake reason=\"mention\">"}]}}
+        echoed = {"type": "user", "message": {"content": [{"type": "tool_result", "content": "<user_memory>not injected</user_memory>"}]}}
+        rec = self.scan(transcript_rows(extra=[user, echoed]))
+        self.assertEqual(rec["stores"]["project_memory_block"], ["loaded"])
+        self.assertNotIn("user_memory_block", rec["stores"])
+        self.assertIn("project_wake_envelope", rec["flags"])
+
+    def test_hooks_skills_compaction_and_remote_control(self) -> None:
+        rec = self.scan(transcript_rows(extra=[
+            {"type": "attachment", "attachment": {"type": "hook_success", "hookEvent": "SessionStart", "stdout": "wrote ~/.claude/CLAUDE.md", "content": ""}},
+            {"type": "attachment", "attachment": {"type": "skill_listing", "content": "x"}},
+            {"type": "attachment", "attachment": {"type": "nested_memory", "path": "/home/example/repo/sub/CLAUDE.md", "content": "x"}},
+            {"type": "system", "subtype": "compact_boundary"},
+            {"type": "bridge-session"},
+        ]))
+        for store in ("session_start_hook_context", "session_start_hook_names_claude_md", "skills_listing", "nested_claude_md"):
+            self.assertEqual(rec["stores"][store], ["loaded"], store)
+        self.assertEqual(rec["flags"], ["compaction", "remote_control"])
+
+    def test_surface_rules_for_local_sessions(self) -> None:
+        self.assertEqual(self.scan(transcript_rows("claude-desktop"))["surface"], "desktop-code")
+        self.assertEqual(self.scan(transcript_rows("sdk-cli"))["surface"], "entrypoint:sdk-cli")
+        self.assertEqual(self.scan(transcript_rows("Has Spaces/And Slashes"))["surface"], "entrypoint:other")
+        self.assertEqual(self.scan(transcript_rows(), side="desktop-app")["surface"], "cowork")
+        self.assertEqual(self.scan(transcript_rows(), name="agent-abc.jsonl", sub=SESSION + "/subagents")["surface"], "subagent")
+        rows = transcript_rows("sdk-cli", extra=[{"type": "user", "projectsSession": True, "message": {"content": "x"}}])
+        self.assertEqual(self.scan(rows)["surface"], "project-session-on-device")
+
+    def test_a_line_past_the_head_without_a_needle_is_skipped_but_a_late_one_is_read(self) -> None:
+        filler = [{"type": "progress", "n": i} for i in range(om._HEAD_LINES + 5)]
+        late = tool_use("Edit", {"file_path": "/home/example/.claude/CLAUDE.md", "old_string": "a", "new_string": "b"})
+        rec = self.scan(transcript_rows(extra=filler + [late]))
+        self.assertEqual(rec["stores"]["user_claude_md"], ["wrote"])
+
+
+class CloudRules(unittest.TestCase):
+    def test_cloud_surface_table(self) -> None:
+        cases = [
+            (["config:app:com.anthropic.aibo"], "ios", "duet"),
+            (["config:aibo-routine-fire", "config:hearth-routine-fire"], "fire_routine", "duet-with-project-tags"),
+            (["hearth-overview"], "claude-in-hearth", "project-coordinator"),
+            (["hearth-thread"], "claude-in-hearth", "project-thread"),
+            (["cowork-remote"], None, "cowork-remote"),
+            ([], "claude-in-hearth", "project-thread"),
+            ([], "web_claude_ai", "cloud-from-web"),
+            ([], "ios", "cloud-from-ios"),
+            ([], "scheduled_trigger", "routine"),
+            ([], None, "cloud-other"),
+        ]
+        for tags, origin, want in cases:
+            self.assertEqual(om.cloud_surface(tags, origin), want, (tags, origin))
+
+    def test_cloud_side(self) -> None:
+        self.assertEqual(om.cloud_side("anthropic_cloud"), "cloud-sandbox")
+        self.assertEqual(om.cloud_side("bridge"), "remote-control-device")
+        self.assertEqual(om.cloud_side(None), "cloud-unknown")
+        self.assertEqual(om.cloud_side("Not A Token"), "cloud-other")
+
+    def test_cloud_extract_events(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "events", "cse_01", "cse_01EXAMPLE.jsonl.gz")
+            write_jsonl(path, [
+                {"k": "u", "ts": "2026-12-01T12:00:00Z", "human": False, "origin": "peer", "text": "<project-instructions>x</project-instructions><session-context>y</session-context>"},
+                {"k": "h", "ts": "2026-12-01T12:00:01Z", "type": "hook_success", "event": "SessionStart", "name": "SessionStart:startup", "out": "installed ~/.claude/CLAUDE.md"},
+                {"k": "t", "ts": "2026-12-01T12:00:02Z", "id": "t1", "name": "mcp__hearthbot__read_memory", "inp": {}},
+                {"k": "t", "ts": "2026-12-01T12:00:03Z", "id": "t2", "name": "Write", "inp": {"file_path": "/mnt/project-files/notes/log.md"}},
+                {"k": "c", "ts": "2026-12-01T12:00:04Z"},
+            ], compress=True)
+            meta = {"tags": ["hearth-thread"], "origin_kind": "claude-in-hearth", "environment_kind": "bridge", "cc_version": "2.1.301", "created_at": "2026-11-30T23:00:00Z"}
+            rec = om.scan_cloud_events((path, meta)).as_dict(timezone.utc)
+        self.assertEqual((rec["surface"], rec["side"], rec["month"]), ("project-thread", "remote-control-device", "2026-11"))
+        self.assertEqual(rec["stores"]["project_instructions_block"], ["loaded"])
+        self.assertEqual(rec["stores"]["session_context"], ["loaded"])
+        self.assertEqual(rec["stores"]["session_start_hook_names_claude_md"], ["loaded"])
+        self.assertEqual(rec["stores"]["project_memory_tool"], ["read"])
+        self.assertEqual(rec["stores"]["project_files"], ["wrote"])
+        self.assertEqual(rec["flags"], ["compaction", "peer_message", "remote_control"])
+
+
+class PublicAggregate(unittest.TestCase):
+    def run_cli(self, tmp: str, sessions: int = 4, jobs: int = 1) -> tuple[str, str, str]:
+        root = os.path.join(tmp, "projects")
+        files = [{"type": "User", "path": "/home/example/.claude/CLAUDE.md", "content": "x"}]
+        for i in range(sessions):
+            extra = [{"type": "attachment", "attachment": {"type": "instructions", "files": files}}]
+            if i == 0:
+                extra.append(tool_use("Write", {"file_path": "/home/example/.claude/projects/-p/memory/a.md"}))
+            write_jsonl(os.path.join(root, "-home-example-repo", "sess-%d-secret-id.jsonl" % i), transcript_rows(extra=extra))
+        public = os.path.join(tmp, "out", "public-%d.json" % jobs)
+        private = os.path.join(tmp, "state", "private-%d.jsonl" % jobs)
+        counts = os.path.join(tmp, "state", "counts-%d.json" % jobs)
+        code = om.main(["--transcripts", "wsl=" + root, "--public-out", public, "--private-out", private,
+                        "--private-counts-out", counts, "--jobs", str(jobs)])
+        self.assertEqual(code, 0)
+        with open(public, encoding="utf-8") as handle:
+            text = handle.read()
+        return text, private, counts
+
+    def test_public_file_is_presence_only_and_no_identifier_leaks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            text, private, _ = self.run_cli(tmp)
+            data = json.loads(text)
+            self.assertEqual(sorted(data), ["collector_version", "groups", "modes", "schema_version", "time_zone"])
+            self.assertEqual((data["schema_version"], data["collector_version"]), (om.SCHEMA_VERSION, om.COLLECTOR_VERSION))
+            group = data["groups"][0]
+            self.assertEqual(sorted(group), ["attachment_types", "flags", "side", "stores", "surface"])
+            self.assertEqual((group["surface"], group["side"]), ("cli", "wsl"))
+            self.assertEqual(group["stores"]["user_claude_md"], {"loaded": True, "read": False, "wrote": False})
+            self.assertEqual(group["stores"]["auto_memory_files"], {"loaded": False, "read": False, "wrote": True})
+            self.assertEqual(group["attachment_types"], {"instructions": True})
+            self.assertEqual(group["flags"], {})
+            for leak in ("secret-id", tmp, "example", "/home/", SESSION):
+                self.assertNotIn(leak, text)
+            with open(private, encoding="utf-8") as handle:
+                self.assertIn("secret-id", handle.read())
+
+    def test_public_file_holds_no_number_and_no_month(self) -> None:
+        month = re.compile(r"\b(19|20)\d\d[-/](0[1-9]|1[0-2])\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", re.I)
+        allowed = {"schema_version", "collector_version"}
+        problems: list[str] = []
+
+        def walk(value: object, key: str) -> None:
+            if isinstance(value, dict):
+                for k, v in value.items():
+                    walk(k, "key")
+                    walk(v, k)
+            elif isinstance(value, list):
+                for v in value:
+                    walk(v, key)
+            elif isinstance(value, bool) or value is None:
+                return
+            elif isinstance(value, (int, float)):
+                if key not in allowed:
+                    problems.append("number under " + key)
+            elif isinstance(value, str):
+                if key not in allowed and (re.search(r"\d", value) or month.search(value)):
+                    problems.append("digit or month in string under " + key + ": " + value)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            text, _, _ = self.run_cli(tmp, sessions=5)
+        walk(json.loads(text), "root")
+        self.assertEqual(problems, [])
+        # The raw text carries no digit outside the two version fields either.
+        stripped = re.sub(r'"(schema_version|collector_version)": ("?[0-9.]+"?)', "", text)
+        self.assertIsNone(re.search(r"\d", stripped), stripped)
+
+    def test_counts_go_to_the_private_counts_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            _, _, counts_path = self.run_cli(tmp)
+            with open(counts_path, encoding="utf-8") as handle:
+                group = json.load(handle)["groups"][0]
+        self.assertEqual((group["surface"], group["side"], group["sessions"]), ("cli", "wsl", 4))
+        self.assertEqual(group["stores"]["user_claude_md"]["loaded"], 4)
+        self.assertEqual(group["stores"]["auto_memory_files"]["wrote"], "<3")
+        self.assertEqual(group["stores"]["auto_memory_files"]["read"], 0)
+        self.assertEqual(group["first_month"], "2026-02")
+
+    def test_a_small_group_is_still_listed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            group = json.loads(self.run_cli(tmp, sessions=1)[0])["groups"][0]
+            self.assertEqual((group["surface"], group["side"]), ("cli", "wsl"))
+            self.assertTrue(group["stores"]["auto_memory_files"]["wrote"])
+
+    def test_output_is_the_same_with_one_worker_or_two(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.run_cli(tmp, jobs=1)[0], self.run_cli(tmp, jobs=2)[0])
+
+
+class PresenceFrom(unittest.TestCase):
+    COUNTS = {
+        "schema_version": 1, "collector_version": "0.0.1", "time_zone": "UTC",
+        "suppression": {"below": 3, "marker": "<3"},
+        "groups": [
+            {"surface": "cli", "side": "wsl", "sessions": 40, "first_month": "2026-01", "last_month": "2026-02",
+             "stores": {"a_store": {"loaded": 12, "read": "<3", "wrote": 0}, "never": {"loaded": 0, "read": 0, "wrote": 0}},
+             "flags": {"compaction": "<3", "unused": 0}, "attachment_types": {"date": 9, "gone": 0}},
+            {"surface": "tiny", "side": "wsl", "sessions": "<3", "stores": {}, "flags": {}, "attachment_types": {}},
+            {"surface": "listed-only", "side": "wsl", "sessions": 0, "listed_without_transcript": 5,
+             "stores": {}, "flags": {}, "attachment_types": {}},
+        ],
+    }
+
+    def convert(self, counts: dict[str, Any]) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as tmp:
+            source = os.path.join(tmp, "counts.json")
+            out = os.path.join(tmp, "out", "public.json")
+            with open(source, "w", encoding="utf-8") as handle:
+                json.dump(counts, handle)
+            self.assertEqual(om.main(["--presence-from", source, "--public-out", out]), 0)
+            with open(out, encoding="utf-8") as handle:
+                return json.load(handle)
+
+    def test_suppressed_means_observed_and_zero_means_not(self) -> None:
+        data = self.convert(self.COUNTS)
+        self.assertEqual(data["schema_version"], om.SCHEMA_VERSION)
+        self.assertEqual([(g["surface"], g["side"]) for g in data["groups"]], [("cli", "wsl"), ("tiny", "wsl")])
+        group = data["groups"][0]
+        self.assertEqual(group["stores"], {"a_store": {"loaded": True, "read": True, "wrote": False}})
+        self.assertEqual(group["flags"], {"compaction": True})
+        self.assertEqual(group["attachment_types"], {"date": True})
+        self.assertEqual(data["groups"][1]["stores"], {})
+
+    def test_a_bad_value_is_refused(self) -> None:
+        bad = {"groups": [{"surface": "cli", "side": "wsl", "sessions": 3, "flags": {"x": "lots"}}]}
+        with self.assertRaises(SystemExit) as raised:
+            self.convert(bad)
+        self.assertIn("--presence-from", str(raised.exception))
+
+
+class CommandLine(unittest.TestCase):
+    def test_no_input_fails_with_a_clear_message(self) -> None:
+        with self.assertRaises(SystemExit) as raised:
+            om.main(["--private-out", os.path.join(tempfile.gettempdir(), "never-written.jsonl")])
+        self.assertIn("no input", str(raised.exception))
+
+    def test_a_bad_side_is_refused(self) -> None:
+        with self.assertRaises(SystemExit) as raised:
+            om.main(["--transcripts", "nowhere=/tmp"])
+        self.assertIn("SIDE=PATH", str(raised.exception))
+
+    def test_private_report_inside_the_repository_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(SystemExit) as raised:
+                om.main(["--transcripts", "wsl=" + tmp, "--private-out", os.path.join(om.repo_root(), "data", "private.jsonl")])
+        self.assertIn("outside the repository", str(raised.exception))
+
+    def test_private_counts_inside_the_repository_are_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(SystemExit) as raised:
+                om.main(["--transcripts", "wsl=" + tmp, "--private-out", os.path.join(tmp, "private.jsonl"),
+                         "--private-counts-out", os.path.join(om.repo_root(), "data", "counts.json")])
+        self.assertIn("--private-counts-out must be outside the repository", str(raised.exception))
+
+    def test_default_counts_file_sits_beside_the_default_private_report(self) -> None:
+        self.assertEqual(os.path.dirname(om.default_private_counts_path()), os.path.dirname(om.default_private_path()))
+
+
+if __name__ == "__main__":
+    unittest.main()
