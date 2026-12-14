@@ -5,7 +5,7 @@ Reads session transcripts already on this machine and reports, per Claude
 surface, which memory stores each session actually loaded, read or wrote.
 It reads files only: no network, no model, nothing sent anywhere.
 
-Two inputs, both optional but at least one required:
+Three inputs, all optional but at least one required:
 
 * Claude Code transcripts (``<root>/**/*.jsonl``), one root per side:
   ``--transcripts wsl=/path/to/.claude/projects``.
@@ -14,7 +14,14 @@ Two inputs, both optional but at least one required:
   ``h`` hook, ``c`` compaction) plus the account's session list
   (``--cloud-session-list``, one JSON object per line with ``id``,
   ``origin_kind``, ``environment_kind``, ``tags``, ``cc_version``,
-  ``created_at``).
+  ``created_at``, and the optional ``f.cfg.memory_mode`` and
+  ``f.chat_project_id``). A listed session with no extract still counts: its
+  tags say which memory features the product switched on for it.
+* The Claude desktop app's own data folder (``--desktop-app-data``): the
+  per-session metadata files of Cowork (``local-agent-mode-sessions``) and of
+  desktop Code sessions (``claude-code-sessions``). Cowork's file holds the
+  system prompt the session ran with, which is the one place on the machine
+  that shows what the system prompt carried (user preferences, memory rules).
 
 Three outputs:
 
@@ -67,7 +74,7 @@ from multiprocessing import Pool
 from pathlib import Path
 from typing import Any
 
-COLLECTOR_VERSION = "0.1.0"
+COLLECTOR_VERSION = "0.2.0"
 SCHEMA_VERSION = 2
 COUNTS_SCHEMA_VERSION = 1
 SUPPRESS_BELOW = 3
@@ -81,6 +88,19 @@ MODES = {
 ENV_TRANSCRIPTS = "OBSERVE_MEMORY_TRANSCRIPTS"
 ENV_CLOUD_EVENTS = "OBSERVE_MEMORY_CLOUD_EVENTS"
 ENV_CLOUD_LIST = "OBSERVE_MEMORY_CLOUD_SESSION_LIST"
+ENV_DESKTOP_APP = "OBSERVE_MEMORY_DESKTOP_APP_DATA"
+
+# Session-list tags that name a memory feature the product turned on for a
+# cloud session, published under a fixed flag name (never the raw tag).
+CLOUD_TAG_FLAGS = {
+    "config:post-turn-memory": "post_turn_memory",
+    "config:memory-path-prefixes": "memory_path_prefixes",
+    "config:claude-in-slack-memory-mcp": "memory_mcp_tagged",
+    "config:routine-recent-conversation": "routine_reads_recent_conversation",
+    "config:routine-fire-account-reads": "routine_account_reads",
+    "config:routine-channel-reads": "routine_channel_reads",
+    "config:aibo-routine-fire-shared-notes": "routine_shared_notes",
+}
 
 # A label copied from the data reaches the public file only when it looks like
 # a product-set token; anything else is reported as "other".
@@ -206,13 +226,15 @@ _DUET_RE = re.compile(r"duet|^config:aibo($|-routine)|^config:app:com\.anthropic
 def cloud_surface(tags: list[Any] | None, origin: object) -> str:
     """Vendored from ai-usage-dashboard Get-CloudKind (Timeline.psm1).
 
-    One addition: a Duet-labeled session that also carries a Projects
-    ("hearth") tag is reported apart, as the data shows both on routine fires.
+    One addition: the owner's own Duet chat (``config:aibo-owners-own-chat``)
+    is reported apart from Duet's other sessions (routine fires, heartbeats),
+    because it is the chat surface of Duet. Every other Duet-labeled session is
+    ``duet``, the name the usage dashboard uses, whatever Projects tags it has.
     """
     tags = [t for t in (tags or []) if isinstance(t, str)]
     origin = origin if isinstance(origin, str) else ""
     if any(_DUET_RE.search(x) for x in tags + [origin]):
-        return "duet-with-project-tags" if any("hearth" in t for t in tags) else "duet"
+        return "duet-own-chat" if "config:aibo-owners-own-chat" in tags else "duet"
     if "hearth-overview" in tags or "config:hearth-channel-session" in tags:
         return "project-coordinator"
     if "hearth-thread" in tags:
@@ -454,6 +476,8 @@ def load_cloud_list(path: str) -> dict[str, dict[str, Any]]:
                     "environment_kind": row.get("environment_kind"),
                     "cc_version": row.get("cc_version"),
                     "created_at": row.get("created_at"),
+                    "memory_mode": row.get("f.cfg.memory_mode"),
+                    "chat_project": bool(row.get("f.chat_project_id")),
                 }
     return sessions
 
@@ -507,6 +531,21 @@ def apply_cloud_meta(rec: Record, meta: dict[str, Any] | None) -> None:
         rec.cc_version = meta["cc_version"]
     if isinstance(meta.get("created_at"), str):
         rec.timestamp = meta["created_at"]
+    for tag in meta.get("tags") or []:
+        if tag in CLOUD_TAG_FLAGS:
+            rec.flags.add(CLOUD_TAG_FLAGS[tag])
+    if meta.get("memory_mode") == "MEMORY_MODE_ENABLED":
+        rec.flags.add("memory_mode_enabled")
+    if meta.get("chat_project"):
+        rec.flags.add("linked_chat_project")
+
+
+def listed_record(session_id: str, meta: dict[str, Any]) -> Record:
+    """A listed cloud session with no event extract: its list entry only."""
+    rec = Record("cloud-list", "", session_id, "cloud-unknown")
+    rec.flags.add("no_event_extract")
+    apply_cloud_meta(rec, meta)
+    return rec
 
 
 def find_cloud_events(root: str) -> list[str]:
@@ -517,6 +556,112 @@ def find_cloud_events(root: str) -> list[str]:
             if name.endswith(".jsonl") or name.endswith(".jsonl.gz"):
                 found.append(os.path.join(folder, name))
     return found
+
+
+# ---------- desktop app metadata ----------
+
+_PREFS_RE = re.compile(r"<user_preferences>(.*?)</user_preferences>", re.S)
+
+
+def _read_json(path: Path) -> dict[str, Any] | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _text_of(value: object) -> str:
+    return value if isinstance(value, str) else json.dumps(value, sort_keys=True) if value else ""
+
+
+def scan_cowork_meta(path: Path) -> Record | None:
+    """A Cowork session's metadata file: what its system prompt carried."""
+    data = _read_json(path)
+    if data is None:
+        return None
+    session_id = data.get("cliSessionId") if isinstance(data.get("cliSessionId"), str) else path.stem
+    rec = Record("desktop-metadata", str(path), session_id, "desktop-app")
+    rec.surface = "cowork"
+    if isinstance(data.get("createdAt"), (str, int, float)):
+        rec.timestamp = data["createdAt"]
+    prompt = _text_of(data.get("systemPrompt"))
+    prefs = _PREFS_RE.search(prompt)
+    if prefs and prefs.group(1).strip():
+        rec.add("user_preferences_block", "loaded")
+    if "<userMemories" in prompt or "<user_memory" in prompt:
+        rec.add("user_memory_block", "loaded")
+    if "<userStyle" in prompt or "<user_style" in prompt:
+        rec.add("user_style_block", "loaded")
+    template = _text_of(data.get("memoryGuidelinesTemplate"))
+    if data.get("memoryEnabled") is True and template:
+        rec.add("cowork_memory_rules", "loaded")
+    if data.get("globalMemoryBaselineHash"):
+        rec.flags.add("global_memory_baseline")
+    if data.get("userSelectedProjectUuids"):
+        rec.flags.add("linked_chat_project")
+    if data.get("sessionType") == "dispatch_child":
+        rec.flags.add("dispatch_child")
+    return rec
+
+
+def scan_desktop_code_meta(path: Path) -> Record | None:
+    """A desktop Code session's metadata file: scheduling and Remote Control."""
+    data = _read_json(path)
+    if data is None:
+        return None
+    session_id = data.get("cliSessionId") if isinstance(data.get("cliSessionId"), str) else path.stem
+    cwd = data.get("cwd") if isinstance(data.get("cwd"), str) else ""
+    side = "wsl" if data.get("wslConfig") or cwd.startswith("/") else "windows"
+    rec = Record("desktop-metadata", str(path), session_id, side)
+    rec.surface = "desktop-code"
+    if isinstance(data.get("createdAt"), (str, int, float)):
+        rec.timestamp = data["createdAt"]
+    if data.get("scheduledTaskId"):
+        rec.flags.add("desktop_scheduled_task")
+    if data.get("bridgeSessionIds") or data.get("remoteControlUserEnabled") is True:
+        rec.flags.add("remote_control")
+    return rec
+
+
+def find_desktop_meta(root: str) -> list[Record]:
+    """Metadata records from the desktop app's data folder, sorted by path."""
+    base = Path(root)
+    recs: list[Record] = []
+    cowork = base / "local-agent-mode-sessions"
+    if cowork.is_dir():
+        for path in sorted(cowork.rglob("local_*.json")):
+            if "/.claude/" in path.as_posix():
+                continue
+            rec = scan_cowork_meta(path)
+            if rec is not None:
+                recs.append(rec)
+    code = base / "claude-code-sessions"
+    if code.is_dir():
+        for path in sorted(code.rglob("local_*.json")):
+            rec = scan_desktop_code_meta(path)
+            if rec is not None:
+                recs.append(rec)
+    return recs
+
+
+def merge_metadata(recs: list[Record], meta: list[Record]) -> list[Record]:
+    """Fold each metadata record into the transcript of the same session.
+
+    A metadata file whose session has no transcript in this run stays a
+    record of its own, so its facts are not lost.
+    """
+    by_key = {(r.session_id, r.surface): r for r in recs if r.source == "transcript"}
+    extra = []
+    for m in meta:
+        target = by_key.get((m.session_id, m.surface))
+        if target is None:
+            extra.append(m)
+            continue
+        for store, modes in m.stores.items():
+            target.stores[store].update(modes)
+        target.flags.update(m.flags)
+    return recs + extra
 
 
 # ---------- aggregation ----------
@@ -547,9 +692,7 @@ def cell(count: int) -> int | str:
     return SUPPRESSED if 0 < count < SUPPRESS_BELOW else count
 
 
-def build_counts(
-    records: list[dict[str, Any]], listed_only: dict[tuple[str, str], int], tz: tzinfo
-) -> dict[str, Any]:
+def build_counts(records: list[dict[str, Any]], tz: tzinfo) -> dict[str, Any]:
     groups = {}
     for rec in records:
         key = (rec["surface"], rec["side"])
@@ -568,8 +711,8 @@ def build_counts(
         for att in rec["attachment_types"]:
             group["attachments"][att] = group["attachments"].get(att, 0) + 1
     out = []
-    for (surface, side) in sorted(set(groups) | set(listed_only)):
-        group = groups.get((surface, side), {"sessions": 0, "months": [], "versions": [], "stores": {}, "flags": {}, "attachments": {}})
+    for (surface, side) in sorted(groups):
+        group = groups[(surface, side)]
         small = 0 < group["sessions"] < SUPPRESS_BELOW
         versions = sorted(set(group["versions"]), key=version_key)
         entry = {
@@ -584,8 +727,6 @@ def build_counts(
             "flags": {f: cell(n) for f, n in sorted(group["flags"].items())},
             "attachment_types": {a: cell(n) for a, n in sorted(group["attachments"].items())},
         }
-        if (surface, side) in listed_only:
-            entry["listed_without_transcript"] = cell(listed_only[(surface, side)])
         out.append(entry)
     return {
         "schema_version": COUNTS_SCHEMA_VERSION,
@@ -754,9 +895,10 @@ def load_time_zone(name: str) -> tzinfo:
 
 
 def collect(
-    roots: list[tuple[str, str]], cloud_events: str | None, cloud_list: str | None, tz: tzinfo, jobs: int = 1
-) -> tuple[list[dict[str, Any]], dict[tuple[str, str], int]]:
-    """Returns (per-session dicts sorted by source and path, listed-only counts)."""
+    roots: list[tuple[str, str]], cloud_events: str | None, cloud_list: str | None, tz: tzinfo, jobs: int = 1,
+    desktop_app: str | None = None,
+) -> list[dict[str, Any]]:
+    """Per-session dicts, sorted by source, path and session id."""
     transcript_tasks = []
     for side, path in roots:
         transcript_tasks.extend(find_transcripts(path, side))
@@ -773,12 +915,10 @@ def collect(
             recs += pool.map(scan_cloud_events, cloud_tasks, chunksize=16)
     else:
         recs = [scan_transcript(t) for t in transcript_tasks] + [scan_cloud_events(t) for t in cloud_tasks]
-    records = sorted((r.as_dict(tz) for r in recs), key=lambda r: (r["source"], r["path"]))
-    listed_only = collections.Counter()
-    for session_id, meta in listed.items():
-        if session_id not in seen:
-            listed_only[(cloud_surface(meta.get("tags"), meta.get("origin_kind")), cloud_side(meta.get("environment_kind")))] += 1
-    return records, dict(listed_only)
+    recs += [listed_record(session_id, meta) for session_id, meta in sorted(listed.items()) if session_id not in seen]
+    if desktop_app:
+        recs = merge_metadata(recs, find_desktop_meta(desktop_app))
+    return sorted((r.as_dict(tz) for r in recs), key=lambda r: (r["source"], r["path"], r["session_id"]))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -789,6 +929,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="folder of the compact cloud extract (or $" + ENV_CLOUD_EVENTS + ")")
     parser.add_argument("--cloud-session-list", default=os.environ.get(ENV_CLOUD_LIST),
                         help="session list JSONL for the cloud extract (or $" + ENV_CLOUD_LIST + ")")
+    parser.add_argument("--desktop-app-data", default=os.environ.get(ENV_DESKTOP_APP),
+                        help="the Claude desktop app's data folder, holding local-agent-mode-sessions and "
+                             "claude-code-sessions (or $" + ENV_DESKTOP_APP + ")")
     parser.add_argument("--public-out", default=os.path.join(repo_root(), "data", "observed-memory.json"),
                         help="the presence-only public file (no counts)")
     parser.add_argument("--private-out", default=default_private_path(),
@@ -826,10 +969,13 @@ def main(argv: list[str] | None = None) -> int:
     if not values and os.environ.get(ENV_TRANSCRIPTS):
         values = [v for v in os.environ[ENV_TRANSCRIPTS].split(os.pathsep) if v]
     roots = parse_roots(values)
-    if not roots and not args.cloud_events:
+    if not roots and not args.cloud_events and not args.cloud_session_list and not args.desktop_app_data:
         raise SystemExit(
             "observe_memory: no input. Give --transcripts SIDE=PATH (or $" + ENV_TRANSCRIPTS
-            + ") and/or --cloud-events DIR (or $" + ENV_CLOUD_EVENTS + ").")
+            + "), --cloud-events DIR (or $" + ENV_CLOUD_EVENTS + "), --cloud-session-list FILE (or $"
+            + ENV_CLOUD_LIST + ") and/or --desktop-app-data DIR (or $" + ENV_DESKTOP_APP + ").")
+    if args.desktop_app_data and not os.path.isdir(args.desktop_app_data):
+        raise SystemExit("observe_memory: --desktop-app-data is not a directory")
     if args.cloud_events and not os.path.isdir(args.cloud_events):
         raise SystemExit("observe_memory: --cloud-events is not a directory")
     if args.cloud_session_list and not os.path.isfile(args.cloud_session_list):
@@ -842,13 +988,13 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("observe_memory: the counts are private; --private-counts-out must be outside the repository")
 
     tz = load_time_zone(args.tz)
-    records, listed_only = collect(roots, args.cloud_events, args.cloud_session_list, tz, args.jobs)
+    records = collect(roots, args.cloud_events, args.cloud_session_list, tz, args.jobs, args.desktop_app_data)
 
     os.makedirs(os.path.dirname(private), exist_ok=True)
     with open(private, "w", encoding="utf-8") as handle:
         for rec in records:
             handle.write(json.dumps(rec, sort_keys=True) + "\n")
-    counts = build_counts(records, listed_only, tz)
+    counts = build_counts(records, tz)
     write_json(counts_out, counts)
     public = presence_from_counts(counts)
     write_json(args.public_out, public)

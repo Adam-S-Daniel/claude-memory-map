@@ -131,7 +131,8 @@ class CloudRules(unittest.TestCase):
     def test_cloud_surface_table(self) -> None:
         cases = [
             (["config:app:com.anthropic.aibo"], "ios", "duet"),
-            (["config:aibo-routine-fire", "config:hearth-routine-fire"], "fire_routine", "duet-with-project-tags"),
+            (["config:aibo-routine-fire", "config:hearth-routine-fire"], "fire_routine", "duet"),
+            (["config:aibo", "config:aibo-owners-own-chat", "config:hearth"], "fire_routine", "duet-own-chat"),
             (["hearth-overview"], "claude-in-hearth", "project-coordinator"),
             (["hearth-thread"], "claude-in-hearth", "project-thread"),
             (["cowork-remote"], None, "cowork-remote"),
@@ -169,6 +170,77 @@ class CloudRules(unittest.TestCase):
         self.assertEqual(rec["stores"]["project_memory_tool"], ["read"])
         self.assertEqual(rec["stores"]["project_files"], ["wrote"])
         self.assertEqual(rec["flags"], ["compaction", "peer_message", "remote_control"])
+
+
+    def test_session_list_memory_tags_become_fixed_flags(self) -> None:
+        rec = om.Record("cloud-list", "", "cse_x", "cloud-unknown")
+        om.apply_cloud_meta(rec, {"tags": ["config:aibo", "config:post-turn-memory", "config:memory-path-prefixes",
+                                           "config:hearth-made-for-project:example"],
+                                  "origin_kind": "fire_routine", "environment_kind": "ccs",
+                                  "memory_mode": "MEMORY_MODE_ENABLED", "chat_project": True})
+        self.assertEqual(sorted(rec.flags), ["linked_chat_project", "memory_mode_enabled", "memory_path_prefixes", "post_turn_memory"])
+        self.assertEqual((rec.surface, rec.side), ("duet", "cloud-ccs"))
+
+    def test_a_listed_session_without_an_extract_is_kept(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            listing = os.path.join(tmp, "sessions_list.jsonl")
+            write_jsonl(listing, [{"id": "cse_listed", "tags": ["cowork-remote"], "origin_kind": "ios",
+                                   "environment_kind": "anthropic_cloud", "f.cfg.memory_mode": "MEMORY_MODE_ENABLED",
+                                   "f.chat_project_id": "example"}])
+            records = om.collect([], None, listing, timezone.utc)
+        self.assertEqual(len(records), 1)
+        self.assertEqual((records[0]["source"], records[0]["surface"]), ("cloud-list", "cowork-remote"))
+        self.assertEqual(records[0]["flags"], ["linked_chat_project", "memory_mode_enabled", "no_event_extract"])
+
+
+class DesktopMetadata(unittest.TestCase):
+    def layout(self, tmp: str) -> str:
+        base = os.path.join(tmp, "claude_example")
+        acct = os.path.join(base, "local-agent-mode-sessions", "org", "acct")
+        os.makedirs(os.path.join(acct, "local_aaa", ".claude", "projects", "-sessions-x"))
+        write_jsonl(os.path.join(acct, "local_aaa", ".claude", "projects", "-sessions-x", "cli-aaa.jsonl"),
+                    transcript_rows(entrypoint="local-agent"))
+        with open(os.path.join(acct, "local_aaa.json"), "w", encoding="utf-8") as handle:
+            json.dump({"cliSessionId": "cli-aaa", "createdAt": 1764000000000, "memoryEnabled": True,
+                       "memoryGuidelinesTemplate": "Keep notes in {{memoryDir}}/MEMORY.md",
+                       "systemPrompt": "<user_preferences>Writes in American English, likes short answers.</user_preferences>",
+                       "userSelectedProjectUuids": ["example"]}, handle)
+        with open(os.path.join(acct, "local_bbb.json"), "w", encoding="utf-8") as handle:
+            json.dump({"cliSessionId": "cli-bbb", "systemPrompt": "<user_preferences></user_preferences>"}, handle)
+        code = os.path.join(base, "claude-code-sessions", "org", "acct")
+        os.makedirs(code)
+        with open(os.path.join(code, "local_ccc.json"), "w", encoding="utf-8") as handle:
+            json.dump({"cliSessionId": "cli-ccc", "scheduledTaskId": "t", "bridgeSessionIds": ["b"]}, handle)
+        return base
+
+    def test_cowork_system_prompt_and_desktop_code_flags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self.layout(tmp)
+            roots = [("desktop-app", os.path.join(base, "local-agent-mode-sessions"))]
+            records = om.collect(roots, None, None, timezone.utc, desktop_app=base)
+        by_id = {r["session_id"]: r for r in records}
+        self.assertEqual(sorted(by_id), ["cli-aaa", "cli-bbb", "cli-ccc"])
+        merged = by_id["cli-aaa"]
+        self.assertEqual(merged["source"], "transcript")
+        self.assertEqual(merged["stores"]["user_preferences_block"], ["loaded"])
+        self.assertEqual(merged["stores"]["cowork_memory_rules"], ["loaded"])
+        self.assertIn("linked_chat_project", merged["flags"])
+        self.assertNotIn("user_preferences_block", by_id["cli-bbb"]["stores"])
+        self.assertEqual((by_id["cli-ccc"]["surface"], by_id["cli-ccc"]["side"]), ("desktop-code", "windows"))
+        self.assertEqual(by_id["cli-ccc"]["flags"], ["desktop_scheduled_task", "remote_control"])
+
+    def test_no_preference_text_reaches_the_public_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self.layout(tmp)
+            public = os.path.join(tmp, "out", "public.json")
+            state = os.path.join(tmp, "state")
+            self.assertEqual(om.main(["--desktop-app-data", base, "--public-out", public, "--jobs", "1",
+                                      "--private-out", os.path.join(state, "p.jsonl"),
+                                      "--private-counts-out", os.path.join(state, "c.json")]), 0)
+            with open(public, encoding="utf-8") as handle:
+                text = handle.read()
+        for leak in ("American", "MEMORY.md", "memoryDir", "cli-", "example"):
+            self.assertNotIn(leak, text)
 
 
 class PublicAggregate(unittest.TestCase):

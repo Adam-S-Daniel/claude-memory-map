@@ -1,5 +1,5 @@
 {
- "collector_version": "0.1.0",
+ "collector_version": "0.2.0",
  "groups": [
   {
    "attachment_types": {
@@ -215,8 +215,18 @@
   {
    "attachment_types": {},
    "flags": {
+    "no_event_extract": true
+   },
+   "side": "cloud-sandbox",
+   "stores": {},
+   "surface": "cloud-from-cli"
+  },
+  {
+   "attachment_types": {},
+   "flags": {
     "compaction": true,
     "coordinator_relay": true,
+    "no_event_extract": true,
     "peer_message": true,
     "project_wake_envelope": true,
     "remote_control": true,
@@ -241,6 +251,7 @@
    "attachment_types": {},
    "flags": {
     "compaction": true,
+    "no_event_extract": true,
     "project_wake_envelope": true
    },
    "side": "cloud-sandbox",
@@ -266,6 +277,7 @@
   {
    "attachment_types": {},
    "flags": {
+    "no_event_extract": true,
     "remote_control": true
    },
    "side": "remote-control-device",
@@ -283,6 +295,7 @@
    "flags": {
     "compaction": true,
     "cross_session_message": true,
+    "no_event_extract": true,
     "project_wake_envelope": true
    },
    "side": "cloud-sandbox",
@@ -317,7 +330,9 @@
   },
   {
    "attachment_types": {},
-   "flags": {},
+   "flags": {
+    "no_event_extract": true
+   },
    "side": "cloud-unknown",
    "stores": {},
    "surface": "cloud-from-ios"
@@ -325,6 +340,7 @@
   {
    "attachment_types": {},
    "flags": {
+    "no_event_extract": true,
     "remote_control": true
    },
    "side": "remote-control-device",
@@ -351,6 +367,7 @@
    "attachment_types": {},
    "flags": {
     "compaction": true,
+    "no_event_extract": true,
     "project_wake_envelope": true
    },
    "side": "cloud-sandbox",
@@ -381,6 +398,25 @@
   {
    "attachment_types": {},
    "flags": {
+    "no_event_extract": true
+   },
+   "side": "cloud-unknown",
+   "stores": {},
+   "surface": "cloud-from-web"
+  },
+  {
+   "attachment_types": {},
+   "flags": {
+    "no_event_extract": true,
+    "remote_control": true
+   },
+   "side": "remote-control-device",
+   "stores": {},
+   "surface": "cloud-from-web"
+  },
+  {
+   "attachment_types": {},
+   "flags": {
     "compaction": true
    },
    "side": "cloud-sandbox",
@@ -406,6 +442,7 @@
   {
    "attachment_types": {},
    "flags": {
+    "no_event_extract": true,
     "remote_control": true
    },
    "side": "remote-control-device",
@@ -446,9 +483,18 @@
     "thinking_drop": true,
     "total_tokens_reminder": true
    },
-   "flags": {},
+   "flags": {
+    "dispatch_child": true,
+    "global_memory_baseline": true,
+    "linked_chat_project": true
+   },
    "side": "desktop-app",
    "stores": {
+    "cowork_memory_rules": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
     "memory_tool_unscoped": {
      "loaded": false,
      "read": true,
@@ -478,6 +524,11 @@
      "loaded": true,
      "read": false,
      "wrote": false
+    },
+    "user_preferences_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
     }
    },
    "surface": "cowork"
@@ -485,7 +536,11 @@
   {
    "attachment_types": {},
    "flags": {
-    "peer_message": true
+    "linked_chat_project": true,
+    "memory_mode_enabled": true,
+    "no_event_extract": true,
+    "peer_message": true,
+    "post_turn_memory": true
    },
    "side": "cloud-sandbox",
    "stores": {
@@ -543,6 +598,7 @@
     "compaction": true,
     "coordinator_relay": true,
     "cross_session_message": true,
+    "desktop_scheduled_task": true,
     "project_wake_envelope": true,
     "remote_control": true,
     "system_note": true
@@ -657,8 +713,16 @@
    "flags": {
     "compaction": true,
     "coordinator_relay": true,
+    "memory_mcp_tagged": true,
+    "memory_path_prefixes": true,
+    "no_event_extract": true,
     "peer_message": true,
+    "post_turn_memory": true,
     "project_wake_envelope": true,
+    "routine_account_reads": true,
+    "routine_channel_reads": true,
+    "routine_reads_recent_conversation": true,
+    "routine_shared_notes": true,
     "system_note": true
    },
    "side": "cloud-ccs",
@@ -708,11 +772,6 @@
      "read": false,
      "wrote": false
     },
-    "project_memory_tool": {
-     "loaded": false,
-     "read": true,
-     "wrote": true
-    },
     "project_uploads_block": {
      "loaded": true,
      "read": false,
@@ -724,15 +783,23 @@
      "wrote": false
     }
    },
-   "surface": "duet-with-project-tags"
+   "surface": "duet"
   },
   {
    "attachment_types": {},
    "flags": {
     "compaction": true,
     "coordinator_relay": true,
+    "memory_mcp_tagged": true,
+    "memory_path_prefixes": true,
+    "no_event_extract": true,
     "peer_message": true,
+    "post_turn_memory": true,
     "project_wake_envelope": true,
+    "routine_account_reads": true,
+    "routine_channel_reads": true,
+    "routine_reads_recent_conversation": true,
+    "routine_shared_notes": true,
     "system_note": true
    },
    "side": "cloud-sandbox",
@@ -798,7 +865,127 @@
      "wrote": false
     }
    },
-   "surface": "duet-with-project-tags"
+   "surface": "duet"
+  },
+  {
+   "attachment_types": {},
+   "flags": {
+    "compaction": true,
+    "memory_mcp_tagged": true,
+    "memory_path_prefixes": true,
+    "peer_message": true,
+    "post_turn_memory": true,
+    "project_wake_envelope": true,
+    "system_note": true
+   },
+   "side": "cloud-ccs",
+   "stores": {
+    "memory_tool_account": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "memory_tool_channel_private": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "memory_tool_unscoped": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "other_project_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_files": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "project_instructions_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_memory_tool": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "project_uploads_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    }
+   },
+   "surface": "duet-own-chat"
+  },
+  {
+   "attachment_types": {},
+   "flags": {
+    "compaction": true,
+    "peer_message": true,
+    "post_turn_memory": true,
+    "project_wake_envelope": true,
+    "system_note": true
+   },
+   "side": "cloud-sandbox",
+   "stores": {
+    "other_project_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_files": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "project_instructions_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_memory_tool": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "project_uploads_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_start_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    }
+   },
+   "surface": "duet-own-chat"
   },
   {
    "attachment_types": {
@@ -899,6 +1086,7 @@
     "queued_command": true,
     "read_truncation_notice": true,
     "remote_session_change": true,
+    "routine_fire": true,
     "sandbox_instructions": true,
     "session_context": true,
     "silent_turn_reminder": true,
@@ -1070,6 +1258,9 @@
    "flags": {
     "compaction": true,
     "cross_session_message": true,
+    "memory_mcp_tagged": true,
+    "memory_path_prefixes": true,
+    "no_event_extract": true,
     "peer_message": true,
     "project_wake_envelope": true,
     "system_note": true
@@ -1314,7 +1505,7 @@
     },
     "sandbox_team_memory": {
      "loaded": false,
-     "read": false,
+     "read": true,
      "wrote": true
     },
     "session_start_hook_context": {
@@ -1343,9 +1534,23 @@
   {
    "attachment_types": {},
    "flags": {
+    "memory_mcp_tagged": true,
+    "memory_path_prefixes": true,
+    "no_event_extract": true
+   },
+   "side": "cloud-ccs",
+   "stores": {},
+   "surface": "project-thread"
+  },
+  {
+   "attachment_types": {},
+   "flags": {
     "compaction": true,
     "coordinator_relay": true,
     "cross_session_message": true,
+    "memory_mcp_tagged": true,
+    "memory_path_prefixes": true,
+    "no_event_extract": true,
     "peer_message": true,
     "project_wake_envelope": true,
     "system_note": true
@@ -1418,6 +1623,7 @@
   {
    "attachment_types": {},
    "flags": {
+    "no_event_extract": true,
     "routine_fire_payload": true
    },
    "side": "cloud-sandbox",
