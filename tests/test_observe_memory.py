@@ -301,6 +301,25 @@ class PresenceFrom(unittest.TestCase):
         self.assertIn("--presence-from", str(raised.exception))
 
 
+class FindingsTable(unittest.TestCase):
+    def test_table_shows_modes_and_no_counts(self) -> None:
+        public = {"groups": [
+            {"surface": "cli", "side": "wsl", "stores": {"user_claude_md": {"loaded": True, "read": False, "wrote": True}}},
+        ]}
+        lines = om.markdown_table(public).split("\n")
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(lines[2].startswith("| cli | wsl | L W | \u00b7 |"), lines[2])
+        self.assertNotIn("Sessions", lines[0])
+        self.assertFalse(re.search(r"\d", lines[2].replace("/", "")), lines[2])
+
+    def test_the_committed_page_shows_the_committed_data(self) -> None:
+        root = om.repo_root()
+        with open(os.path.join(root, "data", "observed-memory.json"), encoding="utf-8") as handle:
+            table = om.markdown_table(json.load(handle))
+        with open(os.path.join(root, "docs", "observed-memory.md"), encoding="utf-8") as handle:
+            self.assertIn(table, handle.read())
+
+
 class CommandLine(unittest.TestCase):
     def test_no_input_fails_with_a_clear_message(self) -> None:
         with self.assertRaises(SystemExit) as raised:
