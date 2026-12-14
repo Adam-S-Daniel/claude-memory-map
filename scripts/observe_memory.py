@@ -64,6 +64,7 @@ import re
 import sys
 from datetime import datetime, timezone, tzinfo
 from multiprocessing import Pool
+from pathlib import Path
 from typing import Any
 
 COLLECTOR_VERSION = "0.1.0"
@@ -653,6 +654,49 @@ def presence_from_counts(counts: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# The columns of the findings table in docs/observed-memory.md, in order.
+TABLE_STORES = (
+    ("user_claude_md", "User CLAUDE.md"),
+    ("project_claude_md", "Project CLAUDE.md"),
+    ("project_agents_md", "Project AGENTS.md"),
+    ("auto_memory_index", "Auto memory index"),
+    ("auto_memory_files", "Auto memory files"),
+    ("nested_claude_md", "Nested CLAUDE.md"),
+    ("session_start_hook_context", "SessionStart hook"),
+    ("session_start_hook_names_claude_md", "Hook names CLAUDE.md"),
+    ("skills_listing", "Skills listing"),
+    ("session_context", "Session-context block"),
+    ("project_instructions_block", "Project instructions block"),
+    ("project_memory_block", "Project-memory block"),
+    ("project_memory_tool", "Project memory tool"),
+    ("memory_tool_channel_private", "Memory tool /channel_private/"),
+    ("memory_tool_account", "Memory tool /account/"),
+    ("project_files", "Project files"),
+    ("sandbox_team_memory", "Team memory folder"),
+)
+TABLE_MODES = (("loaded", "L"), ("read", "R"), ("wrote", "W"))
+NOT_OBSERVED = "\u00b7"
+
+
+def markdown_table(public: dict[str, Any]) -> str:
+    """The surface-by-store table of the findings page, from the public file.
+
+    Presence only: a cell lists the modes observed (L loaded, R read,
+    W wrote), or a middle dot when none was. No count of any kind.
+    """
+    rows = [
+        "| Surface | Side | " + " | ".join(label for _, label in TABLE_STORES) + " |",
+        "|" + "---|" * (len(TABLE_STORES) + 2),
+    ]
+    for group in public["groups"]:
+        cells = []
+        for store, _ in TABLE_STORES:
+            modes = group["stores"].get(store) or {}
+            cells.append(" ".join(letter for mode, letter in TABLE_MODES if modes.get(mode) is True) or NOT_OBSERVED)
+        rows.append(f"| {group['surface']} | {group['side']} | " + " | ".join(cells) + " |")
+    return "\n".join(rows)
+
+
 # ---------- command line ----------
 
 def parse_roots(values: list[str]) -> list[tuple[str, str]]:
@@ -753,9 +797,19 @@ def main(argv: list[str] | None = None) -> int:
                         help="counts aggregate; must be outside the repository")
     parser.add_argument("--presence-from", metavar="COUNTS_JSON", default=None,
                         help="write --public-out from a counts aggregate and read no transcripts")
+    parser.add_argument("--table-from", metavar="PUBLIC_JSON", default=None,
+                        help="print the findings table of a public presence file and stop")
     parser.add_argument("--tz", default="America/New_York")
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     args = parser.parse_args(argv)
+
+    if args.table_from:
+        try:
+            public = json.loads(Path(args.table_from).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as err:
+            raise SystemExit("observe_memory: cannot read --table-from: " + str(err)) from None
+        print(markdown_table(public))
+        return 0
 
     if args.presence_from:
         try:

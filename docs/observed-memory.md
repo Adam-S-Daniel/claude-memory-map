@@ -105,6 +105,49 @@ devices, `cloud-sandbox` for the session list's `anthropic_cloud` runtime,
 list calls `ccs`. `project-session-on-device` is a local transcript whose records
 carry `projectsSession: true`. `entrypoint:sdk-cli` is the CLI run by a script.
 
+### Surface by store
+
+Each cell lists how the store was observed in that group: **L** loaded, **R**
+read, **W** wrote. A middle dot means not observed. The table holds no counts.
+It is printed from the public file, and a test fails when the two disagree:
+
+```bash
+python3 scripts/observe_memory.py --table-from data/observed-memory.json
+```
+
+| Surface | Side | User CLAUDE.md | Project CLAUDE.md | Project AGENTS.md | Auto memory index | Auto memory files | Nested CLAUDE.md | SessionStart hook | Hook names CLAUDE.md | Skills listing | Session-context block | Project instructions block | Project-memory block | Project memory tool | Memory tool /channel_private/ | Memory tool /account/ | Project files | Team memory folder |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cli | windows | L | L | L R W | L | R | L | L | L | L | · | · | · | · | · | · | · | · |
+| cli | wsl | L W | L R W | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · |
+| cloud-from-cli | remote-control-device | · | · | · | · | R | · | · | · | · | · | · | · | · | · | · | R | · |
+| cloud-from-desktop | cloud-sandbox | · | · | W | · | · | · | L | L | · | · | · | · | · | · | · | · | · |
+| cloud-from-desktop | remote-control-device | · | · | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | cloud-sandbox | · | R W | R W | · | R | · | L | L | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | remote-control-device | · | · | · | · | R | · | L | L | · | · | · | · | · | · | · | · | · |
+| cloud-from-web | cloud-sandbox | · | · | W | · | R | · | L | L | · | · | · | · | · | · | · | · | · |
+| cloud-other | cloud-sandbox | · | · | R W | · | · | · | L | L | · | · | · | · | · | · | · | · | · |
+| cloud-other | remote-control-device | · | · | W | · | R W | · | · | · | · | · | · | · | · | · | · | · | · |
+| cowork | desktop-app | L | · | · | · | · | · | L | L | L | · | · | · | · | · | · | · | · |
+| cowork-remote | cloud-sandbox | · | · | R | · | · | · | L | · | · | · | · | · | · | · | · | · | · |
+| desktop-code | windows | L | L | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · |
+| desktop-code | wsl | L | · | · | L | · | · | · | · | L | · | · | · | · | · | · | · | · |
+| duet-with-project-tags | cloud-ccs | · | R | R | · | · | · | · | · | · | L | L | L | R W | R W | R W | R W | · |
+| duet-with-project-tags | cloud-sandbox | · | · | R | · | · | · | L | L | · | L | L | · | R W | R W | · | R W | R |
+| entrypoint:sdk-cli | windows | L | L | L | L | · | · | L | L | L | · | · | · | · | · | · | · | · |
+| entrypoint:sdk-cli | wsl | L | L R | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · |
+| no-entrypoint | windows | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| no-entrypoint | wsl | L | · | · | L | R W | L | L | L | L | · | · | · | · | · | · | · | · |
+| project-coordinator | cloud-ccs | · | · | · | · | · | · | · | · | · | L | · | L | R W | R W | · | R W | · |
+| project-coordinator | cloud-sandbox | · | · | · | · | · | · | L | · | · | L | · | · | R W | · | · | R | R W |
+| project-session-on-device | windows | L | · | R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · |
+| project-session-on-device | wsl | L | · | R | L | R W | L | L | L | L | · | · | · | · | · | · | R W | W |
+| project-thread | cloud-sandbox | · | · | R W | · | R W | · | L | L | · | L | L | L | · | R W | · | R W | R W |
+| routine | cloud-sandbox | · | · | · | · | · | · | L | L | · | · | · | · | · | · | · | · | · |
+| subagent | desktop-app | · | · | · | · | · | · | · | · | L | · | · | · | · | · | · | · | · |
+| subagent | windows | L | L R W | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R | · |
+| subagent | wsl | L | L R | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | · | · |
+
 ### Where the data contradicts or extends the documented model
 
 The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
