@@ -31,12 +31,18 @@ The repo store shows `CLAUDE.md (repo; AGENTS.md fallback)`. By default, Claude 
 
 ```
 index.html            the picker (build output — fully self-contained)
+data/
+  model.json          the model's text and evidence: node and edge text (each edge
+                      names the quote, observation or inference behind it), styles,
+                      sync-summary tables, legend; inlined into index.html as MODEL
+  sources.json        the Anthropic sentences the map quotes (see below)
 src/
-  build_picker3.py    builds index.html (UI shell, sync model, labels)
-  build_picker2.py    canonical Mermaid block generator (extracted at build time)
+  build_picker3.py    builds index.html (UI shell, checkbox tree, fine print)
+  build_picker2.py    canonical Mermaid block generator, compose() (extracted at build time)
   generate_suite.py   generates the 8 static diagrams in suite/ from the picker's own compose()
 tests/
   tests_picker.js     puppeteer e2e suite
+  tests_model.js      checks model.json: evidence on every edge, no dead data
 scripts/
   dev-server.js       zero-dep dev server: serve + live-reload + auto-rebuild
 suite/                .mermaid sources for those diagrams — a fuller reference set

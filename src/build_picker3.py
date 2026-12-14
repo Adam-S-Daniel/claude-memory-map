@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Picker v3: live-rendering memory map instrument. Reuses the tested compose() generator from v2."""
-import pathlib, re
+import pathlib, re, sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from build_picker2 import model_js
 
 # extract the canonical generator verbatim from v2 (single source of truth)
 v2 = (pathlib.Path(__file__).parent / 'build_picker2.py').read_text()
@@ -378,79 +381,13 @@ function propagate(id){
 }
 
 // ----- glanceable sync summary -----
-const SESSIONS = [
-  ['ch_standalone','Standalone chats',['chatmem','chatsearch','prefs']],
-  ['ch_project','Project chats',['projmem','chatmem','prefs']],
-  ['duet','Claude Duet',['chatmem','chatsearch','duetnotes']],
-  ['pj_coord','Project conversation (coordinator)',['pjmem','pjins','prefs']],
-  ['pj_thread_cloud','Project threads (cloud)',['pjmem','pjins','repo','prefs']],
-  ['pj_thread_local','Project threads (your computer)',['pjins']],
-  ['mac_app_local','Desktop app (Mac)',['macumd','macauto','repo']],
-  ['mac_cli','CLI (Mac)',['macumd','macauto','repo']],
-  ['mac_vscode','VS Code (Mac)',['macumd','macauto','repo']],
-  ['win_app_local','Desktop app (Windows)',['winumd','winauto','repo']],
-  ['win_cli_native','CLI (Windows)',['winumd','winauto','repo']],
-  ['win_vscode_local','VS Code (Windows)',['winumd','winauto','repo']],
-  ['win_cli_wsl','CLI (WSL)',['wslumd','wslauto','repo']],
-  ['win_vscode_wsl','VS Code (WSL)',['wslumd','wslauto','repo']],
-  ['cw_remote_project','Tasks in the cloud, in a project',['chatmem','projmem','prefs']],
-  ['cw_remote_noproj','Tasks in the cloud (no project)',['chatmem','prefs']],
-  ['cw_local_project','Tasks on your computer, in a project',['cwmem','cwfi','prefs']],
-  ['cw_local_noproj','Tasks on your computer (no project)',['cwfi','prefs']],
-];
-const SCOPE_OF = {
-  chatmem:'across', chatsearch:'across', prefs:'across', macumd:'across', winumd:'across', wslumd:'across',
-  projmem:'within', repo:'within', macauto:'within', winauto:'within', wslauto:'within', cwmem:'within',
-  cwfi:'within', pjmem:'within', pjins:'within', duetnotes:'across',
-};
-const WINPATH = ['C:','Users','you','.claude'].join(String.fromCharCode(92));
-const STORE_BRIEF = {
-  chatmem:'Your memory',
-  chatsearch:'Past chats (searched when you ask)',
-  prefs:'Instructions for Claude',
-  projmem:'Project memory',
-  pjmem:'Project memory files (Projects with threads)',
-  pjins:'Project instructions',
-  duetnotes:'Duet working notes',
-  repo:'CLAUDE.md (repo; AGENTS.md fallback)',
-  macumd:'Mac home \u2014 User CLAUDE.md', winumd:'Windows home \u2014 User CLAUDE.md', wslumd:'WSL home \u2014 User CLAUDE.md',
-  macauto:'Mac home \u2014 Auto memory', winauto:'Windows home \u2014 Auto memory', wslauto:'WSL home \u2014 Auto memory',
-  cwmem:'Memory kept with tasks on this computer',
-  cwfi:'Folder instructions',
-};
-const STORE_FULL = {
-  chatmem:'Your memory (Settings → Your Claude → Manage): topics Claude saves as you chat, used across your chats, Claude Duet and tasks in the cloud',
-  chatsearch:'Past chats: searched when you ask, under the Search and reference chats toggle, which also covers Claude Duet',
-  prefs:'Instructions for Claude (Settings → Your Claude): free-text preferences that apply to every conversation; Cowork’s Global instructions setting is now part of it',
-  projmem:'Project memory: one per classic project, the same in its chats and its tasks, used alongside your memory unless “Use account memory” is off',
-  pjmem:'Project memory files (Projects with a coordinator): notes Claude keeps about the project — a MEMORY.md index every cloud thread reads at start, plus files opened when needed',
-  pjins:'Project instructions (Project settings → General): text sent to each new thread and to the project conversation',
-  duetnotes:'Duet working notes: kept by Claude Duet; they don’t appear in Settings',
-  repo:'Project notes file \u2014 CLAUDE.md (or AGENTS.md when no CLAUDE.md, Claude Code v2.1.277+), saved in the repo',
-  macumd:'Mac file system (~/.claude) \u2014 user CLAUDE.md: your instructions, all projects on this Mac',
-  winumd:'Windows file system (' + WINPATH + ') \u2014 user CLAUDE.md: your instructions, all projects on this side',
-  wslumd:'WSL file system (~/.claude) \u2014 user CLAUDE.md: your instructions, all projects on this side',
-  macauto:'Mac file system (~/.claude) \u2014 auto memory: Claude\u2019s own notes, one set per project',
-  winauto:'Windows file system (' + WINPATH + ') \u2014 auto memory: Claude\u2019s own notes, one set per project',
-  wslauto:'WSL file system (~/.claude) \u2014 auto memory: Claude\u2019s own notes, one set per project',
-  cwmem:'Memory kept with tasks on this computer: memory from tasks that ran only on your computer stays with those tasks',
-  cwfi:'Folder instructions: added when you select a local folder on desktop — you or Claude writes them, and Claude can update them mid-session',
-};
+// the sync-summary tables and the legend come from data/model.json
+const SESSIONS = MODEL.sessions.map(s => [s.id, s.name, s.stores]);
+const SCOPE_OF = MODEL.scope;
+const STORE_BRIEF = MODEL.storeBrief;
+const STORE_FULL = MODEL.storeFull;
 const LEGEND_HTML = '<details class="legend"><summary>Legend</summary><dl>'
-  + '<dt>Your memory</dt><dd>Claude\u2019s account-level memory: topics Claude saves as you chat or when you say \u201cremember this\u201d, listed under Topics in Settings \u2192 Your Claude \u2192 Manage. From time to time Claude reviews them in the background, linking related notes and merging duplicates. Cross-project. The older daily chat summary remains only in a few Team and Enterprise organizations.</dd>'
-  + '<dt>Past chats (searched when you ask)</dt><dd>Not a memory store: Claude searches your earlier chats when you ask, under the Search and reference chats toggle, which also decides whether Claude Duet can search them. In a project, search stays inside that project.</dd>'
-  + '<dt>Instructions for Claude</dt><dd>The free-text box in claude.ai Settings (\u201cInstructions\u201d in the app). The Settings page: \u201cClaude will keep these in mind across chats and Cowork within Anthropic\u2019s guidelines.\u201d Docs add: account-wide, \u201capplied to all of your conversations.\u201d Now at Settings \u2192 Your Claude (older layout: Settings \u2192 Account).</dd>'
-  + '<dt>Project memory</dt><dd>A separate memory for each classic project, the same one in its chats and its tasks. Anthropic: \u201cWhile working in a project, Claude uses the project\u2019s memory alongside your memory from chats outside of projects\u201d, but not memory from other projects; turn off \u201cUse account memory\u201d on the project\u2019s page to keep it fully separate.</dd>'
-  + '<dt>CLAUDE.md (repo; AGENTS.md fallback)</dt><dd>The project notes file saved with the repo, read at session start by whatever opens it. By default, Claude Code v2.1.277+ reads <code>AGENTS.md</code> when no project <code>CLAUDE.md</code> or <code>CLAUDE.local.md</code> exists in the working directory or above. When both files exist, <code>CLAUDE.md</code> takes precedence; the two files are not combined automatically. Project instructions in <code>/config</code> can change this choice. See the <a href="https://code.claude.com/docs/en/memory#agents-md">instruction-file docs</a>. The v2.1.281+ expansion to Amazon Bedrock, Google Vertex AI, Microsoft Foundry, LLM gateways, and sessions with telemetry disabled is documented in the <a href="https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21281">Claude Code changelog</a>.</dd>'
-  + '<dt>User CLAUDE.md (Mac / Windows / WSL)</dt><dd>In that side\u2019s <code>~/.claude</code> (Windows: <code>' + WINPATH + '</code>): your instructions for every project on that side. Cross-project, but each side keeps its own file.</dd>'
-  + '<dt>Auto memory (Mac / Windows / WSL)</dt><dd>Claude\u2019s own notes (auto memory) \u2014 one set per project, per side by default. <code>autoMemoryDirectory</code> can relocate them into a repo-tracked folder; <code>permissions.blockReadsOutsideWorkingDirectories</code> blocks repository-chosen memory even inside the repo. At startup, <code>MEMORY.md</code> loads its first 200 lines or 25KB, whichever comes first; topic files load on demand. See the <a href="https://github.com/Adam-S-Daniel/claude-memory-map/blob/main/docs/portable-memory.md">portable-memory guide</a> for limits and caveats.</dd>'
-  + '<dt>Memory kept with tasks on this computer</dt><dd>Tasks that ran only on your computer keep their memory with those tasks; it is not shared with chat. When Claude Desktop moved a project made from a local folder to your account, a copy of its memory went with it, and from then on the project keeps one memory there.</dd>'
-  + '<dt>Folder instructions</dt><dd>Instructions added when you select a local folder on desktop. You write them or Claude does — it can update them mid-session. Tasks in the cloud reach them only while the desktop app is open and the folder is connected.</dd>'
-  + '<dt>One memory across chat, Duet and tasks in the cloud</dt><dd>Anthropic: “Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don’t use memory.” Claude Duet “also uses and adds to your memory”. The Cowork Global instructions setting is now part of Instructions for Claude. Claude Code’s memory (CLAUDE.md, auto memory) is not part of this store.</dd>'
-  + '<dt>Project memory files (Projects with threads)</dt><dd>In a project with a coordinator: notes Claude keeps about the project, stored as files. Every cloud thread reads the index file <code>MEMORY.md</code> when it starts and opens the other files when it needs them; the project conversation works from recent messages, recent threads and project memory. View or delete the files at Project settings → Memory. A thread on your computer starts without them. See the <a href="https://code.claude.com/docs/en/claude-projects">Projects docs</a>.</dd>'
-  + '<dt>Project instructions</dt><dd>Text sent to each new thread and to Claude in the project conversation, up to 16,000 characters (Project settings → General).</dd>'
-  + '<dt>Duet working notes</dt><dd>Anthropic says Claude Duet “also keeps some working notes that don’t appear in Settings.” Where they are stored isn’t documented.</dd>'
-  + '<dt>Tasks & delivered files</dt><dd>Tasks in the cloud and the files Claude delivers are saved to your Claude account and reopen on any surface — storage you can revisit, not memory Claude recalls on its own. Search covers your chats and new conversations but not older Cowork tasks; find those by name in Recents, or in Library with the new look.</dd>'
+  + MODEL.legend.map(l => '<dt>' + l.term + '</dt><dd>' + l.html + '</dd>').join('')
   + '</dl></details>';
 let labelMode = 'brief';
 function storeLabel(s){
@@ -538,6 +475,6 @@ $('diagram').innerHTML = EMPTY_HTML;
 </html>
 '''
 
-html = HTML.replace('__TREE__', TREE).replace('__GENERATOR__', JS_GENERATOR)
+html = HTML.replace('__TREE__', TREE).replace('__GENERATOR__', model_js() + JS_GENERATOR)
 (pathlib.Path(__file__).parent.parent / 'index.html').write_text(html)
 print('index.html written:', len(html), 'bytes')
