@@ -1,0 +1,55 @@
+name: Cited-sentence check
+# Daily: fetch every Anthropic page data/sources.json cites and confirm each quoted
+# sentence is still there. The map said "Memory is chat-only" for about four months
+# after the product changed because nothing ran this check (issue #119).
+# A GONE sentence opens (or updates) one `source-check` issue at once; an unreachable
+# page does so only on the second run in a row; a clean run closes the issue.
+# Scheduled failures of this workflow itself are caught by scheduled-run-health.yml.
+
+on:
+  schedule:
+    # Off-peak offset minute; once a day is plenty for help-center pages.
+    - cron: '23 11 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write   # open, comment on and close the tracking issue
+  actions: read   # read the previous run's steps (was a page unreachable then too?)
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '20'
+
+      # Exit 1 means a sentence is gone or a page is unreachable: the next step reads the
+      # JSON and decides. Exit 2 or more means the script itself broke, so fail the run.
+      - name: Check every cited sentence
+        run: |
+          set +e
+          node scripts/check_sources.js --json > results.json
+          code=$?
+          set -e
+          echo "check_sources exited $code"
+          if [ "$code" -ge 2 ]; then exit "$code"; fi
+
+      - name: Update the tracking issue
+        id: issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WORKFLOW_FILE: source-check.yml
+        run: node scripts/source_check_issue.js results.json
+
+      # The next run reads this step's conclusion back through the API: success here
+      # means "unreachable once, nothing opened yet". Its name is pinned in
+      # scripts/source_check_issue.js (ONCE_STEP) and by tests/tests_source_issue.js.
+      - name: Record an unreachable page
+        if: steps.issue.outputs.unreachable_once == 'true'
+        run: echo "A cited page was unreachable on this run; a second unreachable run in a row opens the issue."
