@@ -39,6 +39,9 @@ jobs:
       - name: Check generated Mermaid suite
         run: npm run test:suite
 
+      - name: Test the observed-memory collector
+        run: npm run test:observe
+
       - name: Install Chrome for Testing
         run: npm run setup:browser
 

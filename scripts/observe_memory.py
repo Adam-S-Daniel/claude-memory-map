@@ -1,0 +1,675 @@
+#!/usr/bin/env python3
+"""Observe which memory stores real Claude sessions read and wrote.
+
+Reads session transcripts already on this machine and reports, per Claude
+surface, which memory stores each session actually loaded, read or wrote.
+It reads files only: no network, no model, nothing sent anywhere.
+
+Two inputs, both optional but at least one required:
+
+* Claude Code transcripts (``<root>/**/*.jsonl``), one root per side:
+  ``--transcripts wsl=/path/to/.claude/projects``.
+* A compact extract of cloud session logs (``<dir>/**/<session>.jsonl[.gz]``,
+  one event per line with a ``k`` kind: ``u`` user text, ``t`` tool call,
+  ``h`` hook, ``c`` compaction) plus the account's session list
+  (``--cloud-session-list``, one JSON object per line with ``id``,
+  ``origin_kind``, ``environment_kind``, ``tags``, ``cc_version``,
+  ``created_at``).
+
+Two outputs:
+
+* a PRIVATE per-session report (ids and paths) outside the repository;
+* a PUBLIC-SAFE aggregate (counts by surface and side, no identifiers).
+
+Stdlib only. Deterministic: the same inputs give the same bytes.
+
+Surface rules are vendored from Adam-S-Daniel/ai-usage-dashboard
+``collector/Timeline.psm1`` (``Get-SessionSurface`` for local transcripts,
+``Get-CloudKind`` for the cloud session list); see ``local_surface`` and
+``cloud_surface`` below.
+"""
+import argparse
+import collections
+import gzip
+import json
+import os
+import re
+import sys
+from datetime import datetime, timezone
+from multiprocessing import Pool
+
+COLLECTOR_VERSION = "0.1.0"
+SCHEMA_VERSION = 1
+SUPPRESS_BELOW = 3
+SUPPRESSED = "<3"
+SIDES = ("wsl", "windows", "linux", "macos", "desktop-app")
+ENV_TRANSCRIPTS = "OBSERVE_MEMORY_TRANSCRIPTS"
+ENV_CLOUD_EVENTS = "OBSERVE_MEMORY_CLOUD_EVENTS"
+ENV_CLOUD_LIST = "OBSERVE_MEMORY_CLOUD_SESSION_LIST"
+
+# A label copied from the data reaches the public file only when it looks like
+# a product-set token; anything else is reported as "other".
+SAFE_TOKEN = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
+
+# Text the harness wraps injected context in. Matched only in user-role text
+# blocks, never in tool results or assistant output.
+TEXT_STORES = (
+    ("<user_memory", "user_memory_block"),
+    ("<userMemories", "user_memory_block"),
+    ("<userPreferences", "user_preferences_block"),
+    ("<user_preferences", "user_preferences_block"),
+    ("<project-instructions", "project_instructions_block"),
+    ("<project_instructions", "project_instructions_block"),
+    ("<coordinator-context", "project_instructions_block"),
+    ("<project-memory", "project_memory_block"),
+    ("<other-project-memory", "other_project_memory_block"),
+    ("<session-context", "session_context"),
+    ("<untrusted-uploads", "project_uploads_block"),
+)
+TEXT_FLAGS = (
+    ("<wake ", "project_wake_envelope"),
+    ("<relay ", "coordinator_relay"),
+    ("<cross-session-message", "cross_session_message"),
+    ("<routine-fire-payload", "routine_fire_payload"),
+    ("<system-note", "system_note"),
+)
+MEMORY_FOLDER_CLASSES = ("channel_private", "channel_public", "account")
+AUTO_MEMORY_RE = r"\.claude/projects/[^/\"'\s]+/memory/"
+PROJECT_FILES_RE = r"/mnt/project-files"
+TEAM_MEMORY_RE = r"/memory/team/"
+INSTRUCTION_NAMES = ("CLAUDE.md", "AGENTS.md", "CLAUDE.local.md")
+
+# Lines of a Claude Code transcript worth a JSON parse. Everything else is
+# skipped unparsed, which is what lets the scan cope with many gigabytes.
+_LINE_NEEDLES = tuple(
+    n.encode()
+    for n in (
+        '"attachment"', "compact", "bridge", "mcp__", "memory", "CLAUDE", "AGENTS.md",
+        "/mnt/project-files", ".claude/rules",
+    )
+) + tuple(t.encode() for t, _ in TEXT_STORES + TEXT_FLAGS)
+_HEAD_LINES = 40
+
+
+def norm(text):
+    """One spelling for Windows and POSIX paths inside serialized input."""
+    return text.replace("\\\\", "/").replace("\\", "/")
+
+
+def safe_token(value):
+    return value if isinstance(value, str) and SAFE_TOKEN.match(value) else "other"
+
+
+class Record:
+    """What one session's transcript shows."""
+
+    def __init__(self, source, path, session_id, side):
+        self.source = source
+        self.path = path
+        self.session_id = session_id
+        self.side = side
+        self.surface = None
+        self.timestamp = None
+        self.cc_version = None
+        self.entrypoint = None
+        self.projects_session = False
+        self.stores = collections.defaultdict(set)
+        self.flags = set()
+        self.attachment_types = set()
+        self.unmodeled = set()
+
+    def add(self, store, mode):
+        self.stores[store].add(mode)
+
+    def as_dict(self, tz):
+        return {
+            "source": self.source,
+            "path": self.path,
+            "session_id": self.session_id,
+            "side": self.side,
+            "surface": self.surface,
+            "month": month_of(self.timestamp, tz),
+            "cc_version": self.cc_version,
+            "entrypoint": self.entrypoint,
+            "stores": {k: sorted(v) for k, v in sorted(self.stores.items())},
+            "flags": sorted(self.flags),
+            "attachment_types": sorted(self.attachment_types),
+            "unmodeled": sorted(self.unmodeled),
+        }
+
+
+# ---------- classification ----------
+
+def local_surface(side, entrypoint, projects_session, is_subagent):
+    """Vendored from ai-usage-dashboard Get-SessionSurface (Timeline.psm1)."""
+    if is_subagent:
+        return "subagent"
+    if side == "desktop-app":
+        return "cowork"
+    if projects_session:
+        return "project-session-on-device"
+    entry = entrypoint or ""
+    if entry.startswith("claude-desktop"):
+        return "desktop-code"
+    if entry == "cli":
+        return "cli"
+    if not entry:
+        return "no-entrypoint"
+    return "entrypoint:" + safe_token(entry)
+
+
+CLOUD_ORIGINS = {
+    "claude_code_cli": "cloud-from-cli",
+    "desktop_app": "cloud-from-desktop",
+    "ios": "cloud-from-ios",
+    "android": "cloud-from-android",
+    "web_claude_ai": "cloud-from-web",
+}
+_DUET_RE = re.compile(r"duet|^config:aibo($|-routine)|^config:app:com\.anthropic\.aibo$")
+
+
+def cloud_surface(tags, origin):
+    """Vendored from ai-usage-dashboard Get-CloudKind (Timeline.psm1).
+
+    One addition: a Duet-labeled session that also carries a Projects
+    ("hearth") tag is reported apart, as the data shows both on routine fires.
+    """
+    tags = [t for t in (tags or []) if isinstance(t, str)]
+    origin = origin if isinstance(origin, str) else ""
+    if any(_DUET_RE.search(x) for x in tags + [origin]):
+        return "duet-with-project-tags" if any("hearth" in t for t in tags) else "duet"
+    if "hearth-overview" in tags or "config:hearth-channel-session" in tags:
+        return "project-coordinator"
+    if "hearth-thread" in tags:
+        return "project-thread"
+    if "cowork-remote" in tags:
+        return "cowork-remote"
+    if origin == "claude-in-hearth":
+        return "project-thread"
+    if origin in CLOUD_ORIGINS:
+        return CLOUD_ORIGINS[origin]
+    if re.search(r"trigger|routine|schedule", origin):
+        return "routine"
+    return "cloud-other"
+
+
+def cloud_side(environment_kind):
+    if environment_kind == "anthropic_cloud":
+        return "cloud-sandbox"
+    if environment_kind == "bridge":
+        return "remote-control-device"
+    if not environment_kind:
+        return "cloud-unknown"
+    return "cloud-" + safe_token(environment_kind)
+
+
+def classify_instruction_file(rec, entry):
+    """One file of an `instructions` attachment: what the harness loaded."""
+    if not isinstance(entry, dict):
+        return
+    path = norm(str(entry.get("path") or ""))
+    kind = str(entry.get("type") or "")
+    base = path.rsplit("/", 1)[-1]
+    if "/.claude/rules/" in path:
+        rec.add("claude_rules", "loaded")
+    elif kind == "AutoMem" or base == "MEMORY.md":
+        rec.add("auto_memory_index", "loaded")
+    elif kind == "Local" or base == "CLAUDE.local.md":
+        rec.add("claude_local_md", "loaded")
+    elif kind == "User":
+        rec.add("user_claude_md", "loaded")
+    elif kind == "Project":
+        if base == "AGENTS.md":
+            rec.add("project_agents_md", "loaded")
+        elif base == "CLAUDE.md":
+            rec.add("project_claude_md", "loaded")
+        else:
+            rec.add("project_imported_file", "loaded")
+    elif kind in ("Managed", "Enterprise", "Policy"):
+        rec.add("managed_policy_md", "loaded")
+    else:
+        rec.add("instructions_other", "loaded")
+        rec.unmodeled.add("instructions-type:" + safe_token(kind.lower()))
+
+
+def bash_mode(command, needle_re):
+    """`wrote` when the command redirects, tees, copies or moves INTO the path."""
+    target = r"[\"']?[^\s|;&\"']*" + needle_re
+    if re.search(r"(>>?|\btee\b(\s+-a)?)\s*" + target, command):
+        return "wrote"
+    if re.search(r"\b(cp|mv|rsync|install)\b[^|;&]*\s" + target + r"[^\s|;&]*\s*($|[|;&])", command):
+        return "wrote"
+    return "read"
+
+
+def classify_tool(rec, name, tool_input):
+    """One tool call: which store it names and whether it reads or writes."""
+    if not isinstance(name, str):
+        return
+    serialized = norm(tool_input if isinstance(tool_input, str) else json.dumps(tool_input, sort_keys=True))
+    if name.startswith("mcp__"):
+        parts = name.split("__")
+        server = parts[1] if len(parts) > 1 else ""
+        tool = "__".join(parts[2:]).lower()
+        if "memory" in server.lower() or "memory" in tool:
+            mode = "read" if re.search(r"read|list|view|search|get", tool) else "wrote"
+            if server == "memory":
+                classes = [c for c in MEMORY_FOLDER_CLASSES if "/" + c + "/" in serialized]
+                for folder in classes:
+                    rec.add("memory_tool_" + folder, mode)
+                if not classes:
+                    rec.add("memory_tool_unscoped", mode)
+            elif server == "hearthbot":
+                rec.add("project_memory_tool", mode)
+            else:
+                rec.add("memory_tool_other_server", mode)
+        if "project_file" in tool:
+            rec.add("project_files", "read" if re.search(r"read|list|get", tool) else "wrote")
+        return
+    if name in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+        mode = "wrote"
+    elif name in ("Read", "Grep", "Glob"):
+        mode = "read"
+    elif name == "Bash":
+        mode = None
+    else:
+        return
+    for needle_re, store in (
+        (AUTO_MEMORY_RE, "auto_memory_files"),
+        (PROJECT_FILES_RE, "project_files"),
+        (TEAM_MEMORY_RE, "sandbox_team_memory"),
+    ):
+        if re.search(needle_re, serialized):
+            rec.add(store, mode or bash_mode(serialized, needle_re))
+    if mode is None or not isinstance(tool_input, dict):
+        return
+    path = norm(str(tool_input.get("file_path") or tool_input.get("path") or tool_input.get("_s") or ""))
+    base = path.rstrip('"} ').rsplit("/", 1)[-1]
+    if "/.claude/rules/" in path:
+        rec.add("claude_rules", mode)
+    elif base in INSTRUCTION_NAMES:
+        if base == "CLAUDE.local.md":
+            rec.add("claude_local_md", mode)
+        elif path.endswith("/.claude/" + base):
+            rec.add("user_claude_md", mode)
+        else:
+            rec.add("project_agents_md" if base == "AGENTS.md" else "project_claude_md", mode)
+
+
+def scan_user_text(rec, text):
+    if not isinstance(text, str) or "<" not in text:
+        return
+    for needle, store in TEXT_STORES:
+        if needle in text:
+            rec.add(store, "loaded")
+    for needle, flag in TEXT_FLAGS:
+        if needle in text:
+            rec.flags.add(flag)
+
+
+# ---------- Claude Code transcripts ----------
+
+def _apply_transcript_line(rec, obj):
+    if not isinstance(obj, dict):
+        return
+    if rec.entrypoint is None and isinstance(obj.get("entrypoint"), str):
+        rec.entrypoint = obj["entrypoint"]
+    if rec.cc_version is None and isinstance(obj.get("version"), str):
+        rec.cc_version = obj["version"]
+    if rec.timestamp is None and isinstance(obj.get("timestamp"), str):
+        rec.timestamp = obj["timestamp"]
+    if obj.get("projectsSession") is True:
+        rec.projects_session = True
+    kind = obj.get("type")
+    if kind == "attachment" and isinstance(obj.get("attachment"), dict):
+        att = obj["attachment"]
+        att_type = att.get("type")
+        if isinstance(att_type, str):
+            rec.attachment_types.add(safe_token(att_type))
+        if att_type == "instructions":
+            for entry in att.get("files") or []:
+                classify_instruction_file(rec, entry)
+        elif att_type == "nested_memory":
+            rec.add("nested_claude_md", "loaded")
+        elif att_type == "skill_listing":
+            rec.add("skills_listing", "loaded")
+        elif att_type in ("hook_success", "hook_additional_context", "hook_system_message"):
+            if att.get("hookEvent") == "SessionStart":
+                rec.add("session_start_hook_context", "loaded")
+                shown = str(att.get("content") or "") + str(att.get("stdout") or "")
+                if "CLAUDE.md" in shown:
+                    rec.add("session_start_hook_names_claude_md", "loaded")
+            elif att_type == "hook_additional_context":
+                rec.add("other_hook_context", "loaded")
+    elif kind == "system":
+        if obj.get("subtype") == "compact_boundary":
+            rec.flags.add("compaction")
+        elif obj.get("subtype") == "bridge_status":
+            rec.flags.add("remote_control")
+    elif kind == "bridge-session":
+        rec.flags.add("remote_control")
+    elif kind == "user":
+        if obj.get("isCompactSummary"):
+            rec.flags.add("compaction")
+        content = (obj.get("message") or {}).get("content") if isinstance(obj.get("message"), dict) else None
+        if isinstance(content, str):
+            scan_user_text(rec, content)
+        elif isinstance(content, list):
+            for block in content:
+                if isinstance(block, dict) and block.get("type") == "text":
+                    scan_user_text(rec, block.get("text"))
+    elif kind == "assistant":
+        content = (obj.get("message") or {}).get("content") if isinstance(obj.get("message"), dict) else None
+        for block in content if isinstance(content, list) else []:
+            if isinstance(block, dict) and block.get("type") == "tool_use":
+                classify_tool(rec, block.get("name"), block.get("input"))
+
+
+def scan_transcript(task):
+    path, side = task
+    parts = norm(path).split("/")
+    name = parts[-1]
+    is_subagent = "subagents" in parts or name.startswith("agent-")
+    rec = Record("transcript", path, name[: -len(".jsonl")], side)
+    try:
+        with open(path, "rb") as handle:
+            for number, raw in enumerate(handle):
+                if number >= _HEAD_LINES and not any(n in raw for n in _LINE_NEEDLES):
+                    continue
+                try:
+                    _apply_transcript_line(rec, json.loads(raw))
+                except (ValueError, RecursionError):
+                    continue
+    except OSError:
+        rec.flags.add("unreadable")
+    rec.surface = local_surface(side, rec.entrypoint, rec.projects_session, is_subagent)
+    return rec
+
+
+def find_transcripts(root, side):
+    found = []
+    for folder, dirs, files in os.walk(root):
+        dirs.sort()
+        for name in sorted(files):
+            if not name.endswith(".jsonl"):
+                continue
+            path = os.path.join(folder, name)
+            # The desktop app's folder holds other JSONL too; Cowork's
+            # transcripts are the ones under a nested .claude/projects.
+            if side == "desktop-app" and "/.claude/projects/" not in norm(path):
+                continue
+            found.append((path, side))
+    return found
+
+
+# ---------- cloud extract ----------
+
+def load_cloud_list(path):
+    sessions = {}
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict) and isinstance(row.get("id"), str):
+                sessions[row["id"]] = {
+                    "tags": row.get("tags") if isinstance(row.get("tags"), list) else [],
+                    "origin_kind": row.get("origin_kind"),
+                    "environment_kind": row.get("environment_kind"),
+                    "cc_version": row.get("cc_version"),
+                    "created_at": row.get("created_at"),
+                }
+    return sessions
+
+
+def scan_cloud_events(task):
+    path, meta = task
+    name = os.path.basename(path)
+    session_id = name.split(".jsonl")[0]
+    rec = Record("cloud-extract", path, session_id, "cloud-unknown")
+    opener = gzip.open if path.endswith(".gz") else open
+    try:
+        with opener(path, "rt", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                try:
+                    event = json.loads(line)
+                except (ValueError, RecursionError):
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                if rec.timestamp is None and event.get("ts") is not None:
+                    rec.timestamp = event["ts"]
+                kind = event.get("k")
+                if kind == "u":
+                    scan_user_text(rec, event.get("text"))
+                    if event.get("origin") == "peer":
+                        rec.flags.add("peer_message")
+                elif kind == "t":
+                    classify_tool(rec, event.get("name"), event.get("inp"))
+                elif kind == "h":
+                    if event.get("event") == "SessionStart":
+                        rec.add("session_start_hook_context", "loaded")
+                        if "CLAUDE.md" in str(event.get("out") or ""):
+                            rec.add("session_start_hook_names_claude_md", "loaded")
+                elif kind == "c":
+                    rec.flags.add("compaction")
+    except (OSError, EOFError):
+        rec.flags.add("unreadable")
+    apply_cloud_meta(rec, meta)
+    return rec
+
+
+def apply_cloud_meta(rec, meta):
+    if meta is None:
+        rec.surface = "cloud-unlisted"
+        return
+    rec.surface = cloud_surface(meta.get("tags"), meta.get("origin_kind"))
+    rec.side = cloud_side(meta.get("environment_kind"))
+    if meta.get("environment_kind") == "bridge":
+        rec.flags.add("remote_control")
+    if isinstance(meta.get("cc_version"), str):
+        rec.cc_version = meta["cc_version"]
+    if isinstance(meta.get("created_at"), str):
+        rec.timestamp = meta["created_at"]
+
+
+def find_cloud_events(root):
+    found = []
+    for folder, dirs, files in os.walk(root):
+        dirs.sort()
+        for name in sorted(files):
+            if name.endswith(".jsonl") or name.endswith(".jsonl.gz"):
+                found.append(os.path.join(folder, name))
+    return found
+
+
+# ---------- aggregation ----------
+
+def month_of(timestamp, tz):
+    """YYYY-MM of an ISO string or epoch number, in the reporting time zone."""
+    if timestamp is None:
+        return None
+    try:
+        if isinstance(timestamp, (int, float)):
+            seconds = timestamp / 1000 if timestamp > 1e11 else timestamp
+            moment = datetime.fromtimestamp(seconds, timezone.utc)
+        else:
+            moment = datetime.fromisoformat(str(timestamp).replace("Z", "+00:00"))
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=timezone.utc)
+        return moment.astimezone(tz).strftime("%Y-%m")
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def version_key(version):
+    return tuple(int(p) if p.isdigit() else 0 for p in re.split(r"[.\-+]", version)[:4])
+
+
+def cell(count):
+    """Small cells are suppressed; zero is a fact about the group and stays."""
+    return SUPPRESSED if 0 < count < SUPPRESS_BELOW else count
+
+
+def build_public(records, listed_only, tz):
+    groups = {}
+    for rec in records:
+        key = (rec["surface"], rec["side"])
+        group = groups.setdefault(key, {"sessions": 0, "months": [], "versions": [], "stores": {}, "flags": {}, "attachments": {}})
+        group["sessions"] += 1
+        if rec["month"]:
+            group["months"].append(rec["month"])
+        if rec["cc_version"] and re.match(r"^\d+(\.\d+){1,3}$", rec["cc_version"]):
+            group["versions"].append(rec["cc_version"])
+        for store, modes in rec["stores"].items():
+            counts = group["stores"].setdefault(store, {"loaded": 0, "read": 0, "wrote": 0})
+            for mode in modes:
+                counts[mode] += 1
+        for flag in rec["flags"]:
+            group["flags"][flag] = group["flags"].get(flag, 0) + 1
+        for att in rec["attachment_types"]:
+            group["attachments"][att] = group["attachments"].get(att, 0) + 1
+    out = []
+    for (surface, side) in sorted(set(groups) | set(listed_only)):
+        group = groups.get((surface, side), {"sessions": 0, "months": [], "versions": [], "stores": {}, "flags": {}, "attachments": {}})
+        small = 0 < group["sessions"] < SUPPRESS_BELOW
+        versions = sorted(set(group["versions"]), key=version_key)
+        entry = {
+            "surface": surface,
+            "side": side,
+            "sessions": cell(group["sessions"]),
+            "first_month": None if small or not group["months"] else min(group["months"]),
+            "last_month": None if small or not group["months"] else max(group["months"]),
+            "cc_version_min": None if small or not versions else versions[0],
+            "cc_version_max": None if small or not versions else versions[-1],
+            "stores": {s: {m: cell(n) for m, n in sorted(c.items())} for s, c in sorted(group["stores"].items())},
+            "flags": {f: cell(n) for f, n in sorted(group["flags"].items())},
+            "attachment_types": {a: cell(n) for a, n in sorted(group["attachments"].items())},
+        }
+        if (surface, side) in listed_only:
+            entry["listed_without_transcript"] = cell(listed_only[(surface, side)])
+        out.append(entry)
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "collector_version": COLLECTOR_VERSION,
+        "time_zone": str(tz),
+        "suppression": {"below": SUPPRESS_BELOW, "marker": SUPPRESSED},
+        "modes": {
+            "loaded": "the harness injected it (an instructions attachment, a hook, a wrapped block)",
+            "read": "a tool call in the session read it",
+            "wrote": "a tool call in the session wrote it",
+        },
+        "groups": out,
+    }
+
+
+# ---------- command line ----------
+
+def parse_roots(values):
+    roots = []
+    for value in values:
+        side, sep, path = value.partition("=")
+        if not sep or side not in SIDES or not path:
+            raise SystemExit(
+                "observe_memory: --transcripts takes SIDE=PATH with SIDE one of "
+                + ", ".join(SIDES) + "; got '" + value + "'")
+        if not os.path.isdir(path):
+            raise SystemExit("observe_memory: transcript root for '" + side + "' is not a directory")
+        roots.append((side, path))
+    return roots
+
+
+def repo_root():
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def default_private_path():
+    state = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.path.join(state, "claude-memory-map", "observed-memory-private.jsonl")
+
+
+def load_time_zone(name):
+    if name.upper() == "UTC":
+        return timezone.utc
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(name)
+    except (ImportError, KeyError, ValueError, OSError):
+        raise SystemExit("observe_memory: time zone '" + name + "' is not available on this machine")
+
+
+def collect(roots, cloud_events, cloud_list, tz, jobs=1):
+    """Returns (per-session dicts sorted by source and path, listed-only counts)."""
+    transcript_tasks = []
+    for side, path in roots:
+        transcript_tasks.extend(find_transcripts(path, side))
+    listed = load_cloud_list(cloud_list) if cloud_list else {}
+    cloud_tasks = []
+    seen = set()
+    for path in find_cloud_events(cloud_events) if cloud_events else []:
+        session_id = os.path.basename(path).split(".jsonl")[0]
+        seen.add(session_id)
+        cloud_tasks.append((path, listed.get(session_id)))
+    if jobs > 1:
+        with Pool(jobs) as pool:
+            recs = pool.map(scan_transcript, transcript_tasks, chunksize=16)
+            recs += pool.map(scan_cloud_events, cloud_tasks, chunksize=16)
+    else:
+        recs = [scan_transcript(t) for t in transcript_tasks] + [scan_cloud_events(t) for t in cloud_tasks]
+    records = sorted((r.as_dict(tz) for r in recs), key=lambda r: (r["source"], r["path"]))
+    listed_only = collections.Counter()
+    for session_id, meta in listed.items():
+        if session_id not in seen:
+            listed_only[(cloud_surface(meta.get("tags"), meta.get("origin_kind")), cloud_side(meta.get("environment_kind")))] += 1
+    return records, dict(listed_only)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--transcripts", action="append", default=[], metavar="SIDE=PATH",
+                        help="a Claude Code transcript root; repeatable. Also read from $" + ENV_TRANSCRIPTS + " (os.pathsep-separated)")
+    parser.add_argument("--cloud-events", default=os.environ.get(ENV_CLOUD_EVENTS),
+                        help="folder of the compact cloud extract (or $" + ENV_CLOUD_EVENTS + ")")
+    parser.add_argument("--cloud-session-list", default=os.environ.get(ENV_CLOUD_LIST),
+                        help="session list JSONL for the cloud extract (or $" + ENV_CLOUD_LIST + ")")
+    parser.add_argument("--public-out", default=os.path.join(repo_root(), "data", "observed-memory.json"))
+    parser.add_argument("--private-out", default=default_private_path())
+    parser.add_argument("--tz", default="America/New_York")
+    parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    args = parser.parse_args(argv)
+
+    values = list(args.transcripts)
+    if not values and os.environ.get(ENV_TRANSCRIPTS):
+        values = [v for v in os.environ[ENV_TRANSCRIPTS].split(os.pathsep) if v]
+    roots = parse_roots(values)
+    if not roots and not args.cloud_events:
+        raise SystemExit(
+            "observe_memory: no input. Give --transcripts SIDE=PATH (or $" + ENV_TRANSCRIPTS
+            + ") and/or --cloud-events DIR (or $" + ENV_CLOUD_EVENTS + ").")
+    if args.cloud_events and not os.path.isdir(args.cloud_events):
+        raise SystemExit("observe_memory: --cloud-events is not a directory")
+    if args.cloud_session_list and not os.path.isfile(args.cloud_session_list):
+        raise SystemExit("observe_memory: --cloud-session-list is not a file")
+    private = os.path.abspath(args.private_out)
+    if os.path.commonpath([private, repo_root()]) == repo_root():
+        raise SystemExit("observe_memory: the private report holds session ids and paths; --private-out must be outside the repository")
+
+    tz = load_time_zone(args.tz)
+    records, listed_only = collect(roots, args.cloud_events, args.cloud_session_list, tz, args.jobs)
+
+    os.makedirs(os.path.dirname(private), exist_ok=True)
+    with open(private, "w", encoding="utf-8") as handle:
+        for rec in records:
+            handle.write(json.dumps(rec, sort_keys=True) + "\n")
+    public = build_public(records, listed_only, tz)
+    os.makedirs(os.path.dirname(os.path.abspath(args.public_out)), exist_ok=True)
+    with open(args.public_out, "w", encoding="utf-8") as handle:
+        json.dump(public, handle, indent=1, sort_keys=True)
+        handle.write("\n")
+    print("observe_memory: " + str(len(records)) + " sessions in " + str(len(public["groups"])) + " groups")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
