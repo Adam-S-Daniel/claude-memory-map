@@ -1,0 +1,1843 @@
+{
+ "collector_version": "0.1.0",
+ "groups": [
+  {
+   "attachment_types": {
+    "agent_listing_delta": 29,
+    "auto_mode": 24,
+    "bash_output_audience_note": "<3",
+    "batching_reminder_sent": "<3",
+    "command_permissions": "<3",
+    "compact_file_reference": "<3",
+    "credential_org": 21,
+    "date": 29,
+    "deferred_tools_delta": 29,
+    "deferred_tools_record": 23,
+    "edited_text_file": 22,
+    "environment": 29,
+    "file": "<3",
+    "hook_additional_context": 14,
+    "hook_success": 20,
+    "hook_system_message": 15,
+    "instructions": 28,
+    "invoked_skills": "<3",
+    "mcp_instructions_delta": 25,
+    "model": 29,
+    "nested_memory": "<3",
+    "plan_mode": "<3",
+    "plan_mode_exit": "<3",
+    "prompt_snapshot": 29,
+    "queued_command": 12,
+    "read_truncation_notice": "<3",
+    "remote_session_change": 29,
+    "session_context": 29,
+    "session_cron_carry": 5,
+    "silent_turn_reminder": 18,
+    "skill_listing": 29,
+    "task_reminder": 8,
+    "total_tokens_reminder": 23
+   },
+   "cc_version_max": "2.1.340",
+   "cc_version_min": "2.1.273",
+   "first_month": "2026-09",
+   "flags": {
+    "compaction": "<3",
+    "cross_session_message": "<3",
+    "remote_control": 4
+   },
+   "last_month": "2026-12",
+   "sessions": 32,
+   "side": "windows",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "auto_memory_index": {
+     "loaded": 4,
+     "read": 0,
+     "wrote": 0
+    },
+    "nested_claude_md": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    },
+    "project_agents_md": {
+     "loaded": 14,
+     "read": "<3",
+     "wrote": "<3"
+    },
+    "project_claude_md": {
+     "loaded": 14,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_context": {
+     "loaded": 20,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": 20,
+     "read": 0,
+     "wrote": 0
+    },
+    "skills_listing": {
+     "loaded": 29,
+     "read": 0,
+     "wrote": 0
+    },
+    "user_claude_md": {
+     "loaded": 28,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "cli"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": 176,
+    "already_read_file": "<3",
+    "auto_mode": 128,
+    "bash_output_audience_note": 3,
+    "batching_reminder_sent": 8,
+    "command_permissions": 62,
+    "compact_file_reference": 12,
+    "credential_org": 114,
+    "date": 123,
+    "date_change": 25,
+    "deferred_tools_delta": 241,
+    "deferred_tools_record": 108,
+    "dynamic_skill": 3,
+    "edited_text_file": 99,
+    "environment": 123,
+    "file": 17,
+    "goal_status": 8,
+    "hook_additional_context": 37,
+    "hook_blocking_error": 4,
+    "hook_non_blocking_error": 12,
+    "hook_success": 114,
+    "hook_system_message": 26,
+    "inlined_image_paths": 7,
+    "instructions": 123,
+    "invoked_skills": "<3",
+    "mcp_instructions_delta": 223,
+    "model": 123,
+    "nested_memory": 30,
+    "output_style": 3,
+    "plan_mode": 7,
+    "plan_mode_exit": 9,
+    "prompt_snapshot": 123,
+    "queued_command": 161,
+    "read_truncation_notice": "<3",
+    "remote_session_change": 126,
+    "session_context": 123,
+    "session_cron_carry": 8,
+    "silent_turn_reminder": 98,
+    "skill_listing": 241,
+    "task_reminder": 170,
+    "task_status": "<3",
+    "thinking_drop": 7,
+    "todo_reminder": 3,
+    "total_tokens_reminder": 99,
+    "ultra_effort_enter": 9,
+    "ultra_effort_exit": 3,
+    "workflow_keyword_request": 13,
+    "workflow_size_guideline_change": "<3"
+   },
+   "cc_version_max": "2.1.330",
+   "cc_version_min": "2.1.112",
+   "first_month": "2026-04",
+   "flags": {
+    "compaction": 16,
+    "coordinator_relay": "<3",
+    "cross_session_message": 51,
+    "project_wake_envelope": "<3",
+    "remote_control": 221,
+    "routine_fire_payload": "<3",
+    "system_note": "<3"
+   },
+   "last_month": "2026-11",
+   "sessions": 263,
+   "side": "wsl",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": 42,
+     "wrote": 32
+    },
+    "auto_memory_index": {
+     "loaded": 75,
+     "read": 0,
+     "wrote": 0
+    },
+    "nested_claude_md": {
+     "loaded": 30,
+     "read": 0,
+     "wrote": 0
+    },
+    "other_hook_context": {
+     "loaded": 6,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_agents_md": {
+     "loaded": 50,
+     "read": 40,
+     "wrote": 31
+    },
+    "project_claude_md": {
+     "loaded": 50,
+     "read": "<3",
+     "wrote": "<3"
+    },
+    "project_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "session_start_hook_context": {
+     "loaded": 106,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": 54,
+     "read": 0,
+     "wrote": 0
+    },
+    "skills_listing": {
+     "loaded": 241,
+     "read": 0,
+     "wrote": 0
+    },
+    "user_claude_md": {
+     "loaded": 123,
+     "read": 0,
+     "wrote": "<3"
+    }
+   },
+   "surface": "cli"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": null,
+   "flags": {},
+   "last_month": null,
+   "listed_without_transcript": 6,
+   "sessions": 0,
+   "side": "cloud-sandbox",
+   "stores": {},
+   "surface": "cloud-from-cli"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": "2.1.334",
+   "cc_version_min": "2.1.304",
+   "first_month": "2026-07",
+   "flags": {
+    "compaction": "<3",
+    "coordinator_relay": 5,
+    "peer_message": 8,
+    "project_wake_envelope": 6,
+    "remote_control": 31,
+    "system_note": "<3"
+   },
+   "last_month": "2026-12",
+   "listed_without_transcript": 215,
+   "sessions": 31,
+   "side": "remote-control-device",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "project_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    }
+   },
+   "surface": "cloud-from-cli"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": "2.1.285",
+   "cc_version_min": "2.1.233",
+   "first_month": "2026-08",
+   "flags": {
+    "compaction": "<3",
+    "project_wake_envelope": "<3"
+   },
+   "last_month": "2026-09",
+   "listed_without_transcript": 10,
+   "sessions": 8,
+   "side": "cloud-sandbox",
+   "stores": {
+    "project_agents_md": {
+     "loaded": 0,
+     "read": 0,
+     "wrote": "<3"
+    },
+    "session_start_hook_context": {
+     "loaded": 8,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "cloud-from-desktop"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": null,
+   "flags": {
+    "remote_control": "<3"
+   },
+   "last_month": null,
+   "listed_without_transcript": "<3",
+   "sessions": "<3",
+   "side": "remote-control-device",
+   "stores": {
+    "session_start_hook_context": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "cloud-from-desktop"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": "2.1.328",
+   "cc_version_min": "2.1.233",
+   "first_month": "2026-08",
+   "flags": {
+    "compaction": 20,
+    "cross_session_message": "<3",
+    "project_wake_envelope": 12
+   },
+   "last_month": "2026-11",
+   "listed_without_transcript": 68,
+   "sessions": 93,
+   "side": "cloud-sandbox",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "project_agents_md": {
+     "loaded": 0,
+     "read": 3,
+     "wrote": 13
+    },
+    "project_claude_md": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": "<3"
+    },
+    "session_start_hook_context": {
+     "loaded": 90,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": 9,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "cloud-from-ios"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": null,
+   "flags": {},
+   "last_month": null,
+   "listed_without_transcript": 19,
+   "sessions": "<3",
+   "side": "cloud-unknown",
+   "stores": {},
+   "surface": "cloud-from-ios"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": "2.1.334",
+   "cc_version_min": "2.1.310",
+   "first_month": "2026-10",
+   "flags": {
+    "remote_control": 14
+   },
+   "last_month": "2026-12",
+   "listed_without_transcript": 29,
+   "sessions": 14,
+   "side": "remote-control-device",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "session_start_hook_context": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "cloud-from-ios"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": "2.1.323",
+   "cc_version_min": "2.1.241",
+   "first_month": "2026-08",
+   "flags": {
+    "compaction": "<3",
+    "project_wake_envelope": 3
+   },
+   "last_month": "2026-11",
+   "listed_without_transcript": 11,
+   "sessions": 16,
+   "side": "cloud-sandbox",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "project_agents_md": {
+     "loaded": 0,
+     "read": 0,
+     "wrote": "<3"
+    },
+    "session_start_hook_context": {
+     "loaded": 15,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": 5,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "cloud-from-web"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": null,
+   "flags": {},
+   "last_month": null,
+   "listed_without_transcript": 4,
+   "sessions": 0,
+   "side": "cloud-unknown",
+   "stores": {},
+   "surface": "cloud-from-web"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": null,
+   "flags": {},
+   "last_month": null,
+   "listed_without_transcript": "<3",
+   "sessions": 0,
+   "side": "remote-control-device",
+   "stores": {},
+   "surface": "cloud-from-web"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": "2.1.325",
+   "cc_version_min": "2.1.233",
+   "first_month": "2026-08",
+   "flags": {
+    "compaction": "<3"
+   },
+   "last_month": "2026-11",
+   "sessions": 114,
+   "side": "cloud-sandbox",
+   "stores": {
+    "project_agents_md": {
+     "loaded": 0,
+     "read": 29,
+     "wrote": "<3"
+    },
+    "session_start_hook_context": {
+     "loaded": 113,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": 4,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "cloud-other"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": "2026-07",
+   "flags": {
+    "remote_control": 3
+   },
+   "last_month": "2026-07",
+   "listed_without_transcript": 269,
+   "sessions": 3,
+   "side": "remote-control-device",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 3
+    },
+    "project_agents_md": {
+     "loaded": 0,
+     "read": 0,
+     "wrote": "<3"
+    }
+   },
+   "surface": "cloud-other"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": 17,
+    "auto_mode": 10,
+    "command_permissions": 11,
+    "credential_org": 4,
+    "date": 17,
+    "deferred_tools_delta": 17,
+    "deferred_tools_record": 7,
+    "environment": 17,
+    "hook_additional_context": 10,
+    "hook_success": "<3",
+    "instructions": "<3",
+    "mcp_instructions_delta": 17,
+    "model": 17,
+    "prompt_snapshot": 17,
+    "queued_command": 3,
+    "session_context": 17,
+    "skill_listing": 17,
+    "task_reminder": 4,
+    "thinking_drop": "<3",
+    "total_tokens_reminder": 9
+   },
+   "cc_version_max": "2.1.286",
+   "cc_version_min": "2.1.270",
+   "first_month": "2026-09",
+   "flags": {},
+   "last_month": "2026-10",
+   "sessions": 17,
+   "side": "desktop-app",
+   "stores": {
+    "memory_tool_unscoped": {
+     "loaded": 0,
+     "read": 3,
+     "wrote": 0
+    },
+    "other_hook_context": {
+     "loaded": 10,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_context": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    },
+    "skills_listing": {
+     "loaded": 17,
+     "read": 0,
+     "wrote": 0
+    },
+    "user_claude_md": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "cowork"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": "2.1.292",
+   "cc_version_min": "2.1.220",
+   "first_month": "2026-08",
+   "flags": {
+    "peer_message": "<3"
+   },
+   "last_month": "2026-10",
+   "listed_without_transcript": 9,
+   "sessions": 10,
+   "side": "cloud-sandbox",
+   "stores": {
+    "memory_tool_unscoped": {
+     "loaded": 0,
+     "read": 3,
+     "wrote": "<3"
+    },
+    "project_agents_md": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "session_start_hook_context": {
+     "loaded": 3,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "cowork-remote"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": 291,
+    "auto_mode": 224,
+    "batching_reminder_sent": 11,
+    "command_permissions": 3,
+    "credential_org": 287,
+    "critical_system_reminder": 7,
+    "date": 291,
+    "deferred_tools_delta": 291,
+    "deferred_tools_record": 226,
+    "edited_text_file": 16,
+    "environment": 291,
+    "file": 4,
+    "hook_additional_context": 237,
+    "hook_success": 268,
+    "hook_system_message": 225,
+    "instructions": 288,
+    "mcp_instructions_delta": 290,
+    "model": 291,
+    "nested_memory": 14,
+    "prompt_snapshot": 291,
+    "queued_command": 36,
+    "read_truncation_notice": "<3",
+    "remote_session_change": 291,
+    "session_context": 291,
+    "silent_turn_reminder": 102,
+    "skill_listing": 291,
+    "task_status": "<3",
+    "thinking_drop": "<3",
+    "total_tokens_reminder": 209
+   },
+   "cc_version_max": "2.1.335",
+   "cc_version_min": "2.1.275",
+   "first_month": "2026-09",
+   "flags": {
+    "compaction": "<3",
+    "coordinator_relay": 45,
+    "cross_session_message": 3,
+    "project_wake_envelope": 45,
+    "remote_control": 18,
+    "system_note": 14
+   },
+   "last_month": "2026-12",
+   "sessions": 291,
+   "side": "windows",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": 13,
+     "wrote": 5
+    },
+    "auto_memory_index": {
+     "loaded": 34,
+     "read": 0,
+     "wrote": 0
+    },
+    "nested_claude_md": {
+     "loaded": 14,
+     "read": 0,
+     "wrote": 0
+    },
+    "other_hook_context": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    },
+    "project_agents_md": {
+     "loaded": 226,
+     "read": "<3",
+     "wrote": "<3"
+    },
+    "project_claude_md": {
+     "loaded": 226,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "project_uploads_block": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_context": {
+     "loaded": 268,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": 267,
+     "read": 0,
+     "wrote": 0
+    },
+    "skills_listing": {
+     "loaded": 291,
+     "read": 0,
+     "wrote": 0
+    },
+    "user_claude_md": {
+     "loaded": 287,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "desktop-code"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": "<3",
+    "credential_org": "<3",
+    "date": "<3",
+    "deferred_tools_delta": "<3",
+    "deferred_tools_record": "<3",
+    "environment": "<3",
+    "instructions": "<3",
+    "mcp_instructions_delta": "<3",
+    "model": "<3",
+    "prompt_snapshot": "<3",
+    "remote_session_change": "<3",
+    "session_context": "<3",
+    "silent_turn_reminder": "<3",
+    "skill_listing": "<3"
+   },
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": null,
+   "flags": {
+    "remote_control": "<3"
+   },
+   "last_month": null,
+   "sessions": "<3",
+   "side": "wsl",
+   "stores": {
+    "auto_memory_index": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    },
+    "skills_listing": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    },
+    "user_claude_md": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "desktop-code"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": "2026-11",
+   "flags": {
+    "compaction": 15,
+    "coordinator_relay": 11,
+    "peer_message": 55,
+    "project_wake_envelope": 54,
+    "system_note": 54
+   },
+   "last_month": "2026-12",
+   "listed_without_transcript": "<3",
+   "sessions": 86,
+   "side": "cloud-ccs",
+   "stores": {
+    "memory_tool_account": {
+     "loaded": 0,
+     "read": 4,
+     "wrote": "<3"
+    },
+    "memory_tool_channel_private": {
+     "loaded": 0,
+     "read": 13,
+     "wrote": 12
+    },
+    "memory_tool_unscoped": {
+     "loaded": 0,
+     "read": 4,
+     "wrote": 0
+    },
+    "other_project_memory_block": {
+     "loaded": 10,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_agents_md": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "project_claude_md": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "project_files": {
+     "loaded": 0,
+     "read": 12,
+     "wrote": 13
+    },
+    "project_instructions_block": {
+     "loaded": 55,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_memory_block": {
+     "loaded": 45,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_memory_tool": {
+     "loaded": 0,
+     "read": 6,
+     "wrote": 5
+    },
+    "project_uploads_block": {
+     "loaded": 7,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_context": {
+     "loaded": 55,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "duet-with-project-tags"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": "2026-10",
+   "flags": {
+    "compaction": 13,
+    "coordinator_relay": 30,
+    "peer_message": 93,
+    "project_wake_envelope": 84,
+    "system_note": 83
+   },
+   "last_month": "2026-12",
+   "listed_without_transcript": 231,
+   "sessions": 157,
+   "side": "cloud-sandbox",
+   "stores": {
+    "memory_tool_channel_private": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": "<3"
+    },
+    "memory_tool_unscoped": {
+     "loaded": 0,
+     "read": 3,
+     "wrote": 0
+    },
+    "other_project_memory_block": {
+     "loaded": 12,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_agents_md": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "project_files": {
+     "loaded": 0,
+     "read": 33,
+     "wrote": 40
+    },
+    "project_instructions_block": {
+     "loaded": 93,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_memory_tool": {
+     "loaded": 0,
+     "read": 4,
+     "wrote": 3
+    },
+    "project_uploads_block": {
+     "loaded": 8,
+     "read": 0,
+     "wrote": 0
+    },
+    "sandbox_team_memory": {
+     "loaded": 0,
+     "read": 7,
+     "wrote": 0
+    },
+    "session_context": {
+     "loaded": 93,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_context": {
+     "loaded": 4,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": 4,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "duet-with-project-tags"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": 6,
+    "auto_mode": "<3",
+    "credential_org": 6,
+    "date": 6,
+    "deferred_tools_delta": 6,
+    "environment": 6,
+    "hook_additional_context": 5,
+    "hook_success": 6,
+    "instructions": 6,
+    "mcp_instructions_delta": 5,
+    "model": 6,
+    "prompt_snapshot": 6,
+    "remote_session_change": 6,
+    "session_context": 6,
+    "skill_listing": 6,
+    "total_tokens_reminder": 6
+   },
+   "cc_version_max": "2.1.322",
+   "cc_version_min": "2.1.283",
+   "first_month": "2026-09",
+   "flags": {},
+   "last_month": "2026-11",
+   "sessions": 6,
+   "side": "windows",
+   "stores": {
+    "auto_memory_index": {
+     "loaded": 5,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_agents_md": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    },
+    "project_claude_md": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_context": {
+     "loaded": 6,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": 6,
+     "read": 0,
+     "wrote": 0
+    },
+    "skills_listing": {
+     "loaded": 6,
+     "read": 0,
+     "wrote": 0
+    },
+    "user_claude_md": {
+     "loaded": 6,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "entrypoint:sdk-cli"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": 2366,
+    "auto_mode": 340,
+    "bash_output_audience_note": "<3",
+    "batching_reminder_sent": "<3",
+    "budget_usd": 2134,
+    "command_permissions": 14,
+    "compact_file_reference": "<3",
+    "credential_org": 1089,
+    "critical_system_reminder": 27,
+    "date": 1128,
+    "date_change": 9,
+    "deferred_tools_delta": 3237,
+    "deferred_tools_record": 405,
+    "directory": "<3",
+    "dynamic_skill": 6,
+    "edited_text_file": 163,
+    "environment": 1128,
+    "file": 8,
+    "hook_additional_context": 88,
+    "hook_blocking_error": "<3",
+    "hook_cancelled": 81,
+    "hook_non_blocking_error": 5,
+    "hook_success": 838,
+    "hook_system_message": 10,
+    "inlined_image_paths": "<3",
+    "instructions": 624,
+    "invoked_skills": "<3",
+    "max_turns_reached": "<3",
+    "mcp_instructions_delta": 1414,
+    "model": 1128,
+    "nested_memory": 58,
+    "plan_mode": "<3",
+    "plan_mode_exit": "<3",
+    "prompt_snapshot": 1128,
+    "queued_command": 122,
+    "read_truncation_notice": 5,
+    "remote_session_change": 1116,
+    "sandbox_instructions": 4,
+    "session_context": 1128,
+    "silent_turn_reminder": 127,
+    "skill_listing": 4488,
+    "task_reminder": 323,
+    "task_status": "<3",
+    "thinking_drop": "<3",
+    "todo_reminder": 573,
+    "total_tokens_reminder": 787,
+    "ultra_effort_enter": 3,
+    "unknown_command_fallback": 3,
+    "workflow_keyword_request": 18
+   },
+   "cc_version_max": "2.1.341",
+   "cc_version_min": "2.1.114",
+   "first_month": "2026-04",
+   "flags": {
+    "compaction": 3,
+    "coordinator_relay": 100,
+    "cross_session_message": "<3",
+    "project_wake_envelope": 106,
+    "remote_control": 10,
+    "system_note": 22
+   },
+   "last_month": "2026-12",
+   "sessions": 4499,
+   "side": "wsl",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": 38,
+     "wrote": 24
+    },
+    "auto_memory_index": {
+     "loaded": 175,
+     "read": 0,
+     "wrote": 0
+    },
+    "claude_local_md": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    },
+    "nested_claude_md": {
+     "loaded": 58,
+     "read": 0,
+     "wrote": 0
+    },
+    "other_hook_context": {
+     "loaded": 6,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_agents_md": {
+     "loaded": 227,
+     "read": 309,
+     "wrote": 3
+    },
+    "project_claude_md": {
+     "loaded": 246,
+     "read": "<3",
+     "wrote": 0
+    },
+    "project_files": {
+     "loaded": 0,
+     "read": 17,
+     "wrote": 0
+    },
+    "session_start_hook_context": {
+     "loaded": 508,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": 475,
+     "read": 0,
+     "wrote": 0
+    },
+    "skills_listing": {
+     "loaded": 4488,
+     "read": 0,
+     "wrote": 0
+    },
+    "user_claude_md": {
+     "loaded": 622,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "entrypoint:sdk-cli"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": null,
+   "flags": {},
+   "last_month": null,
+   "sessions": 5,
+   "side": "windows",
+   "stores": {},
+   "surface": "no-entrypoint"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": 11,
+    "auto_mode": 7,
+    "command_permissions": "<3",
+    "credential_org": 11,
+    "date": 11,
+    "deferred_tools_delta": 11,
+    "deferred_tools_record": 8,
+    "edited_text_file": 3,
+    "environment": 11,
+    "hook_additional_context": "<3",
+    "hook_blocking_error": "<3",
+    "hook_success": 8,
+    "instructions": 11,
+    "mcp_instructions_delta": 11,
+    "model": 11,
+    "nested_memory": 3,
+    "prompt_snapshot": 11,
+    "queued_command": 6,
+    "remote_session_change": 11,
+    "session_context": 11,
+    "silent_turn_reminder": 7,
+    "skill_listing": 11,
+    "thinking_drop": "<3",
+    "total_tokens_reminder": 5
+   },
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": "2026-09",
+   "flags": {
+    "compaction": "<3",
+    "coordinator_relay": "<3",
+    "project_wake_envelope": "<3",
+    "remote_control": "<3"
+   },
+   "last_month": "2026-12",
+   "sessions": 57,
+   "side": "wsl",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": "<3"
+    },
+    "auto_memory_index": {
+     "loaded": 11,
+     "read": 0,
+     "wrote": 0
+    },
+    "nested_claude_md": {
+     "loaded": 3,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_context": {
+     "loaded": 8,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    },
+    "skills_listing": {
+     "loaded": 11,
+     "read": 0,
+     "wrote": 0
+    },
+    "user_claude_md": {
+     "loaded": 11,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "no-entrypoint"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": "2026-10",
+   "flags": {
+    "compaction": 16,
+    "cross_session_message": 18,
+    "peer_message": 226,
+    "project_wake_envelope": 218,
+    "system_note": 218
+   },
+   "last_month": "2026-12",
+   "listed_without_transcript": "<3",
+   "sessions": 226,
+   "side": "cloud-ccs",
+   "stores": {
+    "memory_tool_channel_private": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": "<3"
+    },
+    "project_files": {
+     "loaded": 0,
+     "read": 14,
+     "wrote": "<3"
+    },
+    "project_memory_block": {
+     "loaded": 181,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_memory_tool": {
+     "loaded": 0,
+     "read": 62,
+     "wrote": 56
+    },
+    "project_uploads_block": {
+     "loaded": 43,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_context": {
+     "loaded": 226,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "project-coordinator"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": "2026-10",
+   "flags": {
+    "cross_session_message": "<3",
+    "peer_message": 119,
+    "project_wake_envelope": 117,
+    "system_note": 117
+   },
+   "last_month": "2026-10",
+   "sessions": 119,
+   "side": "cloud-sandbox",
+   "stores": {
+    "project_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "project_memory_tool": {
+     "loaded": 0,
+     "read": 34,
+     "wrote": 34
+    },
+    "project_uploads_block": {
+     "loaded": 10,
+     "read": 0,
+     "wrote": 0
+    },
+    "sandbox_team_memory": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": "<3"
+    },
+    "session_context": {
+     "loaded": 119,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_context": {
+     "loaded": 11,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "project-coordinator"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": 24,
+    "auto_mode": 3,
+    "command_permissions": 5,
+    "compact_file_reference": 8,
+    "credential_org": 24,
+    "critical_system_reminder": 15,
+    "date": 24,
+    "deferred_tools_delta": 24,
+    "deferred_tools_record": 22,
+    "edited_text_file": 9,
+    "environment": 24,
+    "file": 11,
+    "hook_success": 24,
+    "instructions": 24,
+    "invoked_skills": "<3",
+    "mcp_instructions_delta": 24,
+    "model": 24,
+    "nested_memory": 18,
+    "prompt_snapshot": 24,
+    "queued_command": 13,
+    "read_truncation_notice": 4,
+    "remote_session_change": 24,
+    "session_context": 24,
+    "silent_turn_reminder": "<3",
+    "skill_listing": 24,
+    "task_status": 4,
+    "thinking_drop": 7
+   },
+   "cc_version_max": "2.1.345",
+   "cc_version_min": "2.1.330",
+   "first_month": "2026-11",
+   "flags": {
+    "compaction": 11,
+    "coordinator_relay": 24,
+    "project_wake_envelope": 23,
+    "system_note": 5
+   },
+   "last_month": "2026-12",
+   "sessions": 24,
+   "side": "windows",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": 9,
+     "wrote": "<3"
+    },
+    "auto_memory_index": {
+     "loaded": 23,
+     "read": 0,
+     "wrote": 0
+    },
+    "nested_claude_md": {
+     "loaded": 18,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_agents_md": {
+     "loaded": 0,
+     "read": 7,
+     "wrote": "<3"
+    },
+    "project_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "session_start_hook_context": {
+     "loaded": 24,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": 24,
+     "read": 0,
+     "wrote": 0
+    },
+    "skills_listing": {
+     "loaded": 24,
+     "read": 0,
+     "wrote": 0
+    },
+    "user_claude_md": {
+     "loaded": 24,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "project-session-on-device"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": 70,
+    "auto_mode": 54,
+    "command_permissions": 3,
+    "compact_file_reference": 4,
+    "credential_org": 70,
+    "critical_system_reminder": 27,
+    "date": 70,
+    "deferred_tools_delta": 70,
+    "deferred_tools_record": 37,
+    "dynamic_skill": "<3",
+    "edited_text_file": 19,
+    "environment": 70,
+    "file": 6,
+    "hook_additional_context": "<3",
+    "hook_cancelled": "<3",
+    "hook_success": 70,
+    "instructions": 70,
+    "mcp_instructions_delta": 70,
+    "model": 70,
+    "nested_memory": 16,
+    "prompt_snapshot": 70,
+    "queued_command": 35,
+    "read_truncation_notice": "<3",
+    "remote_session_change": 70,
+    "session_context": 70,
+    "skill_listing": 70,
+    "task_status": "<3",
+    "thinking_drop": 5
+   },
+   "cc_version_max": "2.1.341",
+   "cc_version_min": "2.1.334",
+   "first_month": "2026-11",
+   "flags": {
+    "compaction": 5,
+    "coordinator_relay": 70,
+    "project_wake_envelope": 59,
+    "system_note": 10
+   },
+   "last_month": "2026-12",
+   "sessions": 70,
+   "side": "wsl",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 4
+    },
+    "auto_memory_index": {
+     "loaded": 70,
+     "read": 0,
+     "wrote": 0
+    },
+    "nested_claude_md": {
+     "loaded": 16,
+     "read": 0,
+     "wrote": 0
+    },
+    "other_hook_context": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    },
+    "project_agents_md": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "project_files": {
+     "loaded": 0,
+     "read": 11,
+     "wrote": 3
+    },
+    "project_uploads_block": {
+     "loaded": "<3",
+     "read": 0,
+     "wrote": 0
+    },
+    "sandbox_team_memory": {
+     "loaded": 0,
+     "read": 0,
+     "wrote": "<3"
+    },
+    "session_start_hook_context": {
+     "loaded": 70,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": 70,
+     "read": 0,
+     "wrote": 0
+    },
+    "skills_listing": {
+     "loaded": 70,
+     "read": 0,
+     "wrote": 0
+    },
+    "user_claude_md": {
+     "loaded": 70,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "project-session-on-device"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": null,
+   "flags": {},
+   "last_month": null,
+   "listed_without_transcript": "<3",
+   "sessions": 0,
+   "side": "cloud-ccs",
+   "stores": {},
+   "surface": "project-thread"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": null,
+   "cc_version_min": null,
+   "first_month": "2026-10",
+   "flags": {
+    "compaction": 102,
+    "coordinator_relay": 251,
+    "cross_session_message": 79,
+    "peer_message": 433,
+    "project_wake_envelope": 437,
+    "system_note": 439
+   },
+   "last_month": "2026-12",
+   "listed_without_transcript": "<3",
+   "sessions": 526,
+   "side": "cloud-sandbox",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": 7,
+     "wrote": "<3"
+    },
+    "memory_tool_channel_private": {
+     "loaded": 0,
+     "read": 17,
+     "wrote": 10
+    },
+    "memory_tool_other_server": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "project_agents_md": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 5
+    },
+    "project_files": {
+     "loaded": 0,
+     "read": 243,
+     "wrote": 147
+    },
+    "project_instructions_block": {
+     "loaded": 7,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_memory_block": {
+     "loaded": 18,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_uploads_block": {
+     "loaded": 57,
+     "read": 0,
+     "wrote": 0
+    },
+    "sandbox_team_memory": {
+     "loaded": 0,
+     "read": 198,
+     "wrote": 191
+    },
+    "session_context": {
+     "loaded": 525,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_context": {
+     "loaded": 21,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": 8,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "project-thread"
+  },
+  {
+   "attachment_types": {},
+   "cc_version_max": "2.1.337",
+   "cc_version_min": "2.1.284",
+   "first_month": "2026-09",
+   "flags": {
+    "routine_fire_payload": 366
+   },
+   "last_month": "2026-12",
+   "listed_without_transcript": 2100,
+   "sessions": 446,
+   "side": "cloud-sandbox",
+   "stores": {
+    "session_start_hook_context": {
+     "loaded": 56,
+     "read": 0,
+     "wrote": 0
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": 54,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "routine"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": 5,
+    "credential_org": 6,
+    "date": 8,
+    "deferred_tools_delta": 5,
+    "deferred_tools_record": 5,
+    "environment": 8,
+    "mcp_instructions_delta": 8,
+    "model": 8,
+    "prompt_snapshot": 8,
+    "session_context": 8,
+    "skill_listing": 5,
+    "task_reminder": 5,
+    "total_tokens_reminder": 8
+   },
+   "cc_version_max": "2.1.293",
+   "cc_version_min": "2.1.275",
+   "first_month": "2026-09",
+   "flags": {},
+   "last_month": "2026-10",
+   "sessions": 8,
+   "side": "desktop-app",
+   "stores": {
+    "skills_listing": {
+     "loaded": 5,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "subagent"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": 160,
+    "auto_mode": 144,
+    "compact_file_reference": "<3",
+    "credential_org": 116,
+    "date": 168,
+    "deferred_tools_delta": 164,
+    "deferred_tools_record": 110,
+    "edited_text_file": 38,
+    "environment": 168,
+    "instructions": 148,
+    "mcp_instructions_delta": 168,
+    "model": 168,
+    "nested_memory": 24,
+    "plan_mode": 4,
+    "prompt_snapshot": 168,
+    "queued_command": 42,
+    "read_truncation_notice": 7,
+    "remote_session_change": 164,
+    "session_context": 168,
+    "skill_listing": 164,
+    "thinking_drop": 5,
+    "total_tokens_reminder": 124
+   },
+   "cc_version_max": "2.1.345",
+   "cc_version_min": "2.1.275",
+   "first_month": "2026-09",
+   "flags": {
+    "compaction": "<3"
+   },
+   "last_month": "2026-12",
+   "sessions": 168,
+   "side": "windows",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": "<3"
+    },
+    "auto_memory_index": {
+     "loaded": 35,
+     "read": 0,
+     "wrote": 0
+    },
+    "nested_claude_md": {
+     "loaded": 24,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_agents_md": {
+     "loaded": 96,
+     "read": 17,
+     "wrote": 9
+    },
+    "project_claude_md": {
+     "loaded": 96,
+     "read": "<3",
+     "wrote": "<3"
+    },
+    "project_files": {
+     "loaded": 0,
+     "read": "<3",
+     "wrote": 0
+    },
+    "skills_listing": {
+     "loaded": 164,
+     "read": 0,
+     "wrote": 0
+    },
+    "user_claude_md": {
+     "loaded": 143,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "subagent"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": 1525,
+    "auto_mode": 1325,
+    "bash_output_audience_note": "<3",
+    "batching_reminder_sent": "<3",
+    "command_permissions": 48,
+    "compact_file_reference": "<3",
+    "credential_org": 1584,
+    "critical_system_reminder": 11,
+    "date": 1626,
+    "deferred_tools_delta": 2614,
+    "deferred_tools_record": 1214,
+    "dynamic_skill": 13,
+    "edited_text_file": 246,
+    "environment": 1624,
+    "instructions": 1582,
+    "mcp_instructions_delta": 1638,
+    "model": 1624,
+    "nested_memory": 333,
+    "plan_mode": "<3",
+    "prompt_snapshot": 1624,
+    "queued_command": 452,
+    "read_truncation_notice": 33,
+    "remote_session_change": 1626,
+    "session_context": 1626,
+    "skill_listing": 2612,
+    "structured_output": 30,
+    "task_reminder": 20,
+    "thinking_drop": 26,
+    "total_tokens_reminder": 940
+   },
+   "cc_version_max": "2.1.341",
+   "cc_version_min": "2.1.119",
+   "first_month": "2026-04",
+   "flags": {
+    "compaction": 3,
+    "coordinator_relay": 6,
+    "project_wake_envelope": 5
+   },
+   "last_month": "2026-12",
+   "sessions": 2816,
+   "side": "wsl",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": 0,
+     "read": 39,
+     "wrote": 10
+    },
+    "auto_memory_index": {
+     "loaded": 1458,
+     "read": 0,
+     "wrote": 0
+    },
+    "nested_claude_md": {
+     "loaded": 333,
+     "read": 0,
+     "wrote": 0
+    },
+    "project_agents_md": {
+     "loaded": 76,
+     "read": 225,
+     "wrote": 65
+    },
+    "project_claude_md": {
+     "loaded": 98,
+     "read": 14,
+     "wrote": 0
+    },
+    "skills_listing": {
+     "loaded": 2612,
+     "read": 0,
+     "wrote": 0
+    },
+    "user_claude_md": {
+     "loaded": 1582,
+     "read": 0,
+     "wrote": 0
+    }
+   },
+   "surface": "subagent"
+  }
+ ],
+ "modes": {
+  "loaded": "the harness injected it (an instructions attachment, a hook, a wrapped block)",
+  "read": "a tool call in the session read it",
+  "wrote": "a tool call in the session wrote it"
+ },
+ "schema_version": 1,
+ "suppression": {
+  "below": 3,
+  "marker": "<3"
+ },
+ "time_zone": "America/New_York"
+}
