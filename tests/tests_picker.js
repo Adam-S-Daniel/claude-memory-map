@@ -145,15 +145,15 @@ function check(cond, name){
   await p.click('#ch_standalone');  // uncheck
   await sleep(900);
   t = await diagText(p);
-  check(!t.includes('Manage memory'), 'D5 chart live-updates on uncheck');
+  check(!t.includes('Generate memory from chats'), 'D5 chart live-updates on uncheck');
 
   console.log('D6: live cowork/chat interplay');
   await p.close(); p = await freshPage(DESKTOP);
   await p.click('#cw_remote_project'); await p.click('#ch_standalone');
   await sleep(900);
   t = await diagText(p);
-  check(/chat-only/i.test(t) && !t.includes('Could not render'),
-        'D6 chat+remote-cowork selection renders the chat-only note (no render error)');
+  check(/one memory across chat and Cowork in the cloud/i.test(t) && !/chat-only/i.test(t) && !t.includes('Could not render'),
+        'D6 chat+remote-cowork selection renders the shared-memory flow (no render error)');
 
   console.log('D7-D8: clear-all and live count');
   await p.close(); p = await freshPage(DESKTOP);
@@ -403,8 +403,8 @@ function check(cond, name){
   p = await freshPage(DESKTOP);
   await p.click('#cw_remote_noproj'); await sleep(900);
   pitems = await p.$$eval('#syncdesk .syncitem', els => els.map(e => e.textContent).join('|'));
-  check(pitems.includes('Instructions for Claude') && pitems.includes('Cowork global instructions'),
-        'P2 Cowork sessions also receive Instructions for Claude and Cowork global instructions');
+  check(pitems.includes('Instructions for Claude') && !pitems.includes('Cowork global instructions'),
+        'P2 Cowork sessions receive Instructions for Claude, which now holds Cowork global instructions');
   const trm = await p.evaluate(() => ({
     h2: document.querySelector('.canvasbar h2').textContent,
     opts: [...document.querySelectorAll('#scope option')].map(o => o.textContent).join('|'),
@@ -465,13 +465,19 @@ function check(cond, name){
   check(await p.$eval('#code_web', el => el.disabled), 'SC4b once unchecked it disables');
   await p.close();
 
-  console.log('CW: Cowork remote/local split + chat-only note');
+  console.log('CW: Cowork remote/local split + shared account memory');
   p = await freshPage(DESKTOP);
   await p.click('#ch_standalone'); await p.click('#cw_remote_project'); await sleep(900);
   t = await diagText(p);
-  check(/chat-only/i.test(t) && t.includes('Cowork'), 'CW1a chat + remote Cowork project renders the chat-only headline');
+  check(/one memory across chat and Cowork in the cloud/i.test(t) && !/chat-only/i.test(t),
+        'CW1a chat + remote Cowork project draws one memory across chat and cloud Cowork');
   let cwSync = await p.$eval('#syncdesk', el => el.textContent);
-  check(cwSync.includes('Memory is chat-only'), 'CW1b sync notes cite the chat-only line');
+  check(cwSync.includes('Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud')
+        && !cwSync.includes('Memory is chat-only'),
+        'CW1b sync notes cite the shared-memory line, not the retired chat-only line');
+  const cwIn = await p.$eval('#syncdesk .insync', el => el.textContent);
+  check(cwIn.includes('Memory from chat history') && cwIn.includes('Instructions for Claude'),
+        'CW1c standalone chat and remote Cowork share account memory and Instructions for Claude');
   await p.close();
 
   p = await freshPage(DESKTOP);
@@ -480,7 +486,10 @@ function check(cond, name){
   check(t.includes("Anthropic's servers") && t.includes('files Claude delivers'),
         'CW2a remote-noproj diagram names Anthropic’s servers and delivered files');
   let cwItems = await p.$$eval('#syncdesk .syncitem', els => els.map(e => e.textContent).join('|'));
-  check(cwItems.includes('Cowork global instructions'), 'CW2b remote-noproj sync lists Cowork global instructions');
+  check(cwItems.includes('Memory from chat history') && !cwItems.includes('Cowork global instructions'),
+        'CW2b remote-noproj sync lists account memory and no separate Cowork global instructions');
+  check(t.includes('Chat-history summary') && !t.includes('Global instructions — Settings → Cowork'),
+        'CW2c remote Cowork alone brings the account memory store into the diagram');
   await p.close();
 
   p = await freshPage(DESKTOP);
@@ -509,7 +518,83 @@ function check(cond, name){
   p = await freshPage(DESKTOP);
   await p.click('#ch_standalone'); await p.click('#cw_remote_noproj'); await sleep(900);
   const cwLegend = await p.$eval('#syncdesk', el => el.textContent);
-  check(cwLegend.includes('chat-only'), 'CW5 legend mentions memory being chat-only');
+  check(cwLegend.includes('One memory across chat, Duet and cloud Cowork') && !cwLegend.includes('chat-only'),
+        'CW5 legend explains the one shared memory');
+  await p.close();
+
+  p = await freshPage(DESKTOP);
+  await p.click('#ch_standalone'); await p.click('#cw_local_noproj'); await sleep(900);
+  t = await diagText(p);
+  const cwLocalItems = await p.$$eval('#syncdesk .notsync .syncitem', els => els.map(e => e.textContent).join('|'));
+  check(t.includes("locally on your computer don't use memory") && !t.includes('Could not render'),
+        'CW6a local Cowork draws the no-memory edge from account memory');
+  check(/Memory from chat history.*only in: Standalone chats/.test(cwLocalItems),
+        'CW6b local Cowork does not share account memory in the sync summary');
+  await p.close();
+
+  console.log('PJ: Claude Projects with a coordinator and threads');
+  p = await freshPage(DESKTOP);
+  await setScope(p, 'both');
+  await p.click('#pj_coord'); await p.click('#pj_thread_cloud'); await sleep(900);
+  t = await diagText(p);
+  check(t.includes('Project coordinator') && t.includes('Threads in the cloud') && t.includes('MEMORY.md')
+        && t.includes('Project instructions') && !t.includes('Could not render'),
+        'PJ1 coordinator + cloud threads render project memory and instructions');
+  check(t.includes('CLAUDE.md') && t.includes('Instructions for Claude') && t.includes('Context tab'),
+        'PJ2 cloud threads also reach the repo CLAUDE.md, Instructions for Claude and project files');
+  const pjIn = await p.$eval('#syncdesk .insync', el => el.textContent);
+  const pjOut = await p.$eval('#syncdesk .notsync', el => el.textContent);
+  check(pjIn.includes('Project memory files') && pjIn.includes('Project instructions')
+        && pjIn.includes('Instructions for Claude') && pjOut.includes('CLAUDE.md') && pjOut.includes('only in: Project threads (cloud)'),
+        'PJ3 coordinator and cloud threads share project memory and instructions; the repo file is threads-only');
+  check((await p.$eval('.cnt[data-grp="proj"]', el => el.textContent)).includes('2 of 3'),
+        'PJ4 Projects badge counts 2 of 3');
+  await p.click('#pj_thread_local'); await sleep(900);
+  t = await diagText(p);
+  const pjHints = await p.$eval('#hints', el => el.textContent);
+  const pjSync = await p.$eval('#syncdesk', el => el.textContent);
+  check(t.includes('NOT LOADED') && pjHints.includes('Claude Code session in a folder there')
+        && pjSync.includes('but not with its memory files'),
+        'PJ5 a thread on your computer shows project memory as not loaded, with a hint and a sync note');
+  check(/Project memory files[^|]*only in: Project conversation \(coordinator\), Project threads \(cloud\)/.test(
+          await p.$$eval('#syncdesk .notsync .syncitem', els => els.map(e => e.textContent).join('|'))),
+        'PJ6 project memory is kept separate from threads on your computer');
+  await p.click('#win_cli_wsl'); await sleep(900);
+  t = await diagText(p);
+  check(t.includes('when it runs here') && !(await p.$eval('#hints', el => el.textContent)).includes('folder there'),
+        'PJ7 with a local side selected, the local thread links to that side instead of hinting');
+  await p.close();
+
+  p = await freshPage(DESKTOP);
+  await setScope(p, 'across');
+  const pjScope = await p.evaluate(() => ['pj_coord','pj_thread_cloud','pj_thread_local','duet']
+    .every(id => !document.getElementById(id).disabled));
+  await p.click('#pj_thread_cloud'); await sleep(400);
+  const pjAcross = await p.$$eval('#syncdesk .syncitem', els => els.map(e => e.textContent).join('|'));
+  check(pjScope && pjAcross.includes('Instructions for Claude') && !pjAcross.includes('Project memory files'),
+        'PJ8 across-scope keeps Projects rows enabled and shows only what crosses projects');
+  await p.close();
+
+  console.log('DU: Claude Duet');
+  p = await freshPage(DESKTOP);
+  await p.click('#duet'); await p.click('#ch_standalone'); await sleep(900);
+  t = await diagText(p);
+  check(t.includes('Claude Duet') && t.includes('uses and adds to your memory') && t.includes('working notes')
+        && !t.includes('Could not render'),
+        'DU1 Duet renders with the shared memory and its working notes');
+  const duIn = await p.$eval('#syncdesk .insync', el => el.textContent);
+  const duOut = await p.$eval('#syncdesk .notsync', el => el.textContent);
+  check(duIn.includes('Memory from chat history') && duOut.includes('Duet working notes'),
+        'DU2 Duet shares account memory with standalone chats; its working notes stay separate');
+  await p.close();
+
+  console.log('CP: classic project chats use account memory alongside project memory');
+  p = await freshPage(DESKTOP);
+  await p.click('#ch_standalone'); await p.click('#ch_project'); await sleep(900);
+  t = await diagText(p);
+  const cpIn = await p.$eval('#syncdesk .insync', el => el.textContent);
+  check(t.includes('Use account memory') && t.includes('chats outside of projects') && cpIn.includes('Memory from chat history'),
+        'CP1 project chats draw account memory alongside project memory, and the summary shares it');
   await p.close();
 
   console.log('WM: Cowork web + mobile remote-session notes');
@@ -530,8 +615,8 @@ function check(cond, name){
   p = await freshPage(DESKTOP);
   await p.click('#ch_standalone'); await sleep(900);
   t = await diagText(p);
-  check(t.includes('Capabilities') && !t.includes('Settings → Memory page'),
-        'SETX chat-memory Settings node points at Capabilities, not the old Memory page');
+  check(t.includes('Settings → Your Claude') && t.includes('Generate memory from chats') && !t.includes('Capabilities'),
+        'SETX chat-memory Settings node points at Settings → Your Claude, not the legacy Capabilities page');
   await p.close();
 
   console.log('C: collapsible sections with X-of-Y badges');
@@ -565,7 +650,7 @@ function check(cond, name){
     return { cards: cards.join(','), noRc: !document.getElementById('code_rc'),
              noIncog: !document.getElementById('ch_incognito') };
   });
-  check(order.cards === 'chat,cw,code', 'O1 card order is chat, cowork, code');
+  check(order.cards === 'chat,proj,cw,code', 'O1 card order is chat, projects, cowork, code');
   check(order.noRc && order.noIncog, 'O2 generic Remote Control and Incognito boxes removed');
   await p.click('#clearall'); await sleep(400);
   check((await p.$eval('.cnt[data-grp="win"]', el => el.textContent)).includes('0 of 7'),

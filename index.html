@@ -41,6 +41,7 @@
   .card[data-tint="chat"] { border-left:3px solid var(--blue); }
   .card[data-tint="code"] { border-left:3px solid var(--amber); }
   .card[data-tint="cw"]   { border-left:3px solid var(--plum); }
+  .card[data-tint="proj"] { border-left:3px solid var(--wsl); }
   .cardhead { font-size:12px; letter-spacing:1.6px; text-transform:uppercase;
               color:var(--ink); margin:2px 4px 8px; display:flex;
               align-items:center; gap:8px; flex-wrap:wrap; }
@@ -48,7 +49,7 @@
              font-size:12px; font-weight:normal; }
   .chip { width:10px; height:10px; border-radius:3px; display:inline-block; }
   .chip-chat { background:var(--blue); } .chip-code { background:var(--amber); }
-  .chip-cw { background:var(--plum); }
+  .chip-cw { background:var(--plum); } .chip-proj { background:var(--wsl); }
   summary { cursor:pointer; list-style:none; }
   details:not([open]) > *:not(summary) { display:none !important; }
   summary::-webkit-details-marker { display:none; }
@@ -171,7 +172,16 @@
   <summary class="cardhead"><span class="chip chip-chat"></span>Claude chat <span class="cnt" data-grp="chat"></span>
     <span class="cardsub">claude.ai &middot; the Claude mobile app &middot; the Claude Desktop app</span></summary>
   <label><input type="checkbox" id="ch_standalone"><span class="tick tick-acct"></span><span class="lbl">Chats not inside a Project (&ldquo;standalone&rdquo; chats) <span class="scopenote"></span></span></label>
-  <label><input type="checkbox" id="ch_project"><span class="tick tick-acct"></span><span class="lbl">Chats inside a Project</span></label>
+  <label><input type="checkbox" id="ch_project"><span class="tick tick-acct"></span><span class="lbl">Chats inside a Project (a &ldquo;classic&rdquo; project &mdash; no threads)</span></label>
+  <label><input type="checkbox" id="duet"><span class="tick tick-acct"></span><span class="lbl">Claude Duet</span></label>
+</details>
+
+<details open class="card" data-tint="proj">
+  <summary class="cardhead"><span class="chip chip-proj"></span>Claude Projects <span class="cnt" data-grp="proj"></span>
+    <span class="cardsub">a coordinator and threads &mdash; public beta</span></summary>
+  <label><input type="checkbox" id="pj_coord"><span class="tick tick-acct"></span><span class="lbl">The project conversation (the Project coordinator)</span></label>
+  <label><input type="checkbox" id="pj_thread_cloud"><span class="tick tick-web"></span><span class="lbl">Threads in the cloud (the default &mdash; each a separate cloud session)</span></label>
+  <label><input type="checkbox" id="pj_thread_local"><span class="tick tick-quiet"></span><span class="lbl">Threads on your computer (a Claude Code session there, through Remote Control)</span></label>
 </details>
 
 <details open class="card" data-tint="cw">
@@ -210,7 +220,8 @@
 </details>
 
 <p class="fine">A Cowork session runs remote or local for its whole life &mdash; you choose at start (the &ldquo;Beta&rdquo; button, or Settings &rarr; Cowork &rarr; &ldquo;Run new tasks in the cloud&rdquo;). Chat and Cowork share one home now, with one place for your projects and artifacts across both; a project tied to a local folder is Cowork-only, desktop-only. A remote session keeps working with your laptop closed, but can reach your local folders and tools only while the desktop app is open and connected &mdash; and remote scheduled tasks, which run with no device online, can&rsquo;t use local folders or local connectors at all. The desktop app remains the full Cowork experience &mdash; there Claude can also use your local files and browser. Remote sessions are rolling out over the next several weeks, Max plan first. Not on the map: Dispatch (the persistent assign-from-anywhere thread) and its memory; Claude Code&rsquo;s nested project instruction files, <code>.claude/rules</code>, and subagent memory; managed-policy files; organization instructions (Team/Enterprise &mdash; they apply across Chat, Cowork, and Code and outrank yours).</p>
-<p class="fine">Settings &rarr; Profile also holds your name, what Claude should call you, and what best describes your work &mdash; lightweight context Claude sees account-wide. The colored tick on each row marks the memory home it touches: <span class="tick tick-mac inlinetick"></span>Mac, <span class="tick tick-win inlinetick"></span>Windows, <span class="tick tick-wsl inlinetick"></span>WSL, <span class="tick tick-web inlinetick"></span>cloud, <span class="tick tick-acct inlinetick"></span>your account, <span class="tick tick-cw inlinetick"></span>Cowork.</p>
+<p class="fine" id="projects-note">Claude Projects with a coordinator are in public beta: the project conversation is one long-running session, and each thread is a separate session with its own context window. A cloud thread starts with the project&rsquo;s repositories and files, its instructions and its memory, and each repository&rsquo;s <code>CLAUDE.md</code>; Anthropic: &ldquo;Cloud threads don&rsquo;t pick up anything from the Claude Code setup on your own machine.&rdquo; A thread on your computer starts with the project&rsquo;s instructions, but not with its memory files loaded. Project memory there is a set of files with a <code>MEMORY.md</code> index (Project settings &rarr; Memory), separate from the auto memory Claude Code keeps on your machine and from each repository&rsquo;s <code>CLAUDE.md</code>; with the claude.ai memory setting off, Claude can&rsquo;t read or save it. See the <a href="https://code.claude.com/docs/en/claude-projects">Projects docs</a>. Memory is one store across chat, Claude Duet and Cowork in the cloud (<a href="https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context">memory help article</a>); Claude Code&rsquo;s own memory stays separate.</p>
+<p class="fine">Settings &rarr; Your Claude also holds your name, what Claude should call you, and what best describes your work &mdash; lightweight context Claude sees account-wide. The colored tick on each row marks the memory home it touches: <span class="tick tick-mac inlinetick"></span>Mac, <span class="tick tick-win inlinetick"></span>Windows, <span class="tick tick-wsl inlinetick"></span>WSL, <span class="tick tick-web inlinetick"></span>cloud, <span class="tick tick-acct inlinetick"></span>your account, <span class="tick tick-cw inlinetick"></span>Cowork.</p>
 <p class="fine" id="cloud-memory-note">Claude Code on the web (cloud sessions) starts in a fresh task sandbox: it does not inherit your laptop&rsquo;s User CLAUDE.md or machine-local auto memory. A configured SessionStart hook, such as <a href="https://github.com/Adam-S-Daniel/_agent-guidance/blob/main/.claude/hooks/fleet-memory.sh">fleet-memory.sh</a>, can create <code>~/.claude/CLAUDE.md</code> before memory assembly, so that same session reads it. This user file lives only in the sandbox and is not synced to your laptop.</p>
 
   </div>
@@ -245,8 +256,16 @@ const NODES = {
   S1:  `S1["Saved facts (${Q}memory edits${Q})\n  (applied immediately, not the daily sync)"]`,
   S2:  `S2["Chat-history summary\n  (${Q}memory summary${Q})"]`,
   S3:  `S3["Project memory (${Q}project-scoped\n  memory${Q}) — one per Project"]`,
-  PRF: `PRF["Instructions for Claude — Settings → Profile\n  (${Q}Instructions${Q} in the app)\n  (kept in mind across chats & Cowork)"]`,
-  SET: `SET["Settings → Capabilities — Memory\n(${Q}View and edit memory${Q} opens the ${Q}Manage memory${Q} panel ·\nhome of the ${Q}Generate memory from chat history${Q} toggle)"]`,
+  PRF: `PRF["Instructions for Claude — Settings → Your Claude\n  (older layout: Settings → Account)\n  (preferences that apply to every conversation ·\n  Cowork's Global instructions setting is now part of it)"]`,
+  SET: `SET["Settings → Your Claude — ${Q}Your memory${Q}\n(${Q}Manage${Q} opens it · home of the ${Q}Generate memory from chats${Q} toggle ·\nolder layout: Settings → Memory)"]`,
+  DU:  `DU["Claude Duet"]`,
+  DN:  `DN["Duet's working notes\n  (kept by Duet · they don't appear in Settings)"]`,
+  PJC: `PJC["The project conversation\n  (the Project coordinator)"]`,
+  PTC: `PTC["Threads in the cloud\n  (each a separate cloud session)"]`,
+  PTL: `PTL["Threads on your computer\n  (a Claude Code session in a folder there,\n  connected through Remote Control)"]`,
+  PJM: `PJM["Project memory — notes Claude keeps\n  about the project, stored as files\n  (a MEMORY.md index + files opened when needed ·\n  Project settings → Memory)"]`,
+  PJI: `PJI["Project instructions\n  (Project settings → General ·\n  up to 16,000 characters)"]`,
+  PJF: `PJF["Project files — the Context tab\n  (files you add + files threads produce)"]`,
   MAPP:`MAPP["Claude Desktop app__MAPP_SUFFIX__"]`,
   K6:  `K6["CLI on Mac — Terminal"]`,
   K7:  `K7["VS Code with the\nClaude Code extension — Mac"]`,
@@ -260,7 +279,6 @@ const NODES = {
   C7R: `C7R["Session outside a project\n  (no memory carries forward)"]`,
   C6L: `C6L["Session inside a project"]`,
   C7L: `C7L["Session outside a project\n  (no memory carries forward)"]`,
-  GI:  `GI["Global instructions — Settings → Cowork\n  (standing instructions for every Cowork session)"]`,
   FI:  `FI["Folder instructions — with a local folder\n  (project-specific context · Claude can\n  update them during a session)"]`,
   S8:  `S8["Cowork sessions & files Claude delivers\n  (reopen on any surface · past remote\n  sessions found by title only)"]`,
   W1:  `W1["User CLAUDE.md — WSL\n  (${Q}user instructions${Q})\n  (all projects on this side)"]`,
@@ -290,6 +308,8 @@ const CHAT_FLOWS_ALL = [
   ['S2','C1', 'S2 -- "loaded into every new standalone chat" --> C1'],
   ['S1','C1', 'S1 --> C1'],
   ['C2','S3', 'C2 <-- "chatting · saying “remember this” · recalled in that Project’s chats" --> S3'],
+  ['S2','C2', 'S2 -- "used alongside the project’s memory, unless “Use account memory” is off" --> C2'],
+  ['S3','C1', 'S3 -. "with memory on, Claude can reference it in chats outside of projects too" .-> C1'],
   ['S2','SET','S2 -. "displayed here, refreshed daily · export" .-> SET'],
   ['SET','S1','SET -. "your edits (immediate) · imports (within a day)" .-> S1'],
 ];
@@ -304,13 +324,15 @@ classDef mac fill:#EDF1F5,stroke:#5B6B7F,stroke-width:1.2px,color:#3D3A34
 classDef cwloc fill:#F6EFF4,stroke:#8F5C82,stroke-width:1.2px,color:#3D3A34`;
 
 const NODE_CLASS = {
-  ctx: ['C1','C2','MAPP','K6','K7','WAPP','K4','K5','KW','KV','C5','C6R','C6L','SET'],
-  quiet: ['C7R','C7L','S8'],
-  acct: ['S1','S2','S3','PRF'], repo: ['S4'],
-  wsl: ['W1','W2'], win: ['N1','N2'], mac: ['M1','M2'], cwloc: ['S7','FI','GI'],
+  ctx: ['C1','C2','MAPP','K6','K7','WAPP','K4','K5','KW','KV','C5','C6R','C6L','SET','DU','PJC','PTC','PTL'],
+  quiet: ['C7R','C7L','S8','DN','PJF'],
+  acct: ['S1','S2','S3','PRF','PJM','PJI'], repo: ['S4'],
+  wsl: ['W1','W2'], win: ['N1','N2'], mac: ['M1','M2'], cwloc: ['S7','FI'],
 };
 const SG_STYLE = {
   CHAT:'fill:#FDFBF7,stroke:#C9C3B6,stroke-width:1px,color:#6B675E',
+  PROJ:'fill:#FDFBF7,stroke:#C9C3B6,stroke-width:1px,color:#6B675E',
+  PROJST:'fill:#FBFDFF,stroke:#A8BBD1,stroke-width:1px,color:#4A6B8F',
   CW:'fill:#FDFBF7,stroke:#C9C3B6,stroke-width:1px,color:#6B675E',
   CWR:'fill:#FDFBF7,stroke:#C9C3B6,stroke-width:1px,color:#6B675E',
   CWL:'fill:#FDFBF7,stroke:#C9C3B6,stroke-width:1px,color:#6B675E',
@@ -351,6 +373,11 @@ function compose(sel){
   const cwLocal   = cwLocalProject || cwLocalNoproj;
   const cwSession = cwRemote || cwLocal;
   const chatAny = has('ch_standalone') || has('ch_project');
+  const duet = has('duet');
+  const pjCoord = has('pj_coord'), pjCloud = has('pj_thread_cloud'), pjLocal = has('pj_thread_local');
+  const pjAny = pjCoord || pjCloud || pjLocal;
+  // account memory is one store across chat, Claude Duet and Cowork in the cloud (not local Cowork)
+  const acctMem = chatAny || duet || cwRemote;
 
   const blocks = [];
   const present = new Set();
@@ -366,11 +393,24 @@ function compose(sel){
     blocks.push('subgraph CHAT["Claude chat — claude.ai, mobile and desktop apps"]\ndirection TB\n'+inner.join('\n')+'\nend');
     if (has('ch_standalone')) blocks.push(node('SET'));
   }
+  if (duet){ blocks.push(node('DU')); blocks.push(node('DN')); }
+  if (pjAny){
+    const inner = [];
+    if (pjCoord) inner.push('  '+node('PJC'));
+    if (pjCloud) inner.push('  '+node('PTC'));
+    if (pjLocal) inner.push('  '+node('PTL'));
+    sgs.add('PROJ');
+    blocks.push('subgraph PROJ["Claude Projects — a coordinator and threads (public beta)"]\ndirection TB\n'+inner.join('\n')+'\nend');
+    const kept = ['  '+node('PJI'), '  '+node('PJM')];
+    if (pjCloud) kept.push('  '+node('PJF'));
+    sgs.add('PROJST');
+    blocks.push('subgraph PROJST["Kept with the project — on claude.ai"]\ndirection TB\n'+kept.join('\n')+'\nend');
+  }
   {
     const acct = [];
-    if (has('ch_standalone')) { acct.push('  '+node('S1'), '  '+node('S2')); }
+    if (acctMem) { acct.push('  '+node('S1'), '  '+node('S2')); }
     if (has('ch_project'))    acct.push('  '+node('S3'));
-    if (chatAny || cwSession) acct.push('  '+node('PRF'));
+    if (chatAny || cwSession || pjCoord || pjCloud) acct.push('  '+node('PRF'));
     if (cwRemote) acct.push('  '+node('S8'));
     if (acct.length){
       sgs.add('ACCT');
@@ -397,7 +437,7 @@ function compose(sel){
 
   // stores
   const localCode = winSide || wslSide || macSide;
-  const s4 = localCode || c5;
+  const s4 = localCode || c5 || pjCloud;
   if (s4){
     present.add('S4'); sgs.add('REPO');
     blocks.push('subgraph REPO["Saved with the project’s files"]\n  '+s4Node()+'\nend');
@@ -430,8 +470,7 @@ function compose(sel){
     sgs.add('CW');
     blocks.push('subgraph CW["Claude Cowork — chat & Cowork share one home (claude.ai · mobile · desktop)"]\ndirection TB\n'+groups.join('\n\n')+'\nend');
 
-    blocks.push(node('GI'));
-    blocks.push(node('FI'));
+    if (cwLocal || cwRemote) blocks.push(node('FI'));
 
     if (cwLocalProject || cwRemoteProject){
       present.add('S7');
@@ -463,7 +502,9 @@ function compose(sel){
 
   if (present.has('PRF')){
     if (chatAny) flows.push('PRF -- "applied to every chat" --> CHAT');
-    if (cwSession) flows.push('PRF -- "applied to Cowork sessions (per the Settings-page description)" --> CW');
+    if (cwSession) flows.push('PRF -- "applied to every conversation, Cowork tasks included" --> CW');
+    if (pjCoord) flows.push('PRF -- "preferences that apply to every conversation" --> PJC');
+    if (pjCloud) flows.push('PRF -- "applied in cloud threads (observed)" --> PTC');
   }
   if (cwSession){
     if (cwLocalProject && present.has('S7'))
@@ -474,17 +515,38 @@ function compose(sel){
       flows.push('CWL <-- "you or Claude writes them · added when a session uses that folder" --> FI');
     if (cwRemote)
       flows.push(`FI -. "via the Claude Desktop app — only while it's open & the folder is connected" .-> CWR`);
-    flows.push('GI -- "applied to every Cowork session" --> CW');
     if (cwRemote)
       flows.push(`CWR -- "the session + files Claude delivers are saved · working files aren't kept" --> S8`);
   }
 
-  let noFlowIdx = -1;
-  if (cwSession){
-    const src = present.has('S2') ? 'S2' : (present.has('S3') ? 'S3' : (present.has('S1') ? 'S1' : null));
-    if (src){
-      noFlowIdx = flows.length;
-      flows.push(`${src} x-. "✕ MEMORY IS CHAT-ONLY — what Claude remembers about you in chat doesn't carry into Cowork yet" .-x CW`);
+  // "no flow" edges (drawn in rust): places where memory visibly does NOT reach
+  const noFlow = [];
+  const noFlowEdge = e => { noFlow.push(flows.length); flows.push(e); };
+  if (cwRemote && present.has('S2'))
+    flows.push('CWR <-- "one memory across chat and Cowork in the cloud · what chat remembers is there for a task · what comes up in a task carries back" --> S2');
+  if (cwLocal && present.has('S2'))
+    noFlowEdge(`S2 x-. "✕ NO MEMORY HERE — Cowork sessions that run locally on your computer don't use memory" .-x CWL`);
+  if (duet){
+    flows.push('DU <-- "uses and adds to your memory — there from your first message" --> S2');
+    flows.push('DU <-- "keeps some working notes" --> DN');
+  }
+  if (pjAny){
+    flows.push('PJI -- "sent to each new thread and to the project conversation" --> PROJ');
+    if (pjCoord) flows.push('PJC <-- "works from recent messages, recent threads and project memory · saves what you ask it to remember" --> PJM');
+    if (pjCloud){
+      flows.push('PTC <-- "reads MEMORY.md at start, other files when needed · saves notes on its own or when asked" --> PJM');
+      flows.push('PTC <-- "reads the files you added · files it produces land here" --> PJF');
+      if (present.has('S4')) flows.push('S4 -- "each repository’s CLAUDE.md, read at start" --> PTC');
+    }
+    if (pjCoord && (pjCloud || pjLocal))
+      flows.push(`PJC -. "starts threads · sees what they report back, not every step" .-> ${pjCloud ? 'PTC' : 'PTL'}`);
+    if (pjLocal){
+      noFlowEdge('PJM x-. "✕ NOT LOADED — starts with the project’s instructions, but not with its memory files" .-x PTL');
+      const sides = [macSide && 'MACSIDE', winSide && 'WINSIDE', wslSide && 'WSLSIDE'].filter(Boolean);
+      for (const sg of sides)
+        flows.push(`PTL -. "when it runs here: a Claude Code session with this side’s Claude Code setup" .-> ${sg}`);
+      if (!sides.length)
+        hints.push('A thread on your computer is a Claude Code session in a folder there — also check how you run Claude Code on that computer to see the memory it uses.');
     }
   }
 
@@ -501,7 +563,7 @@ function compose(sel){
   }
   for (const [sg, st] of Object.entries(SG_STYLE))
     if (sgs.has(sg)) styleLines.push('style '+sg+' '+st);
-  if (noFlowIdx >= 0) styleLines.push(`linkStyle ${noFlowIdx} stroke:#B06A4F,color:#B06A4F`);
+  if (noFlow.length) styleLines.push(`linkStyle ${noFlow.join(',')} stroke:#B06A4F,color:#B06A4F`);
 
   const code = 'flowchart LR\n\n' + body + '\n\n' + styleLines.join('\n');
   return { code, hints, empty: present.size === 0 };
@@ -511,7 +573,8 @@ const MERMAID_OK = typeof mermaid !== 'undefined';
 if (MERMAID_OK) mermaid.initialize({ startOnLoad:false, securityLevel:'loose', theme:'neutral',
                                      flowchart:{ useMaxWidth:false } });
 const $ = id => document.getElementById(id);
-const IDS = ['ch_standalone','ch_project',
+const IDS = ['ch_standalone','ch_project','duet',
+  'pj_coord','pj_thread_cloud','pj_thread_local',
   'mac_app_local','mac_app_web','mac_cli','mac_vscode',
   'win_app_local','win_app_web','win_app_rc_wsl','win_cli_native','win_cli_wsl',
   'win_vscode_wsl','win_vscode_local','code_web',
@@ -525,7 +588,8 @@ function selection(){ const s = {}; IDS.forEach(i => s[i] = $(i).checked); retur
 function countChecked(){ return IDS.filter(i => $(i).checked).length; }
 
 const GROUPS = {
-  chat:['ch_standalone','ch_project'],
+  chat:['ch_standalone','ch_project','duet'],
+  proj:['pj_coord','pj_thread_cloud','pj_thread_local'],
   mac:['mac_app_local','mac_app_web','mac_cli','mac_vscode'],
   win:['win_app_local','win_app_web','win_app_rc_wsl','win_cli_native','win_cli_wsl','win_vscode_wsl','win_vscode_local'],
   cw:['cw_remote_project','cw_remote_noproj','cw_local_project','cw_local_noproj'],
@@ -625,7 +689,11 @@ function propagate(id){
 // ----- glanceable sync summary -----
 const SESSIONS = [
   ['ch_standalone','Standalone chats',['chatmem','prefs']],
-  ['ch_project','Project chats',['projmem','prefs']],
+  ['ch_project','Project chats',['projmem','chatmem','prefs']],
+  ['duet','Claude Duet',['chatmem','duetnotes']],
+  ['pj_coord','Project conversation (coordinator)',['pjmem','pjins','prefs']],
+  ['pj_thread_cloud','Project threads (cloud)',['pjmem','pjins','repo','prefs']],
+  ['pj_thread_local','Project threads (your computer)',['pjins']],
   ['mac_app_local','Desktop app (Mac)',['macumd','macauto','repo']],
   ['mac_cli','CLI (Mac)',['macumd','macauto','repo']],
   ['mac_vscode','VS Code (Mac)',['macumd','macauto','repo']],
@@ -634,32 +702,37 @@ const SESSIONS = [
   ['win_vscode_local','VS Code (Windows)',['winumd','winauto','repo']],
   ['win_cli_wsl','CLI (WSL)',['wslumd','wslauto','repo']],
   ['win_vscode_wsl','VS Code (WSL)',['wslumd','wslauto','repo']],
-  ['cw_remote_project','Remote Cowork project sessions',['cwmem','cwgi','prefs']],
-  ['cw_remote_noproj','Remote Cowork sessions (no project)',['cwgi','prefs']],
-  ['cw_local_project','Local Cowork project sessions',['cwmem','cwfi','cwgi','prefs']],
-  ['cw_local_noproj','Local Cowork sessions (no project)',['cwfi','cwgi','prefs']],
+  ['cw_remote_project','Remote Cowork project sessions',['chatmem','cwmem','prefs']],
+  ['cw_remote_noproj','Remote Cowork sessions (no project)',['chatmem','prefs']],
+  ['cw_local_project','Local Cowork project sessions',['cwmem','cwfi','prefs']],
+  ['cw_local_noproj','Local Cowork sessions (no project)',['cwfi','prefs']],
 ];
 const SCOPE_OF = {
   chatmem:'across', prefs:'across', macumd:'across', winumd:'across', wslumd:'across',
   projmem:'within', repo:'within', macauto:'within', winauto:'within', wslauto:'within', cwmem:'within',
-  cwfi:'within', cwgi:'across',
+  cwfi:'within', pjmem:'within', pjins:'within', duetnotes:'across',
 };
 const WINPATH = ['C:','Users','you','.claude'].join(String.fromCharCode(92));
 const STORE_BRIEF = {
   chatmem:'Memory from chat history',
   prefs:'Instructions for Claude',
   projmem:'Project memory',
+  pjmem:'Project memory files (Projects with threads)',
+  pjins:'Project instructions',
+  duetnotes:'Duet working notes',
   repo:'CLAUDE.md (repo; AGENTS.md fallback)',
   macumd:'Mac home — User CLAUDE.md', winumd:'Windows home — User CLAUDE.md', wslumd:'WSL home — User CLAUDE.md',
   macauto:'Mac home — Auto memory', winauto:'Windows home — Auto memory', wslauto:'WSL home — Auto memory',
   cwmem:'Cowork project memory',
-  cwgi:'Cowork global instructions',
   cwfi:'Cowork folder instructions',
 };
 const STORE_FULL = {
-  chatmem:'Memory from chat history: chat-history summary (refreshed daily) + saved facts, spanning every standalone chat',
-  prefs:'Instructions for Claude (Settings → Profile; “Instructions” in the app): free-text standing instructions kept in mind across chats and Cowork',
-  projmem:'Project memory: one per claude.ai Project',
+  chatmem:'Memory from chat history: chat-history summary (refreshed daily) + saved facts, spanning every standalone chat — and, since the memory merge, Claude Duet and Cowork tasks in the cloud',
+  prefs:'Instructions for Claude (Settings → Your Claude): free-text preferences that apply to every conversation; Cowork’s Global instructions setting is now part of it',
+  projmem:'Project memory: one per claude.ai Project, used alongside your account memory unless “Use account memory” is off',
+  pjmem:'Project memory files (Projects with a coordinator): notes Claude keeps about the project — a MEMORY.md index every cloud thread reads at start, plus files opened when needed',
+  pjins:'Project instructions (Project settings → General): text sent to each new thread and to the project conversation',
+  duetnotes:'Duet working notes: kept by Claude Duet; they don’t appear in Settings',
   repo:'Project notes file — CLAUDE.md (or AGENTS.md when no CLAUDE.md, Claude Code v2.1.277+), saved in the repo',
   macumd:'Mac file system (~/.claude) — user CLAUDE.md: your instructions, all projects on this Mac',
   winumd:'Windows file system (' + WINPATH + ') — user CLAUDE.md: your instructions, all projects on this side',
@@ -668,20 +741,21 @@ const STORE_FULL = {
   winauto:'Windows file system (' + WINPATH + ') — auto memory: Claude’s own notes, one set per project',
   wslauto:'WSL file system (~/.claude) — auto memory: Claude’s own notes, one set per project',
   cwmem:'Cowork project memory: one per project — what Claude learns in one project doesn’t carry over to others',
-  cwgi:'Global instructions (Settings → Cowork): standing instructions applied to every Cowork session',
   cwfi:'Folder instructions: attached to a local folder on desktop — you or Claude writes them, and Claude can update them mid-session',
 };
 const LEGEND_HTML = '<details class="legend"><summary>Legend</summary><dl>'
   + '<dt>Memory from chat history</dt><dd>Claude’s account-level memory: the chat-history summary (refreshed daily) plus your saved facts (“memory edits”), loaded into every standalone chat on any device. Cross-project.</dd>'
-  + '<dt>Instructions for Claude</dt><dd>The free-text box in claude.ai Settings (“Instructions” in the app). The Settings page: “Claude will keep these in mind across chats and Cowork within Anthropic’s guidelines.” Docs add: account-wide, “applied to all of your conversations.”</dd>'
-  + '<dt>Project memory</dt><dd>A separate memory for each claude.ai Project.</dd>'
+  + '<dt>Instructions for Claude</dt><dd>The free-text box in claude.ai Settings (“Instructions” in the app). The Settings page: “Claude will keep these in mind across chats and Cowork within Anthropic’s guidelines.” Docs add: account-wide, “applied to all of your conversations.” Now at Settings → Your Claude (older layout: Settings → Account).</dd>'
+  + '<dt>Project memory</dt><dd>A separate memory for each claude.ai Project. Anthropic: “While working in a project, Claude uses the project’s memory alongside your memory from chats outside of projects”, but not memory from other projects; turn off “Use account memory” on the project’s page to keep it fully separate.</dd>'
   + '<dt>CLAUDE.md (repo; AGENTS.md fallback)</dt><dd>The project notes file saved with the repo, read at session start by whatever opens it. By default, Claude Code v2.1.277+ reads <code>AGENTS.md</code> when no project <code>CLAUDE.md</code> or <code>CLAUDE.local.md</code> exists in the working directory or above. When both files exist, <code>CLAUDE.md</code> takes precedence; the two files are not combined automatically. Project instructions in <code>/config</code> can change this choice. See the <a href="https://code.claude.com/docs/en/memory#agents-md">instruction-file docs</a>. The v2.1.281+ expansion to Amazon Bedrock, Google Vertex AI, Microsoft Foundry, LLM gateways, and sessions with telemetry disabled is documented in the <a href="https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21281">Claude Code changelog</a>.</dd>'
   + '<dt>User CLAUDE.md (Mac / Windows / WSL)</dt><dd>In that side’s <code>~/.claude</code> (Windows: <code>' + WINPATH + '</code>): your instructions for every project on that side. Cross-project, but each side keeps its own file.</dd>'
   + '<dt>Auto memory (Mac / Windows / WSL)</dt><dd>Claude’s own notes (auto memory) — one set per project, per side by default. <code>autoMemoryDirectory</code> can relocate them into a repo-tracked folder; <code>permissions.blockReadsOutsideWorkingDirectories</code> blocks repository-chosen memory even inside the repo. At startup, <code>MEMORY.md</code> loads its first 200 lines or 25KB, whichever comes first; topic files load on demand. See the <a href="https://github.com/Adam-S-Daniel/claude-memory-map/blob/main/docs/portable-memory.md">portable-memory guide</a> for limits and caveats.</dd>'
   + '<dt>Cowork project memory</dt><dd>One per Cowork project — Claude carries what it learns into future tasks in that project, and nothing into other projects. Desktop projects keep it on that computer; where it lives for remote sessions isn’t documented yet.</dd>'
-  + '<dt>Cowork global instructions</dt><dd>Standing instructions at Settings → Cowork, applied to every Cowork session. (Docs only show editing them in the desktop app; where they’re stored isn’t documented.)</dd>'
   + '<dt>Cowork folder instructions</dt><dd>Instructions attached to a local folder on desktop. You write them or Claude does — it can update them mid-session. Remote sessions reach them only while the desktop app is open and connected.</dd>'
-  + '<dt>Memory is chat-only (for now)</dt><dd>Anthropic: “What Claude remembers about you in chat doesn’t carry into Cowork sessions yet.” Memory from chat history, project memory, and Cowork’s stores are separate worlds today.</dd>'
+  + '<dt>One memory across chat, Duet and cloud Cowork</dt><dd>Anthropic: “Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don’t use memory.” Claude Duet “also uses and adds to your memory”. The Cowork Global instructions setting is now part of Instructions for Claude. Claude Code’s memory (CLAUDE.md, auto memory) is not part of this store.</dd>'
+  + '<dt>Project memory files (Projects with threads)</dt><dd>In a project with a coordinator: notes Claude keeps about the project, stored as files. Every cloud thread reads the index file <code>MEMORY.md</code> when it starts and opens the other files when it needs them; the project conversation works from recent messages, recent threads and project memory. View or delete the files at Project settings → Memory. A thread on your computer starts without them. See the <a href="https://code.claude.com/docs/en/claude-projects">Projects docs</a>.</dd>'
+  + '<dt>Project instructions</dt><dd>Text sent to each new thread and to Claude in the project conversation, up to 16,000 characters (Project settings → General).</dd>'
+  + '<dt>Duet working notes</dt><dd>Anthropic says Claude Duet “also keeps some working notes that don’t appear in Settings.” Where they are stored isn’t documented.</dd>'
   + '<dt>Cowork sessions & delivered files</dt><dd>Remote sessions and the files Claude delivers are saved to your Claude account and reopen on any surface — storage you can revisit, not memory Claude recalls on its own. Working files it doesn’t hand back die with the session’s sandbox. Past remote sessions are found by title only.</dd>'
   + '</dl></details>';
 let labelMode = 'brief';
@@ -717,9 +791,14 @@ function updateSync(){
       + (notSync.length ? notSync.map(([s,who]) => item(s, who)).join('') : ' None') + '</div>';
   }
   const cwAnySel = GROUPS.cw.some(i => $(i).checked);
-  const chatAnySel = $('ch_standalone').checked || $('ch_project').checked;
-  if (cwAnySel && chatAnySel)
-    notes.push('Anthropic: "Memory is chat-only. What Claude remembers about you in chat doesn’t carry into Cowork sessions yet."');
+  if (cwAnySel)
+    notes.push('Anthropic: "Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don’t use memory."');
+  if ($('ch_project').checked)
+    notes.push('Project chats use the project’s memory alongside your account memory, unless “Use account memory” is off on the project’s page.');
+  if ($('pj_thread_local').checked)
+    notes.push('A thread on your computer starts with the project’s instructions, but not with its memory files; it is a Claude Code session there and uses that computer’s Claude Code setup.');
+  if ($('duet').checked)
+    notes.push('Claude Duet uses and adds to your memory; its working notes don’t appear in Settings.');
   const cwRemoteSel = $('cw_remote_project').checked || $('cw_remote_noproj').checked;
   if (cover.cwfi && cwRemoteSel)
     notes.push('Remote sessions reach folder instructions only while the desktop app is open and connected.');

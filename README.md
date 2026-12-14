@@ -1,6 +1,6 @@
 # Claude Memory Map
 
-**What Claude remembers — an interactive map.** Check the ways you use Claude (chat, Claude Code, Cowork) and a diagram of every memory store assembles live: what gets in, where it lives, and how it comes back out.
+**What Claude remembers — an interactive map.** Check the ways you use Claude (chat, Claude Duet, Claude Projects, Cowork, Claude Code) and a diagram of every memory store assembles live: what gets in, where it lives, and how it comes back out.
 
 **[Open the picker → `index.html`](./index.html)** (one self-contained file; works from a local clone or GitHub Pages)
 
@@ -10,11 +10,13 @@
 - Work in WSL *and* native Windows — which stores are you keeping twice?
 - What does Claude Code on the web (cloud sessions) actually read? (Project instructions by default; a configured startup hook can also supply sandbox-local user instructions.)
 - What do standalone chats remember that project chats don't — and vice versa?
-- Why doesn't Cowork know what chat knows? (Anthropic: "Memory is chat-only. What Claude remembers about you in chat doesn't carry into Cowork sessions yet.")
+- Does Cowork know what chat knows? (In the cloud, yes. Anthropic: "Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don't use memory.")
+- In a Claude Project with a coordinator, what does a thread start with, and what does a thread on your own computer miss? (Project instructions reach both; the project's memory files load only in cloud threads.)
+- What does Claude Duet remember? (It uses and adds to the same memory as chat, and keeps working notes that don't appear in Settings.)
 
 ## Features
 
-- **Live composition** — every node and edge is generated at render time from your selection: ~2M possible maps from one canonical block set
+- **Live composition** — every node and edge is generated at render time from your selection: millions of possible maps from one canonical block set
 - **Sync summary** — above the chart: which stores are in sync across your selection, which are kept separate, and who has what
 - **Scope lens** — filter to memory that crosses projects/repos, stays within one, or both; contexts that can't support the chosen scope disable themselves and say why
 - **Brief/Full labels** — compact names with a legend, or self-contained descriptions
@@ -34,7 +36,7 @@ src/
   build_picker2.py    canonical Mermaid block generator (extracted at build time)
   generate_suite.py   builds the 8 static curated diagrams in suite/
 tests/
-  tests_picker.js     105-test puppeteer e2e suite
+  tests_picker.js     126-test puppeteer e2e suite
 scripts/
   dev-server.js       zero-dep dev server: serve + live-reload + auto-rebuild
 suite/                .mermaid sources for those diagrams — a fuller reference set
@@ -48,7 +50,7 @@ suite/                .mermaid sources for those diagrams — a fuller reference
 ```bash
 python3 src/build_picker3.py     # writes index.html
 npm install                      # puppeteer-core + chromium for tests
-node tests/tests_picker.js       # 105 tests: behavior, mobile, semantics, regressions
+node tests/tests_picker.js       # 126 tests: behavior, mobile, semantics, regressions
 ```
 
 Rendering uses Mermaid 11.17.2 from cdnjs at runtime; if the CDN is unreachable the page degrades gracefully and shows the generated Mermaid source instead.
@@ -106,7 +108,7 @@ Setup (one-time): a fine-grained PAT scoped to `Adam-S-Daniel/adamdaniel.ai` wit
 
 ## Sourcing conventions
 
-Every store, edge, and term traces to documented vanilla behavior in Anthropic's products. Where official docs and the shipping UI disagreed, the shipping UI won. No user-specific configuration is represented. The [v2.1.277 release](https://github.com/anthropics/claude-code/releases/tag/v2.1.277) documents the default fallback tracked in [issue #47](https://github.com/Adam-S-Daniel/claude-memory-map/issues/47). The provider-support documentation above corroborates that version boundary.
+Every store, edge, and term traces to documented vanilla behavior in Anthropic's products. The Projects rows follow the [Claude Projects docs](https://code.claude.com/docs/en/claude-projects); the shared memory across chat, Claude Duet and cloud Cowork follows the [memory help article](https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context) and the [one-Claude help article](https://support.claude.com/en/articles/16761823). An edge marked "(observed)" was seen in a real session and is not in the docs. Where official docs and the shipping UI disagreed, the shipping UI won. No user-specific configuration is represented. The [v2.1.277 release](https://github.com/anthropics/claude-code/releases/tag/v2.1.277) documents the default fallback tracked in [issue #47](https://github.com/Adam-S-Daniel/claude-memory-map/issues/47). The provider-support documentation above corroborates that version boundary.
 
 ## License
 
