@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Generate the static Mermaid suite from the picker's own compose() (single source of truth).
 
-The JS generator lives in build_picker2.py (JS_GENERATOR). Each suite file is compose()
+The JS generator lives in build_picker2.py (JS_GENERATOR); its text comes from data/model.json. Each suite file is compose()
 run in Node for a fixed selection, so the suite can never drift from the interactive map.
 """
 import json
 import re
 import subprocess
 from pathlib import Path
+
+from build_picker2 import model_js
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -53,7 +55,7 @@ def extract_generator() -> str:
 def compose_all(generator: str) -> dict[str, str]:
     """Run compose() once per suite file in a single Node process."""
     selections = {name: {i: True for i in ids} for name, (_, ids) in SUITE.items()}
-    script = (generator + '\nconst sels = ' + json.dumps(selections) + ';\n'
+    script = (model_js() + generator + '\nconst sels = ' + json.dumps(selections) + ';\n'
               'const out = {};\n'
               'for (const [n, s] of Object.entries(sels)) out[n] = compose(s).code;\n'
               'process.stdout.write(JSON.stringify(out));\n')
