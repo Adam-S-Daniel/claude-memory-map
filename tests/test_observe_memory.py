@@ -11,7 +11,9 @@ import os
 import sys
 import tempfile
 import unittest
+from collections.abc import Sequence
 from datetime import timezone
+from typing import Any
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 import observe_memory as om  # noqa: E402
@@ -19,7 +21,7 @@ import observe_memory as om  # noqa: E402
 SESSION = "11111111-2222-3333-4444-555555555555"
 
 
-def write_jsonl(path, rows, compress=False):
+def write_jsonl(path: str, rows: list[dict[str, Any]], compress: bool = False) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     opener = gzip.open if compress else open
     with opener(path, "wt", encoding="utf-8") as handle:
@@ -27,24 +29,26 @@ def write_jsonl(path, rows, compress=False):
             handle.write(json.dumps(row, separators=(",", ":")) + "\n")
 
 
-def tool_use(name, tool_input):
+def tool_use(name: str, tool_input: dict[str, Any]) -> dict[str, Any]:
     return {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": tool_input}]}}
 
 
-def transcript_rows(entrypoint="cli", extra=()):
+def transcript_rows(entrypoint: str = "cli", extra: Sequence[dict[str, Any]] = ()) -> list[dict[str, Any]]:
     head = {"type": "user", "sessionId": SESSION, "entrypoint": entrypoint, "version": "2.1.300",
             "timestamp": "2026-03-01T02:00:00.000Z", "message": {"content": "hello from user@example.com"}}
     return [head] + list(extra)
 
 
 class TranscriptScan(unittest.TestCase):
-    def scan(self, rows, side="wsl", name=SESSION + ".jsonl", sub=""):
+    def scan(
+        self, rows: list[dict[str, Any]], side: str = "wsl", name: str = SESSION + ".jsonl", sub: str = ""
+    ) -> dict[str, Any]:
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "-home-example-repo", sub, name)
             write_jsonl(path, rows)
             return om.scan_transcript((path, side)).as_dict(om.load_time_zone("America/New_York"))
 
-    def test_instructions_attachment_names_each_loaded_file(self):
+    def test_instructions_attachment_names_each_loaded_file(self) -> None:
         files = [
             {"type": "User", "path": "/home/example/.claude/CLAUDE.md", "content": "x"},
             {"type": "Project", "path": "/home/example/repo/CLAUDE.md", "content": "@AGENTS.md"},
@@ -59,16 +63,16 @@ class TranscriptScan(unittest.TestCase):
         self.assertEqual(rec["surface"], "cli")
         self.assertEqual(rec["cc_version"], "2.1.300")
 
-    def test_month_is_reported_in_eastern_time(self):
+    def test_month_is_reported_in_eastern_time(self) -> None:
         # 02:00 UTC on March 1 is still February in New York.
         self.assertEqual(self.scan(transcript_rows())["month"], "2026-02")
 
-    def test_auto_memory_file_read_and_write(self):
+    def test_auto_memory_file_read_and_write(self) -> None:
         memory = "/home/example/.claude/projects/-home-example-repo/memory/note.md"
         rec = self.scan(transcript_rows(extra=[tool_use("Read", {"file_path": memory}), tool_use("Write", {"file_path": memory, "content": "x"})]))
         self.assertEqual(rec["stores"]["auto_memory_files"], ["read", "wrote"])
 
-    def test_memory_tool_names_its_folder_class(self):
+    def test_memory_tool_names_its_folder_class(self) -> None:
         rec = self.scan(transcript_rows(extra=[
             tool_use("mcp__memory__memory_str_replace", {"path": "/channel_private/notes.md", "old_str": "a", "new_str": "b"}),
             tool_use("mcp__memory__memory_read", {"path": "/account/profile.md"}),
@@ -80,13 +84,13 @@ class TranscriptScan(unittest.TestCase):
         self.assertEqual(rec["stores"]["project_memory_tool"], ["wrote"])
         self.assertEqual(rec["stores"]["memory_tool_other_server"], ["read"])
 
-    def test_project_files_bash_read_versus_write(self):
+    def test_project_files_bash_read_versus_write(self) -> None:
         rec = self.scan(transcript_rows(extra=[tool_use("Bash", {"command": "cat /mnt/project-files/log.md"})]))
         self.assertEqual(rec["stores"]["project_files"], ["read"])
         rec = self.scan(transcript_rows(extra=[tool_use("Bash", {"command": "echo done >> /mnt/project-files/log.md"})]))
         self.assertEqual(rec["stores"]["project_files"], ["wrote"])
 
-    def test_injected_blocks_count_only_in_user_text(self):
+    def test_injected_blocks_count_only_in_user_text(self) -> None:
         user = {"type": "user", "message": {"content": [{"type": "text", "text": "<project-memory>x</project-memory> <wake reason=\"mention\">"}]}}
         echoed = {"type": "user", "message": {"content": [{"type": "tool_result", "content": "<user_memory>not injected</user_memory>"}]}}
         rec = self.scan(transcript_rows(extra=[user, echoed]))
@@ -94,7 +98,7 @@ class TranscriptScan(unittest.TestCase):
         self.assertNotIn("user_memory_block", rec["stores"])
         self.assertIn("project_wake_envelope", rec["flags"])
 
-    def test_hooks_skills_compaction_and_remote_control(self):
+    def test_hooks_skills_compaction_and_remote_control(self) -> None:
         rec = self.scan(transcript_rows(extra=[
             {"type": "attachment", "attachment": {"type": "hook_success", "hookEvent": "SessionStart", "stdout": "wrote ~/.claude/CLAUDE.md", "content": ""}},
             {"type": "attachment", "attachment": {"type": "skill_listing", "content": "x"}},
@@ -106,7 +110,7 @@ class TranscriptScan(unittest.TestCase):
             self.assertEqual(rec["stores"][store], ["loaded"], store)
         self.assertEqual(rec["flags"], ["compaction", "remote_control"])
 
-    def test_surface_rules_for_local_sessions(self):
+    def test_surface_rules_for_local_sessions(self) -> None:
         self.assertEqual(self.scan(transcript_rows("claude-desktop"))["surface"], "desktop-code")
         self.assertEqual(self.scan(transcript_rows("sdk-cli"))["surface"], "entrypoint:sdk-cli")
         self.assertEqual(self.scan(transcript_rows("Has Spaces/And Slashes"))["surface"], "entrypoint:other")
@@ -115,7 +119,7 @@ class TranscriptScan(unittest.TestCase):
         rows = transcript_rows("sdk-cli", extra=[{"type": "user", "projectsSession": True, "message": {"content": "x"}}])
         self.assertEqual(self.scan(rows)["surface"], "project-session-on-device")
 
-    def test_a_line_past_the_head_without_a_needle_is_skipped_but_a_late_one_is_read(self):
+    def test_a_line_past_the_head_without_a_needle_is_skipped_but_a_late_one_is_read(self) -> None:
         filler = [{"type": "progress", "n": i} for i in range(om._HEAD_LINES + 5)]
         late = tool_use("Edit", {"file_path": "/home/example/.claude/CLAUDE.md", "old_string": "a", "new_string": "b"})
         rec = self.scan(transcript_rows(extra=filler + [late]))
@@ -123,7 +127,7 @@ class TranscriptScan(unittest.TestCase):
 
 
 class CloudRules(unittest.TestCase):
-    def test_cloud_surface_table(self):
+    def test_cloud_surface_table(self) -> None:
         cases = [
             (["config:app:com.anthropic.aibo"], "ios", "duet"),
             (["config:aibo-routine-fire", "config:hearth-routine-fire"], "fire_routine", "duet-with-project-tags"),
@@ -139,13 +143,13 @@ class CloudRules(unittest.TestCase):
         for tags, origin, want in cases:
             self.assertEqual(om.cloud_surface(tags, origin), want, (tags, origin))
 
-    def test_cloud_side(self):
+    def test_cloud_side(self) -> None:
         self.assertEqual(om.cloud_side("anthropic_cloud"), "cloud-sandbox")
         self.assertEqual(om.cloud_side("bridge"), "remote-control-device")
         self.assertEqual(om.cloud_side(None), "cloud-unknown")
         self.assertEqual(om.cloud_side("Not A Token"), "cloud-other")
 
-    def test_cloud_extract_events(self):
+    def test_cloud_extract_events(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "events", "cse_01", "cse_01EXAMPLE.jsonl.gz")
             write_jsonl(path, [
@@ -167,7 +171,7 @@ class CloudRules(unittest.TestCase):
 
 
 class PublicAggregate(unittest.TestCase):
-    def run_cli(self, tmp, sessions=4, jobs=1):
+    def run_cli(self, tmp: str, sessions: int = 4, jobs: int = 1) -> tuple[str, str]:
         root = os.path.join(tmp, "projects")
         files = [{"type": "User", "path": "/home/example/.claude/CLAUDE.md", "content": "x"}]
         for i in range(sessions):
@@ -183,7 +187,7 @@ class PublicAggregate(unittest.TestCase):
             text = handle.read()
         return text, private
 
-    def test_small_cells_are_suppressed_and_no_identifier_leaks(self):
+    def test_small_cells_are_suppressed_and_no_identifier_leaks(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             text, private = self.run_cli(tmp)
             data = json.loads(text)
@@ -198,30 +202,30 @@ class PublicAggregate(unittest.TestCase):
             with open(private, encoding="utf-8") as handle:
                 self.assertIn("secret-id", handle.read())
 
-    def test_a_group_under_three_sessions_hides_its_count_and_months(self):
+    def test_a_group_under_three_sessions_hides_its_count_and_months(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             group = json.loads(self.run_cli(tmp, sessions=2)[0])["groups"][0]
             self.assertEqual(group["sessions"], "<3")
             self.assertIsNone(group["first_month"])
             self.assertIsNone(group["cc_version_max"])
 
-    def test_output_is_the_same_with_one_worker_or_two(self):
+    def test_output_is_the_same_with_one_worker_or_two(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(self.run_cli(tmp, jobs=1)[0], self.run_cli(tmp, jobs=2)[0])
 
 
 class CommandLine(unittest.TestCase):
-    def test_no_input_fails_with_a_clear_message(self):
+    def test_no_input_fails_with_a_clear_message(self) -> None:
         with self.assertRaises(SystemExit) as raised:
             om.main(["--private-out", os.path.join(tempfile.gettempdir(), "never-written.jsonl")])
         self.assertIn("no input", str(raised.exception))
 
-    def test_a_bad_side_is_refused(self):
+    def test_a_bad_side_is_refused(self) -> None:
         with self.assertRaises(SystemExit) as raised:
             om.main(["--transcripts", "nowhere=/tmp"])
         self.assertIn("SIDE=PATH", str(raised.exception))
 
-    def test_private_report_inside_the_repository_is_refused(self):
+    def test_private_report_inside_the_repository_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(SystemExit) as raised:
                 om.main(["--transcripts", "wsl=" + tmp, "--private-out", os.path.join(om.repo_root(), "data", "private.jsonl")])

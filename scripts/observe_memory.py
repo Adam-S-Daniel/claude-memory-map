@@ -28,6 +28,8 @@ Surface rules are vendored from Adam-S-Daniel/ai-usage-dashboard
 ``Get-CloudKind`` for the cloud session list); see ``local_surface`` and
 ``cloud_surface`` below.
 """
+from __future__ import annotations
+
 import argparse
 import collections
 import gzip
@@ -35,8 +37,9 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timezone, tzinfo
 from multiprocessing import Pool
+from typing import Any
 
 COLLECTOR_VERSION = "0.1.0"
 SCHEMA_VERSION = 1
@@ -91,19 +94,19 @@ _LINE_NEEDLES = tuple(
 _HEAD_LINES = 40
 
 
-def norm(text):
+def norm(text: str) -> str:
     """One spelling for Windows and POSIX paths inside serialized input."""
     return text.replace("\\\\", "/").replace("\\", "/")
 
 
-def safe_token(value):
+def safe_token(value: object) -> str:
     return value if isinstance(value, str) and SAFE_TOKEN.match(value) else "other"
 
 
 class Record:
     """What one session's transcript shows."""
 
-    def __init__(self, source, path, session_id, side):
+    def __init__(self, source: str, path: str, session_id: str, side: str) -> None:
         self.source = source
         self.path = path
         self.session_id = session_id
@@ -118,10 +121,10 @@ class Record:
         self.attachment_types = set()
         self.unmodeled = set()
 
-    def add(self, store, mode):
+    def add(self, store: str, mode: str) -> None:
         self.stores[store].add(mode)
 
-    def as_dict(self, tz):
+    def as_dict(self, tz: tzinfo) -> dict[str, Any]:
         return {
             "source": self.source,
             "path": self.path,
@@ -140,7 +143,7 @@ class Record:
 
 # ---------- classification ----------
 
-def local_surface(side, entrypoint, projects_session, is_subagent):
+def local_surface(side: str, entrypoint: str | None, projects_session: bool, is_subagent: bool) -> str:
     """Vendored from ai-usage-dashboard Get-SessionSurface (Timeline.psm1)."""
     if is_subagent:
         return "subagent"
@@ -168,7 +171,7 @@ CLOUD_ORIGINS = {
 _DUET_RE = re.compile(r"duet|^config:aibo($|-routine)|^config:app:com\.anthropic\.aibo$")
 
 
-def cloud_surface(tags, origin):
+def cloud_surface(tags: list[Any] | None, origin: object) -> str:
     """Vendored from ai-usage-dashboard Get-CloudKind (Timeline.psm1).
 
     One addition: a Duet-labeled session that also carries a Projects
@@ -193,7 +196,7 @@ def cloud_surface(tags, origin):
     return "cloud-other"
 
 
-def cloud_side(environment_kind):
+def cloud_side(environment_kind: object) -> str:
     if environment_kind == "anthropic_cloud":
         return "cloud-sandbox"
     if environment_kind == "bridge":
@@ -203,7 +206,7 @@ def cloud_side(environment_kind):
     return "cloud-" + safe_token(environment_kind)
 
 
-def classify_instruction_file(rec, entry):
+def classify_instruction_file(rec: Record, entry: object) -> None:
     """One file of an `instructions` attachment: what the harness loaded."""
     if not isinstance(entry, dict):
         return
@@ -232,7 +235,7 @@ def classify_instruction_file(rec, entry):
         rec.unmodeled.add("instructions-type:" + safe_token(kind.lower()))
 
 
-def bash_mode(command, needle_re):
+def bash_mode(command: str, needle_re: str) -> str:
     """`wrote` when the command redirects, tees, copies or moves INTO the path."""
     target = r"[\"']?[^\s|;&\"']*" + needle_re
     if re.search(r"(>>?|\btee\b(\s+-a)?)\s*" + target, command):
@@ -242,7 +245,7 @@ def bash_mode(command, needle_re):
     return "read"
 
 
-def classify_tool(rec, name, tool_input):
+def classify_tool(rec: Record, name: object, tool_input: object) -> None:
     """One tool call: which store it names and whether it reads or writes."""
     if not isinstance(name, str):
         return
@@ -296,7 +299,7 @@ def classify_tool(rec, name, tool_input):
             rec.add("project_agents_md" if base == "AGENTS.md" else "project_claude_md", mode)
 
 
-def scan_user_text(rec, text):
+def scan_user_text(rec: Record, text: object) -> None:
     if not isinstance(text, str) or "<" not in text:
         return
     for needle, store in TEXT_STORES:
@@ -309,7 +312,7 @@ def scan_user_text(rec, text):
 
 # ---------- Claude Code transcripts ----------
 
-def _apply_transcript_line(rec, obj):
+def _apply_transcript_line(rec: Record, obj: object) -> None:
     if not isinstance(obj, dict):
         return
     if rec.entrypoint is None and isinstance(obj.get("entrypoint"), str):
@@ -365,7 +368,7 @@ def _apply_transcript_line(rec, obj):
                 classify_tool(rec, block.get("name"), block.get("input"))
 
 
-def scan_transcript(task):
+def scan_transcript(task: tuple[str, str]) -> Record:
     path, side = task
     parts = norm(path).split("/")
     name = parts[-1]
@@ -386,7 +389,7 @@ def scan_transcript(task):
     return rec
 
 
-def find_transcripts(root, side):
+def find_transcripts(root: str, side: str) -> list[tuple[str, str]]:
     found = []
     for folder, dirs, files in os.walk(root):
         dirs.sort()
@@ -404,7 +407,7 @@ def find_transcripts(root, side):
 
 # ---------- cloud extract ----------
 
-def load_cloud_list(path):
+def load_cloud_list(path: str) -> dict[str, dict[str, Any]]:
     sessions = {}
     with open(path, encoding="utf-8") as handle:
         for line in handle:
@@ -423,7 +426,7 @@ def load_cloud_list(path):
     return sessions
 
 
-def scan_cloud_events(task):
+def scan_cloud_events(task: tuple[str, dict[str, Any] | None]) -> Record:
     path, meta = task
     name = os.path.basename(path)
     session_id = name.split(".jsonl")[0]
@@ -460,7 +463,7 @@ def scan_cloud_events(task):
     return rec
 
 
-def apply_cloud_meta(rec, meta):
+def apply_cloud_meta(rec: Record, meta: dict[str, Any] | None) -> None:
     if meta is None:
         rec.surface = "cloud-unlisted"
         return
@@ -474,7 +477,7 @@ def apply_cloud_meta(rec, meta):
         rec.timestamp = meta["created_at"]
 
 
-def find_cloud_events(root):
+def find_cloud_events(root: str) -> list[str]:
     found = []
     for folder, dirs, files in os.walk(root):
         dirs.sort()
@@ -486,7 +489,7 @@ def find_cloud_events(root):
 
 # ---------- aggregation ----------
 
-def month_of(timestamp, tz):
+def month_of(timestamp: object, tz: tzinfo) -> str | None:
     """YYYY-MM of an ISO string or epoch number, in the reporting time zone."""
     if timestamp is None:
         return None
@@ -503,16 +506,18 @@ def month_of(timestamp, tz):
         return None
 
 
-def version_key(version):
+def version_key(version: str) -> tuple[int, ...]:
     return tuple(int(p) if p.isdigit() else 0 for p in re.split(r"[.\-+]", version)[:4])
 
 
-def cell(count):
+def cell(count: int) -> int | str:
     """Small cells are suppressed; zero is a fact about the group and stays."""
     return SUPPRESSED if 0 < count < SUPPRESS_BELOW else count
 
 
-def build_public(records, listed_only, tz):
+def build_public(
+    records: list[dict[str, Any]], listed_only: dict[tuple[str, str], int], tz: tzinfo
+) -> dict[str, Any]:
     groups = {}
     for rec in records:
         key = (rec["surface"], rec["side"])
@@ -566,7 +571,7 @@ def build_public(records, listed_only, tz):
 
 # ---------- command line ----------
 
-def parse_roots(values):
+def parse_roots(values: list[str]) -> list[tuple[str, str]]:
     roots = []
     for value in values:
         side, sep, path = value.partition("=")
@@ -580,16 +585,16 @@ def parse_roots(values):
     return roots
 
 
-def repo_root():
+def repo_root() -> str:
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def default_private_path():
+def default_private_path() -> str:
     state = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
     return os.path.join(state, "claude-memory-map", "observed-memory-private.jsonl")
 
 
-def load_time_zone(name):
+def load_time_zone(name: str) -> tzinfo:
     if name.upper() == "UTC":
         return timezone.utc
     try:
@@ -599,7 +604,9 @@ def load_time_zone(name):
         raise SystemExit("observe_memory: time zone '" + name + "' is not available on this machine") from None
 
 
-def collect(roots, cloud_events, cloud_list, tz, jobs=1):
+def collect(
+    roots: list[tuple[str, str]], cloud_events: str | None, cloud_list: str | None, tz: tzinfo, jobs: int = 1
+) -> tuple[list[dict[str, Any]], dict[tuple[str, str], int]]:
     """Returns (per-session dicts sorted by source and path, listed-only counts)."""
     transcript_tasks = []
     for side, path in roots:
@@ -625,7 +632,7 @@ def collect(roots, cloud_events, cloud_list, tz, jobs=1):
     return records, dict(listed_only)
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--transcripts", action="append", default=[], metavar="SIDE=PATH",
                         help="a Claude Code transcript root; repeatable. Also read from $" + ENV_TRANSCRIPTS + " (os.pathsep-separated)")
