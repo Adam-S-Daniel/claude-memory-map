@@ -2,7 +2,9 @@
 
 This directory holds UX prototypes (spikes) that reimagine how `index.html`'s
 canonical memory model is *experienced*. They are not wired into the build or
-tests, and must not modify anything outside `prototypes/`.
+tests, and must not modify anything outside `prototypes/`. The model they
+visualize (node and edge text, and the evidence behind each edge) lives in
+`data/model.json`.
 
 References: Firefox Lightbeam (living force graph; shared nodes visibly bridge,
 siloed ones stand apart; the picture assembles incrementally) and Little
