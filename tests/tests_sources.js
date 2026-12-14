@@ -18,6 +18,7 @@ test('normalize makes HTML, markdown and typographic variants comparable', () =>
   assert.strictEqual(normalize('turn off \u201cUse account memory\u201d &#39;now&#39; &#x2014; ok'),
                      'turn off "Use account memory" \'now\' \u2014 ok');
   assert.strictEqual(normalize('<script>var x = "Use account memory";</script>kept'), 'kept');
+  assert.strictEqual(normalize('<SCRIPT type="x">a</script >kept<style media="all">b</style\n>too'), 'kept too');
 });
 
 test('missingQuotes reports only the sentences a page no longer has', () => {

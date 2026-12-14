@@ -21,11 +21,12 @@ const ENTITIES = {
 // code ticks, straight quotes, single spaces, no space before punctuation.
 // keepScripts: the built page holds its notes and legend in script strings, so a check of
 // index.html itself keeps them; a fetched page's scripts are noise and are dropped.
+// This makes text comparable; it is not a sanitizer, and nothing it returns is rendered.
 function normalize(input, { keepScripts = false } = {}){
   let text = String(input);
-  if (!keepScripts) text = text.replace(/<script[\s\S]*?<\/script>/gi, ' ');
+  if (!keepScripts) text = text.replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, ' ');
   return text
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
