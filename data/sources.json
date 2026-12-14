@@ -41,6 +41,48 @@
           "shown": false,
           "backs": "Project memory store, one per project",
           "text": "Each project has its own memory."
+        },
+        {
+          "id": "memory-as-topics",
+          "shown": true,
+          "backs": "Your memory is a set of topics saved as you chat, not a daily summary",
+          "text": "Claude saves memory as a set of individual topics as you chat, rather than summarizing conversations after they end."
+        },
+        {
+          "id": "generate-memory-toggle",
+          "shown": true,
+          "backs": "The account memory toggle's name",
+          "text": "Generate memory from chats"
+        },
+        {
+          "id": "search-reference-toggle",
+          "shown": true,
+          "backs": "The separate past-chat search toggle",
+          "text": "Search and reference chats"
+        },
+        {
+          "id": "duet-search-toggle",
+          "shown": true,
+          "backs": "Claude Duet searches past chats under the same toggle",
+          "text": "This setting also controls whether Claude Duet can search your past chats."
+        },
+        {
+          "id": "auto-retrieval-scope",
+          "shown": true,
+          "backs": "Where automatic memory retrieval does not apply",
+          "text": "It doesn't apply in projects, Cowork tasks, shared chats, incognito chats, or chats with memory turned off."
+        },
+        {
+          "id": "memory-off-in-project",
+          "shown": true,
+          "backs": "Memory off for one chat in a project turns off both memories",
+          "text": "A chat started with memory off in a project doesn't use your memory or the project's memory."
+        },
+        {
+          "id": "reset-memory",
+          "shown": true,
+          "backs": "Reset deletes project memories too",
+          "text": "Reset memory: Permanently deletes all memories including project memories."
         }
       ]
     },
@@ -71,6 +113,18 @@
           "shown": true,
           "backs": "Plan availability of the merged experience",
           "text": "Chat and Cowork unified"
+        },
+        {
+          "id": "older-tasks-search",
+          "shown": true,
+          "backs": "Older Cowork tasks are not in search",
+          "text": "Search doesn't include older Cowork tasks"
+        },
+        {
+          "id": "older-tasks-by-name",
+          "shown": true,
+          "backs": "Older Cowork tasks are found by name in Recents or Library",
+          "text": "you can still find older tasks by name in Recents"
         }
       ]
     },
@@ -107,6 +161,90 @@
           "shown": false,
           "backs": "A thread on your computer is a Claude Code session through Remote Control",
           "text": "connected through Remote Control"
+        },
+        {
+          "id": "scheduled-runs-as-threads",
+          "shown": true,
+          "backs": "Scheduled tasks in a project run as cloud threads",
+          "text": "runs as threads in that project"
+        }
+      ]
+    },
+    {
+      "id": "cowork-projects",
+      "url": "https://support.claude.com/en/articles/14116274-organize-your-tasks-with-projects-in-claude-cowork",
+      "quotes": [
+        {
+          "id": "same-projects",
+          "shown": true,
+          "backs": "A classic project is one project in chat and in tasks, so chat and Cowork project memory are one store",
+          "text": "Projects work the same way in Cowork and in Claude."
+        },
+        {
+          "id": "projects-on-account",
+          "shown": true,
+          "backs": "Project memory for Cowork projects lives on the account",
+          "text": "New projects you create in Cowork are saved to your Claude account"
+        },
+        {
+          "id": "local-project-memory-copy",
+          "shown": true,
+          "backs": "Local projects moved to the account took a copy of their memory",
+          "text": "A copy of the project's memory, if memory is on for your account."
+        }
+      ]
+    },
+    {
+      "id": "cowork-surfaces",
+      "url": "https://support.claude.com/en/articles/15520349-use-claude-cowork-on-web-desktop-and-mobile",
+      "quotes": [
+        {
+          "id": "new-sessions-cloud",
+          "shown": true,
+          "backs": "On Pro, Max and Ultra every new task runs in the cloud",
+          "text": "On Pro, Max, and Ultra plans, new sessions run in the cloud on every surface."
+        },
+        {
+          "id": "older-local-tasks",
+          "shown": true,
+          "backs": "Tasks on your computer are older tasks on those plans",
+          "text": "Tasks you started on your computer before October 6 stay there so you can finish them"
+        }
+      ]
+    },
+    {
+      "id": "cowork-get-started",
+      "url": "https://support.claude.com/en/articles/13345190-get-started-with-claude-cowork",
+      "quotes": [
+        {
+          "id": "folder-instructions",
+          "shown": true,
+          "backs": "Folder instructions still exist under that name",
+          "text": "Folder instructions add project-specific context to Cowork when you select a local folder on desktop."
+        }
+      ]
+    },
+    {
+      "id": "cowork-scheduled",
+      "url": "https://support.claude.com/en/articles/13854387-schedule-recurring-tasks-in-claude-cowork",
+      "quotes": [
+        {
+          "id": "scheduled-is-session",
+          "shown": true,
+          "backs": "A scheduled task remembers like any task in the cloud",
+          "text": "Each scheduled task runs as its own Cowork session"
+        }
+      ]
+    },
+    {
+      "id": "routines-docs",
+      "url": "https://code.claude.com/docs/en/routines.md",
+      "quotes": [
+        {
+          "id": "routine-is-cloud-session",
+          "shown": true,
+          "backs": "A Claude Code scheduled task outside a project is a cloud session",
+          "text": "Scheduled tasks run autonomously as full Claude Code cloud sessions."
         }
       ]
     }
