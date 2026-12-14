@@ -208,8 +208,13 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
    from the CLI, from iOS, from the desktop app and with no origin label.
 7. **Project CLAUDE.md and AGENTS.md load together, not one or the other.**
    Observed: in every group where one of them was loaded, the other was loaded
-   too. Inferred: the CLAUDE.md imports the AGENTS.md, so the model's "AGENTS.md
-   when there is no CLAUDE.md" is one of two ways an AGENTS.md is loaded.
+   too. This is the import route, which the
+   [memory docs](https://code.claude.com/docs/en/memory#agents-md) list beside
+   the fallback: "Your CLAUDE.md, with AGENTS.md included through the import".
+   The map's "AGENTS.md when there is no CLAUDE.md" stays right for a repository
+   whose CLAUDE.md does not import it ("By default, Claude reads AGENTS.md only
+   when you have no CLAUDE.md in your working directory or above it"). Both
+   sentences are tracked in `data/sources.json`.
 8. **Mechanisms the model lacks**, all observed as their own attachment or block:
    the skills listing, SessionStart hook context, nested CLAUDE.md loaded when a
    file under a folder is touched, and MCP server instructions.
