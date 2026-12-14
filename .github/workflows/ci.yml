@@ -42,6 +42,12 @@ jobs:
       - name: Test the observed-memory collector
         run: npm run test:observe
 
+      # Offline: the cited-sentence registry is well formed and the built page
+      # still shows every sentence it marks as shown. The live page check
+      # (npm run check:sources) needs the network and is not part of CI.
+      - name: Check cited-sentence registry
+        run: npm run test:sources
+
       - name: Install Chrome for Testing
         run: npm run setup:browser
 

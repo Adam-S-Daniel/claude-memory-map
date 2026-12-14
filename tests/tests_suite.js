@@ -19,6 +19,7 @@ test.before(() => {
   const srcDir = path.join(tempDir, 'src');
   fs.mkdirSync(srcDir);
   fs.copyFileSync(generatorPath, path.join(srcDir, 'generate_suite.py'));
+  fs.copyFileSync(path.join(root, 'src', 'build_picker2.py'), path.join(srcDir, 'build_picker2.py'));
 
   const result = spawnSync('python3', [path.join(srcDir, 'generate_suite.py')], {
     cwd: tempDir,

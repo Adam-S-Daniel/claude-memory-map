@@ -12,11 +12,19 @@ const Q = '&quot;';
 const NODES = {
   C1:  `C1["Chats not inside a Project\n  (${Q}standalone${Q} chats)"]`,
   C2:  `C2["Chats inside a Project"]`,
-  S1:  `S1["Saved facts (${Q}memory edits${Q})\n  (applied immediately, not the daily sync)"]`,
-  S2:  `S2["Chat-history summary\n  (${Q}memory summary${Q})"]`,
-  S3:  `S3["Project memory (${Q}project-scoped\n  memory${Q}) — one per Project"]`,
-  PRF: `PRF["Instructions for Claude — Settings → Profile\n  (${Q}Instructions${Q} in the app)\n  (kept in mind across chats & Cowork)"]`,
-  SET: `SET["Settings → Capabilities — Memory\n(${Q}View and edit memory${Q} opens the ${Q}Manage memory${Q} panel ·\nhome of the ${Q}Generate memory from chat history${Q} toggle)"]`,
+  S2:  `S2["Your memory — topics Claude saves as you chat\n  (Settings → Your Claude → Manage ·\n  the ${Q}Generate memory from chats${Q} toggle)"]`,
+  CH:  `CH["Your past chats — searched when you ask\n  (the ${Q}Search and reference chats${Q} toggle ·\n  it also controls Claude Duet's search)"]`,
+  S3:  `S3["Project memory — one per project\n  (a classic project is the same project\n  in chat and in tasks · on your account)"]`,
+  PRF: `PRF["Instructions for Claude — Settings → Your Claude\n  (older layout: Settings → Account)\n  (preferences that apply to every conversation ·\n  Cowork's Global instructions setting is now part of it)"]`,
+  SET: `SET["Settings → Your Claude — ${Q}Your memory${Q}\n(${Q}Manage${Q} lists your topics · Pause or Reset memory ·\nolder layout: Settings → Memory)"]`,
+  DU:  `DU["Claude Duet"]`,
+  DN:  `DN["Duet's working notes\n  (kept by Duet · they don't appear in Settings)"]`,
+  PJC: `PJC["The project conversation\n  (the Project coordinator)"]`,
+  PTC: `PTC["Threads in the cloud\n  (each a separate cloud session)"]`,
+  PTL: `PTL["Threads on your computer\n  (a Claude Code session in a folder there,\n  connected through Remote Control)"]`,
+  PJM: `PJM["Project memory — notes Claude keeps\n  about the project, stored as files\n  (a MEMORY.md index + files opened when needed ·\n  Project settings → Memory)"]`,
+  PJI: `PJI["Project instructions\n  (Project settings → General ·\n  up to 16,000 characters)"]`,
+  PJF: `PJF["Project files — the Context tab\n  (files you add + files threads produce)"]`,
   MAPP:`MAPP["Claude Desktop app__MAPP_SUFFIX__"]`,
   K6:  `K6["CLI on Mac — Terminal"]`,
   K7:  `K7["VS Code with the\nClaude Code extension — Mac"]`,
@@ -26,13 +34,12 @@ const NODES = {
   KW:  `KW["CLI in WSL"]`,
   KV:  `KV["VS Code on Windows,\nconnected to WSL\n(the ${Q}WSL${Q} extension,\nformerly ${Q}Remote - WSL${Q})"]`,
   C5:  `C5["Claude Code on the web (cloud sessions)\n(fresh cloud sandbox per task)"]`,
-  C6R: `C6R["Session inside a project"]`,
-  C7R: `C7R["Session outside a project\n  (no memory carries forward)"]`,
-  C6L: `C6L["Session inside a project"]`,
-  C7L: `C7L["Session outside a project\n  (no memory carries forward)"]`,
-  GI:  `GI["Global instructions — Settings → Cowork\n  (standing instructions for every Cowork session)"]`,
+  C6R: `C6R["Task inside a project"]`,
+  C7R: `C7R["Task outside a project\n  (your memory only, no project memory)"]`,
+  C6L: `C6L["Task inside a project"]`,
+  C7L: `C7L["Task outside a project\n  (no memory carries forward)"]`,
   FI:  `FI["Folder instructions — with a local folder\n  (project-specific context · Claude can\n  update them during a session)"]`,
-  S8:  `S8["Cowork sessions & files Claude delivers\n  (reopen on any surface · past remote\n  sessions found by title only)"]`,
+  S8:  `S8["Tasks & files Claude delivers\n  (saved to your account · reopen on any surface ·\n  older Cowork tasks: found by name in Recents\n  or Library, not by search)"]`,
   W1:  `W1["User CLAUDE.md — WSL\n  (${Q}user instructions${Q})\n  (all projects on this side)"]`,
   W2:  `W2["Claude's own notes — WSL\n  (${Q}auto memory${Q})\n  (one set per project, on this side only)"]`,
   N1:  `N1["User CLAUDE.md — Windows\n  (${Q}user instructions${Q})\n  (all projects on this side)"]`,
@@ -45,23 +52,25 @@ function s4Node(){
   return `S4["Project notes file — CLAUDE.md\n  (or AGENTS.md when no CLAUDE.md,\n  Claude Code v2.1.277+)\n  (${Q}project instructions${Q})\n  (one per repo,\n  read by whatever opens it)"]`;
 }
 
-function s7Node(remote){
-  if (remote) return `S7["Cowork project memory — one per project\n  (what Claude learns in one project\n  doesn't carry over to others)\n  (stored on that computer for desktop projects;\n  not yet documented for remote sessions)"]`;
-  return `S7["Cowork project memory\n  (what Claude learns in one project\n  doesn't carry over to others)"]`;
+function s7Node(){
+  return `S7["Memory from tasks on this computer
+  (stays with those tasks · when a project
+  made from a local folder moved to your account,
+  a copy of its memory went with it)"]`;
 }
 
 const BUNDLED = `you write the user file · it jots notes, incl. “remember this” · all read at session start`;
 const WRITE_READ = `you write it · read at session start`;
 
 const CHAT_FLOWS_ALL = [
-  ['C1','S2', 'C1 -- "synthesized daily" --> S2'],
-  ['C1','S1', 'C1 -- "saying “remember this”" --> S1'],
-  ['S1','S2', 'S1 -. "feeds" .-> S2'],
-  ['S2','C1', 'S2 -- "loaded into every new standalone chat" --> C1'],
-  ['S1','C1', 'S1 --> C1'],
-  ['C2','S3', 'C2 <-- "chatting · saying “remember this” · recalled in that Project’s chats" --> S3'],
-  ['S2','SET','S2 -. "displayed here, refreshed daily · export" .-> SET'],
-  ['SET','S1','SET -. "your edits (immediate) · imports (within a day)" .-> S1'],
+  ['C1','S2', 'C1 -- "saved as you chat, one topic at a time · or when you say “remember this”" --> S2'],
+  ['S2','C1', 'S2 -- "relevant topics used in your next chats" --> C1'],
+  ['C1','CH', 'C1 -. "searched when you ask about earlier chats" .-> CH'],
+  ['C2','CH', 'C2 -. "searches only that project’s chats" .-> CH'],
+  ['C2','S3', 'C2 <-- "saved to the project as you chat · used in that project’s chats" --> S3'],
+  ['S2','C2', 'S2 -- "used alongside the project’s memory, unless “Use account memory” is off" --> C2'],
+  ['S3','C1', 'S3 -. "with memory on, Claude can reference it in chats outside of projects too" .-> C1'],
+  ['SET','S2','SET -. "read, edit or delete a topic · Pause · Reset (also deletes project memories)" .-> S2'],
 ];
 
 const CLASSDEFS = `classDef ctx fill:#FFFFFF,stroke:#8A8478,stroke-width:1.2px,color:#3D3A34
@@ -74,13 +83,15 @@ classDef mac fill:#EDF1F5,stroke:#5B6B7F,stroke-width:1.2px,color:#3D3A34
 classDef cwloc fill:#F6EFF4,stroke:#8F5C82,stroke-width:1.2px,color:#3D3A34`;
 
 const NODE_CLASS = {
-  ctx: ['C1','C2','MAPP','K6','K7','WAPP','K4','K5','KW','KV','C5','C6R','C6L','SET'],
-  quiet: ['C7R','C7L','S8'],
-  acct: ['S1','S2','S3','PRF'], repo: ['S4'],
-  wsl: ['W1','W2'], win: ['N1','N2'], mac: ['M1','M2'], cwloc: ['S7','FI','GI'],
+  ctx: ['C1','C2','MAPP','K6','K7','WAPP','K4','K5','KW','KV','C5','C6R','C6L','SET','DU','PJC','PTC','PTL'],
+  quiet: ['C7R','C7L','S8','DN','PJF','CH'],
+  acct: ['S2','S3','PRF','PJM','PJI'], repo: ['S4'],
+  wsl: ['W1','W2'], win: ['N1','N2'], mac: ['M1','M2'], cwloc: ['S7','FI'],
 };
 const SG_STYLE = {
   CHAT:'fill:#FDFBF7,stroke:#C9C3B6,stroke-width:1px,color:#6B675E',
+  PROJ:'fill:#FDFBF7,stroke:#C9C3B6,stroke-width:1px,color:#6B675E',
+  PROJST:'fill:#FBFDFF,stroke:#A8BBD1,stroke-width:1px,color:#4A6B8F',
   CW:'fill:#FDFBF7,stroke:#C9C3B6,stroke-width:1px,color:#6B675E',
   CWR:'fill:#FDFBF7,stroke:#C9C3B6,stroke-width:1px,color:#6B675E',
   CWL:'fill:#FDFBF7,stroke:#C9C3B6,stroke-width:1px,color:#6B675E',
@@ -121,6 +132,13 @@ function compose(sel){
   const cwLocal   = cwLocalProject || cwLocalNoproj;
   const cwSession = cwRemote || cwLocal;
   const chatAny = has('ch_standalone') || has('ch_project');
+  const duet = has('duet');
+  const pjCoord = has('pj_coord'), pjCloud = has('pj_thread_cloud'), pjLocal = has('pj_thread_local');
+  const pjAny = pjCoord || pjCloud || pjLocal;
+  // account memory is one store across chat, Claude Duet and tasks in the cloud (not tasks on your computer)
+  const acctMem = chatAny || duet || cwRemote;
+  // a classic project is one project in chat and in tasks, with one memory on your account
+  const projMem = has('ch_project') || cwRemoteProject;
 
   const blocks = [];
   const present = new Set();
@@ -136,11 +154,25 @@ function compose(sel){
     blocks.push('subgraph CHAT["Claude chat — claude.ai, mobile and desktop apps"]\ndirection TB\n'+inner.join('\n')+'\nend');
     if (has('ch_standalone')) blocks.push(node('SET'));
   }
+  if (duet){ blocks.push(node('DU')); blocks.push(node('DN')); }
+  if (pjAny){
+    const inner = [];
+    if (pjCoord) inner.push('  '+node('PJC'));
+    if (pjCloud) inner.push('  '+node('PTC'));
+    if (pjLocal) inner.push('  '+node('PTL'));
+    sgs.add('PROJ');
+    blocks.push('subgraph PROJ["Claude Projects — a coordinator and threads (public beta)"]\ndirection TB\n'+inner.join('\n')+'\nend');
+    const kept = ['  '+node('PJI'), '  '+node('PJM')];
+    if (pjCloud) kept.push('  '+node('PJF'));
+    sgs.add('PROJST');
+    blocks.push('subgraph PROJST["Kept with the project — on claude.ai"]\ndirection TB\n'+kept.join('\n')+'\nend');
+  }
   {
     const acct = [];
-    if (has('ch_standalone')) { acct.push('  '+node('S1'), '  '+node('S2')); }
-    if (has('ch_project'))    acct.push('  '+node('S3'));
-    if (chatAny || cwSession) acct.push('  '+node('PRF'));
+    if (acctMem) acct.push('  '+node('S2'));
+    if (has('ch_standalone') || has('ch_project') || duet) acct.push('  '+node('CH'));
+    if (projMem) acct.push('  '+node('S3'));
+    if (chatAny || cwSession || pjCoord || pjCloud) acct.push('  '+node('PRF'));
     if (cwRemote) acct.push('  '+node('S8'));
     if (acct.length){
       sgs.add('ACCT');
@@ -167,7 +199,7 @@ function compose(sel){
 
   // stores
   const localCode = winSide || wslSide || macSide;
-  const s4 = localCode || c5;
+  const s4 = localCode || c5 || pjCloud;
   if (s4){
     present.add('S4'); sgs.add('REPO');
     blocks.push('subgraph REPO["Saved with the project’s files"]\n  '+s4Node()+'\nend');
@@ -188,29 +220,24 @@ function compose(sel){
       if (cwRemoteProject) rInner.push('    '+node('C6R'));
       if (cwRemoteNoproj)  rInner.push('    '+node('C7R'));
       sgs.add('CWR');
-      groups.push(`  subgraph CWR["Remote sessions — run on Anthropic's servers (beta, the default)"]\n  direction TB\n`+rInner.join('\n')+'\n  end');
+      groups.push(`  subgraph CWR["Tasks in the cloud — on Anthropic's servers"]\n  direction TB\n`+rInner.join('\n')+'\n  end');
     }
     if (cwLocal){
       const lInner = [];
       if (cwLocalProject) lInner.push('    '+node('C6L'));
       if (cwLocalNoproj)  lInner.push('    '+node('C7L'));
       sgs.add('CWL');
-      groups.push('  subgraph CWL["Local sessions — run on your computer (desktop app, isolated VM)"]\n  direction TB\n'+lInner.join('\n')+'\n  end');
+      groups.push('  subgraph CWL["Tasks on your computer — they run only there (Claude Desktop app)"]\n  direction TB\n'+lInner.join('\n')+'\n  end');
     }
     sgs.add('CW');
-    blocks.push('subgraph CW["Claude Cowork — chat & Cowork share one home (claude.ai · mobile · desktop)"]\ndirection TB\n'+groups.join('\n\n')+'\nend');
+    blocks.push('subgraph CW["Tasks — what was Claude Cowork, now in any conversation (claude.ai · mobile · desktop)"]\ndirection TB\n'+groups.join('\n\n')+'\nend');
 
-    blocks.push(node('GI'));
-    blocks.push(node('FI'));
+    if (cwLocal || cwRemote) blocks.push(node('FI'));
 
-    if (cwLocalProject || cwRemoteProject){
+    if (cwLocalProject){
       present.add('S7');
-      if (cwRemoteProject){
-        blocks.push(s7Node(true));
-      } else {
-        sgs.add('CWLOC');
-        blocks.push('subgraph CWLOC["On one computer — Cowork"]\n  '+s7Node(false)+'\nend');
-      }
+      sgs.add('CWLOC');
+      blocks.push('subgraph CWLOC["On one computer — tasks there"]\n  '+s7Node()+'\nend');
     }
   }
 
@@ -233,28 +260,52 @@ function compose(sel){
 
   if (present.has('PRF')){
     if (chatAny) flows.push('PRF -- "applied to every chat" --> CHAT');
-    if (cwSession) flows.push('PRF -- "applied to Cowork sessions (per the Settings-page description)" --> CW');
+    if (cwSession) flows.push('PRF -- "applied to every conversation, tasks included" --> CW');
+    if (pjCoord) flows.push('PRF -- "preferences that apply to every conversation" --> PJC');
+    if (pjCloud) flows.push('PRF -- "applied in cloud threads (observed)" --> PTC');
   }
   if (cwSession){
     if (cwLocalProject && present.has('S7'))
-      flows.push('C6L <-- "learns from tasks in the project · applied to future tasks there" --> S7');
-    if (cwRemoteProject && present.has('S7'))
-      flows.push('C6R <-- "learns from tasks in the project · applied to future tasks there" --> S7');
+      flows.push('C6L <-- "stays with those tasks" --> S7');
+    if (cwRemoteProject && present.has('S3'))
+      flows.push('C6R <-- "learns from tasks in the project · used in its future tasks and chats" --> S3');
     if (cwLocal)
       flows.push('CWL <-- "you or Claude writes them · added when a session uses that folder" --> FI');
     if (cwRemote)
       flows.push(`FI -. "via the Claude Desktop app — only while it's open & the folder is connected" .-> CWR`);
-    flows.push('GI -- "applied to every Cowork session" --> CW');
     if (cwRemote)
-      flows.push(`CWR -- "the session + files Claude delivers are saved · working files aren't kept" --> S8`);
+      flows.push(`CWR -- "the task + files Claude delivers are saved to your account" --> S8`);
   }
 
-  let noFlowIdx = -1;
-  if (cwSession){
-    const src = present.has('S2') ? 'S2' : (present.has('S3') ? 'S3' : (present.has('S1') ? 'S1' : null));
-    if (src){
-      noFlowIdx = flows.length;
-      flows.push(`${src} x-. "✕ MEMORY IS CHAT-ONLY — what Claude remembers about you in chat doesn't carry into Cowork yet" .-x CW`);
+  // "no flow" edges (drawn in rust): places where memory visibly does NOT reach
+  const noFlow = [];
+  const noFlowEdge = e => { noFlow.push(flows.length); flows.push(e); };
+  if (cwRemote && present.has('S2'))
+    flows.push('CWR <-- "one memory across chat and tasks in the cloud · what chat remembers is there for a task · what comes up in a task carries back" --> S2');
+  if (cwLocal && present.has('S2'))
+    noFlowEdge(`S2 x-. "✕ NOT SHARED — memory from tasks that ran only on your computer stays with those tasks" .-x CWL`);
+  if (duet){
+    flows.push('DU <-- "uses and adds to your memory — there from your first message" --> S2');
+    flows.push('DU <-- "keeps some working notes" --> DN');
+    flows.push('DU -. "searches your past chats (same toggle)" .-> CH');
+  }
+  if (pjAny){
+    flows.push('PJI -- "sent to each new thread and to the project conversation" --> PROJ');
+    if (pjCoord) flows.push('PJC <-- "works from recent messages, recent threads and project memory · saves what you ask it to remember" --> PJM');
+    if (pjCloud){
+      flows.push('PTC <-- "reads MEMORY.md at start, other files when needed · saves notes on its own or when asked" --> PJM');
+      flows.push('PTC <-- "reads the files you added · files it produces land here" --> PJF');
+      if (present.has('S4')) flows.push('S4 -- "each repository’s CLAUDE.md, read at start" --> PTC');
+    }
+    if (pjCoord && (pjCloud || pjLocal))
+      flows.push(`PJC -. "starts threads · sees what they report back, not every step" .-> ${pjCloud ? 'PTC' : 'PTL'}`);
+    if (pjLocal){
+      noFlowEdge('PJM x-. "✕ NOT LOADED — starts with the project’s instructions, but not with its memory files" .-x PTL');
+      const sides = [macSide && 'MACSIDE', winSide && 'WINSIDE', wslSide && 'WSLSIDE'].filter(Boolean);
+      for (const sg of sides)
+        flows.push(`PTL -. "when it runs here: a Claude Code session with this side’s Claude Code setup" .-> ${sg}`);
+      if (!sides.length)
+        hints.push('A thread on your computer is a Claude Code session in a folder there — also check how you run Claude Code on that computer to see the memory it uses.');
     }
   }
 
@@ -271,7 +322,7 @@ function compose(sel){
   }
   for (const [sg, st] of Object.entries(SG_STYLE))
     if (sgs.has(sg)) styleLines.push('style '+sg+' '+st);
-  if (noFlowIdx >= 0) styleLines.push(`linkStyle ${noFlowIdx} stroke:#B06A4F,color:#B06A4F`);
+  if (noFlow.length) styleLines.push(`linkStyle ${noFlow.join(',')} stroke:#B06A4F,color:#B06A4F`);
 
   const code = 'flowchart LR\n\n' + body + '\n\n' + styleLines.join('\n');
   return { code, hints, empty: present.size === 0 };

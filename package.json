@@ -9,6 +9,8 @@
     "test:workflows": "node --test tests/tests_workflow_lockfile.js",
     "test:observe": "python3 -m unittest discover -s tests -p test_observe_memory.py -v",
     "observe": "python3 scripts/observe_memory.py",
+    "test:sources": "node --test tests/tests_sources.js tests/tests_source_issue.js",
+    "check:sources": "node scripts/check_sources.js",
     "test:headed": "HEADED=1 node tests/tests_picker.js",
     "test:debug": "HEADED=1 DEVTOOLS=1 SLOWMO=150 node tests/tests_picker.js",
     "setup:browser": "npx --yes @puppeteer/browsers install chrome@stable --path \"$HOME/.cache/puppeteer\"",

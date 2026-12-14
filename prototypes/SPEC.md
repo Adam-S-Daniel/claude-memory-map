@@ -32,6 +32,15 @@ inspect it."
 
 ## Canonical data model (single source of truth: src/build_picker2.py + build_picker3.py)
 
+> **The tables below predate four changes the picker has since made**, and the
+> prototypes still inline the older model: account memory is one store across
+> chat, Claude Duet and Cowork in the cloud (local Cowork sessions don't use
+> memory); project chats use account memory alongside project memory; Cowork's
+> Global instructions setting is part of Instructions for Claude; and Claude
+> Projects with a coordinator add the project conversation, cloud threads and
+> threads on your computer, with project memory files and project instructions.
+> Read `src/` for the current model before building on a prototype.
+
 Inline this model (verbatim facts; adapt the JS shape freely).
 
 ### Contexts (the ways you use Claude — user-selectable)

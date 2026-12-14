@@ -21,6 +21,10 @@ Findings from a read-only look at one account in December 2026. Claude Duet is a
 - Whether a Duet channel has its own project memory folder, files or chat history beyond session metadata. The tools used could reach session metadata and logs only.
 - How Duet creates a channel. The start of a Duet thread's log was not read.
 
+## Documented since
+
+Anthropic's [memory help article](https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context) has a section titled "One memory across chat, Claude Duet, and Claude Cowork". It says "Claude Duet also uses and adds to your memory, so what Claude knows about you is there from your first message", and "It also keeps some working notes that don't appear in Settings."
+
 ## What this means for the memory map
 
-Duet adds no new memory store that was visible. Its channels would use the same stores as a project's cloud sessions. Whether a channel's own project memory exists, and whether it is separate from the user's account memory, is open.
+The map shows Duet with two stores: the account memory it shares with chat and with Cowork in the cloud, and its own working notes. Where the working notes are kept is not documented. Whether a channel also has its own project memory, as a project with a coordinator does, is still open.
