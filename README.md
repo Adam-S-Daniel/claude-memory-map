@@ -65,6 +65,8 @@ npm run setup:browser    # Chrome-for-Testing into ~/.cache/puppeteer (Linux/WSL
 npm test
 npm run test:suite       # verifies generated Mermaid files without changing suite/
 npm run test:config      # validates .github/dependabot.yml — no browser needed
+npm run test:sources     # cited-sentence registry, offline — no browser needed
+npm run check:sources    # fetches Anthropic's pages and confirms each cited sentence is still there
 ```
 
 **Run the suite:** `npm test` picks a browser in this order — `CHROMIUM_PATH` → newest Chrome under `~/.cache/puppeteer` → a Playwright Chromium under `$PLAYWRIGHT_BROWSERS_PATH` (pre-installed in cloud sessions at `/opt/pw-browsers`, so `npm install && npm test` just works there) → `/tmp/chromium` (CI). To watch it drive the UI:
@@ -109,6 +111,10 @@ Setup (one-time): a fine-grained PAT scoped to `Adam-S-Daniel/adamdaniel.ai` wit
 ## Sourcing conventions
 
 Every store, edge, and term traces to documented vanilla behavior in Anthropic's products. The Projects rows follow the [Claude Projects docs](https://code.claude.com/docs/en/claude-projects); the shared memory across chat, Claude Duet and cloud Cowork follows the [memory help article](https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context) and the [one-Claude help article](https://support.claude.com/en/articles/16761823). An edge marked "(observed)" was seen in a real session and is not in the docs. Where official docs and the shipping UI disagreed, the shipping UI won. No user-specific configuration is represented. The [v2.1.277 release](https://github.com/anthropics/claude-code/releases/tag/v2.1.277) documents the default fallback tracked in [issue #47](https://github.com/Adam-S-Daniel/claude-memory-map/issues/47). The provider-support documentation above corroborates that version boundary.
+
+### Checking the map against Anthropic's pages
+
+[`data/sources.json`](./data/sources.json) lists each sentence the map quotes or relies on, the page it comes from and the part of the map it backs. `npm run check:sources` fetches those pages and exits 1 when a sentence is gone, naming what it backed, so a changed product fact gets noticed. It needs the network and is run by hand; `npm run test:sources` is the offline half that CI runs. When a check fails, re-read the page, then fix the map or the registry.
 
 ## License
 

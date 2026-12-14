@@ -1,0 +1,75 @@
+'use strict';
+// Unit tests for scripts/check_sources.js. No network: pages are stubbed.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { normalize, loadSources, missingQuotes, checkAll, report } = require('../scripts/check_sources.js');
+
+const page = body => ({ ok: true, status: 200, text: async () => body });
+
+test('normalize makes HTML, markdown and typographic variants comparable', () => {
+  assert.strictEqual(normalize('<p>Cowork sessions don&rsquo;t&nbsp;use   <b>memory</b>.</p>'),
+                     "Cowork sessions don't use memory.");
+  assert.strictEqual(normalize('reads the index file `MEMORY.md` when it **starts**'),
+                     'reads the index file MEMORY.md when it starts');
+  assert.strictEqual(normalize('connected through [Remote Control](https://example.com/rc#start)'),
+                     'connected through Remote Control');
+  assert.strictEqual(normalize('turn off \u201cUse account memory\u201d &#39;now&#39; &#x2014; ok'),
+                     'turn off "Use account memory" \'now\' \u2014 ok');
+  assert.strictEqual(normalize('<script>var x = "Use account memory";</script>kept'), 'kept');
+  assert.strictEqual(normalize('<SCRIPT type="x">a</script >kept<style media="all">b</style\n>too'), 'kept too');
+});
+
+test('missingQuotes reports only the sentences a page no longer has', () => {
+  const quotes = [{ id: 'a', text: "don't use memory" }, { id: 'b', text: 'Memory is chat-only' }];
+  const missing = missingQuotes('<p>Local sessions don&#39;t use memory.</p>', quotes);
+  assert.deepStrictEqual(missing.map(q => q.id), ['b']);
+});
+
+test('checkAll separates a gone sentence from an unreachable page', async () => {
+  const doc = { schema: 1, sources: [
+    { id: 'kept', url: 'https://example.com/kept', quotes: [{ id: 'q', text: 'still here', backs: 'x', shown: false }] },
+    { id: 'changed', url: 'https://example.com/changed', quotes: [{ id: 'q', text: 'old fact', backs: 'an edge', shown: false }] },
+    { id: 'down', url: 'https://example.com/down', quotes: [{ id: 'q', text: 'anything', backs: 'x', shown: false }] },
+    { id: 'throws', url: 'https://example.com/throws', quotes: [{ id: 'q', text: 'anything', backs: 'x', shown: false }] },
+  ] };
+  const fetchStub = async url => {
+    if (url.endsWith('/kept')) return page('<p>it is still here</p>');
+    if (url.endsWith('/changed')) return page('<p>a new fact</p>');
+    if (url.endsWith('/down')) return { ok: false, status: 503, text: async () => '' };
+    throw new Error('socket closed');
+  };
+  const results = await checkAll(doc, fetchStub);
+  assert.deepStrictEqual(results.map(r => [r.source, r.error, r.missing.length]), [
+    ['kept', null, 0], ['changed', null, 1], ['down', 'HTTP 503', 0], ['throws', 'fetch failed: socket closed', 0],
+  ]);
+  const { bad, text } = report(results);
+  assert.strictEqual(bad, 3);
+  assert.match(text, /GONE changed\/q: "old fact"/);
+  assert.match(text, /backs: an edge/);
+  assert.match(text, /UNREACHABLE down: HTTP 503/);
+  assert.match(text, /^ok kept$/m);
+});
+
+test('data/sources.json is well formed and its pages are Anthropic pages', () => {
+  const doc = loadSources();
+  assert.ok(doc.sources.length >= 3);
+  for (const src of doc.sources)
+    assert.match(new URL(src.url).hostname, /(^|\.)claude\.com$/, `${src.id} cites a non-Anthropic host`);
+});
+
+test('loadSources rejects a quote without the fields the report needs', () => {
+  const tmp = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'sources-')), 'sources.json');
+  fs.writeFileSync(tmp, JSON.stringify({ schema: 1, sources: [
+    { id: 's', url: 'https://example.com/', quotes: [{ id: 'q', text: 'no backs field', shown: true }] }] }));
+  assert.throws(() => loadSources(tmp), /needs id, text, backs and shown/);
+});
+
+test('every quote marked shown appears on the built page, and the retired claim does not', () => {
+  const built = normalize(fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), { keepScripts: true });
+  for (const src of loadSources().sources)
+    for (const q of src.quotes.filter(x => x.shown))
+      assert.ok(built.includes(normalize(q.text)), `index.html no longer shows ${src.id}/${q.id}`);
+  assert.ok(!/memory is chat-only/i.test(built), 'index.html still carries the retired chat-only claim');
+});
