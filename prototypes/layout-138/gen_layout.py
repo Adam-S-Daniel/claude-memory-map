@@ -188,6 +188,8 @@ text(20, ly+64, '* AGENTS.md is read only when the folder and those above it hav
 text(32, ly+82, ('in that CLAUDE.md, or when /config → Project instructions is set to read both.' + (' Your repos import it, so it loads in yours.' if SETUP else '')), 'ts')
 H = ly + 96
 svg = f'<svg viewBox="0 0 {W} {H}" width="100%" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" stroke="context-stroke" fill="context-stroke"/></marker></defs>' + ''.join(out) + '</svg>'
-_default = Path(__file__).resolve().parent / f"proposed-layout-v16-{'setup' if SETUP else 'stock'}.svg"
-Path(os.environ.get('OUT') or _default).write_text(svg, encoding='utf-8')
+# OUT is required: the committed proposed-layout-v16-*.svg files carry metadata this script does not write
+if not os.environ.get('OUT'):
+    raise SystemExit('set OUT=<path.svg> for the drawing')
+Path(os.environ['OUT']).write_text(svg, encoding='utf-8')
 print(len(svg))
