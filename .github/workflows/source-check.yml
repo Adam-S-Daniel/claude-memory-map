@@ -7,9 +7,6 @@ name: Cited-sentence check
 # Scheduled failures of this workflow itself are caught by scheduled-run-health.yml.
 
 on:
-  schedule:
-    # Off-peak offset minute; once a day is plenty for help-center pages.
-    - cron: '23 11 * * *'
   workflow_dispatch:
 
 permissions:
