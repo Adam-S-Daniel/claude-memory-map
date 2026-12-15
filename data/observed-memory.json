@@ -1,6 +1,109 @@
 {
- "collector_version": "0.2.0",
+ "collector_version": "0.3.0",
  "groups": [
+  {
+   "attachment_types": {},
+   "flags": {
+    "account_memory_summary": true,
+    "agents": true,
+    "chat_memory_file_preferences": true,
+    "chat_memory_file_profile": true,
+    "chat_memory_files": true,
+    "chat_project_docs": true,
+    "chat_project_instructions": true,
+    "chat_project_memory": true,
+    "projects_memory_enabled": true,
+    "projects_memory_files": true,
+    "routines": true
+   },
+   "side": "export",
+   "stores": {},
+   "surface": "claude-ai-account"
+  },
+  {
+   "attachment_types": {
+    "date_note": true,
+    "melange_tombstone": true,
+    "memory_block_head": true
+   },
+   "flags": {
+    "snapshot_memory_listing": true,
+    "snapshot_preferences": true,
+    "snapshot_profile": true,
+    "voice": true
+   },
+   "side": "claude-ai",
+   "stores": {
+    "chat_memory_edits": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "chat_memory_files": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "chat_memory_snapshot": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "chat_memory_updates": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "chat_project_knowledge": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "past_chat_search": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    }
+   },
+   "surface": "claude-ai-chat"
+  },
+  {
+   "attachment_types": {
+    "agent_listing": true,
+    "client_hidden_context": true,
+    "date_note": true,
+    "deferred_tools_delta": true,
+    "mcp_instructions_delta": true,
+    "memory_block_head": true,
+    "voice_talk_both_sides_note": true
+   },
+   "flags": {
+    "agent_harness": true,
+    "agent_tools": true,
+    "snapshot_memory_listing": true,
+    "snapshot_preferences": true,
+    "snapshot_profile": true
+   },
+   "side": "claude-ai",
+   "stores": {
+    "chat_memory_files": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "chat_memory_snapshot": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "past_chat_search": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    }
+   },
+   "surface": "claude-ai-task"
+  },
   {
    "attachment_types": {
     "agent_listing_delta": true,
@@ -713,6 +816,7 @@
    "flags": {
     "compaction": true,
     "coordinator_relay": true,
+    "export_transcript": true,
     "memory_mcp_tagged": true,
     "memory_path_prefixes": true,
     "no_event_extract": true,
@@ -781,6 +885,11 @@
      "loaded": true,
      "read": false,
      "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
     }
    },
    "surface": "duet"
@@ -790,6 +899,7 @@
    "flags": {
     "compaction": true,
     "coordinator_relay": true,
+    "export_transcript": true,
     "memory_mcp_tagged": true,
     "memory_path_prefixes": true,
     "no_event_extract": true,
@@ -820,6 +930,11 @@
      "wrote": false
     },
     "project_agents_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "project_claude_md": {
      "loaded": false,
      "read": true,
      "wrote": false
@@ -871,6 +986,7 @@
    "attachment_types": {},
    "flags": {
     "compaction": true,
+    "export_transcript": true,
     "memory_mcp_tagged": true,
     "memory_path_prefixes": true,
     "peer_message": true,
@@ -937,6 +1053,7 @@
    "attachment_types": {},
    "flags": {
     "compaction": true,
+    "export_transcript": true,
     "peer_message": true,
     "post_turn_memory": true,
     "project_wake_envelope": true,
@@ -1258,9 +1375,9 @@
    "flags": {
     "compaction": true,
     "cross_session_message": true,
+    "export_transcript": true,
     "memory_mcp_tagged": true,
     "memory_path_prefixes": true,
-    "no_event_extract": true,
     "peer_message": true,
     "project_wake_envelope": true,
     "system_note": true
@@ -1304,6 +1421,7 @@
    "attachment_types": {},
    "flags": {
     "cross_session_message": true,
+    "export_transcript": true,
     "peer_message": true,
     "project_wake_envelope": true,
     "system_note": true
@@ -1357,6 +1475,7 @@
     "edited_text_file": true,
     "environment": true,
     "file": true,
+    "hook_additional_context": true,
     "hook_success": true,
     "instructions": true,
     "invoked_skills": true,
@@ -1392,6 +1511,11 @@
      "wrote": false
     },
     "nested_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "other_hook_context": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -1448,6 +1572,7 @@
     "hook_cancelled": true,
     "hook_success": true,
     "instructions": true,
+    "invoked_skills": true,
     "mcp_instructions_delta": true,
     "model": true,
     "nested_memory": true,
@@ -1491,7 +1616,7 @@
     "project_agents_md": {
      "loaded": false,
      "read": true,
-     "wrote": false
+     "wrote": true
     },
     "project_files": {
      "loaded": false,
@@ -1534,12 +1659,23 @@
   {
    "attachment_types": {},
    "flags": {
+    "export_transcript": true,
     "memory_mcp_tagged": true,
-    "memory_path_prefixes": true,
-    "no_event_extract": true
+    "memory_path_prefixes": true
    },
    "side": "cloud-ccs",
-   "stores": {},
+   "stores": {
+    "memory_tool_channel_private": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "project_files": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    }
+   },
    "surface": "project-thread"
   },
   {
@@ -1548,9 +1684,9 @@
     "compaction": true,
     "coordinator_relay": true,
     "cross_session_message": true,
+    "export_transcript": true,
     "memory_mcp_tagged": true,
     "memory_path_prefixes": true,
-    "no_event_extract": true,
     "peer_message": true,
     "project_wake_envelope": true,
     "system_note": true
@@ -1619,6 +1755,41 @@
     }
    },
    "surface": "project-thread"
+  },
+  {
+   "attachment_types": {},
+   "flags": {
+    "export_transcript": true
+   },
+   "side": "cloud-unknown",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "memory_tool_account": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "memory_tool_channel_private": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "project_files": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "user_claude_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    }
+   },
+   "surface": "projects-unlisted"
   },
   {
    "attachment_types": {},
@@ -1802,6 +1973,11 @@
     },
     "project_claude_md": {
      "loaded": true,
+     "read": true,
+     "wrote": false
+    },
+    "project_files": {
+     "loaded": false,
      "read": true,
      "wrote": false
     },
