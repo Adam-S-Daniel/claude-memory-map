@@ -23,10 +23,10 @@
       <button type="button" role="radio" data-view="constellation" aria-checked="false">Constellation</button>
     </div>
     <div class="seg setupseg" id="setup-toggle" role="radiogroup" aria-label="Which Claude to show">
-      <button type="button" role="radio" data-setup="0" aria-checked="true">Claude as shipped</button>
-      <button type="button" role="radio" data-setup="1" aria-checked="false"><span class="g" aria-hidden="true">⚙</span> With my setup</button>
+      <button type="button" role="radio" data-setup="0" aria-checked="true"><span class="ph-hide">Claude as shipped</span><span class="ph-only">As shipped</span></button>
+      <button type="button" role="radio" data-setup="1" aria-checked="false"><span class="g" aria-hidden="true">⚙</span> <span class="ph-hide">With my setup</span><span class="ph-only">My setup</span></button>
     </div>
-    <label class="scopewrap">I’m interested in
+    <label class="scopewrap"><span class="scopelbl">I’m interested in</span>
       <select id="scope">
         <option value="across" selected>remembered across projects and repos</option>
         <option value="within">remembered within one project or repo</option>
