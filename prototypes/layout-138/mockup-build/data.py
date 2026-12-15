@@ -1,15 +1,20 @@
 # Builds the mockup's data from gen_layout.py (layout truth) and the repo's data files.
-import json, os, runpy, sys
-GEN = '/mnt/project-files/claude-memory-map-138/gen_layout.py'
-REPO = '/home/user/claude-memory-map/data/'
-SCR = os.path.dirname(os.path.abspath(__file__))
+import contextlib
+import io
+import json
+import os
+import runpy
+from pathlib import Path
 
-def gen(setup):
+SCR = Path(__file__).resolve().parent
+GEN = SCR.parent / 'gen_layout.py'
+REPO = SCR.parents[2] / 'data'
+
+def gen(setup: bool) -> dict:
     os.environ['SETUP'] = '1' if setup else '0'
-    os.environ['OUT'] = os.path.join(SCR, f'gen-{int(setup)}.svg')
-    import io, contextlib
+    os.environ['OUT'] = os.devnull  # only the layout lists are needed, not the SVG
     with contextlib.redirect_stdout(io.StringIO()):
-        return runpy.run_path(GEN)
+        return runpy.run_path(str(GEN))
 G0, G1 = gen(False), gen(True)
 
 COL_IDS = ['chat', 'proj', 'cloud', 'wsl', 'win', 'mac']
@@ -141,7 +146,7 @@ WHERE = {
  'nested CLAUDE.md': 'the project’s files (git)', 'CLAUDE.local.md': 'the project folder, not committed',
 }
 
-obs = json.load(open(REPO + 'observed-memory.json'))
+obs = json.loads((REPO / 'observed-memory.json').read_text(encoding='utf-8'))
 GROUPS = {}
 for g in obs['groups']:
     keys = {}
@@ -153,7 +158,7 @@ for g in obs['groups']:
         if v: keys['flag:' + k] = ['seen']
     GROUPS[g['surface'] + '@' + g['side']] = keys
 
-src = json.load(open(REPO + 'sources.json'))
+src = json.loads((REPO / 'sources.json').read_text(encoding='utf-8'))
 QUOTE = {}
 for s in src['sources']:
     for q in s['quotes']:
@@ -196,7 +201,7 @@ ELSEWHERE = {}
 for lab, keys in KEYS.items():
     ELSEWHERE[lab] = sorted(g for g, ks in GROUPS.items() if any(k in ks for k in keys))
 
-model = json.load(open(REPO + 'model.json'))
+model = json.loads((REPO / 'model.json').read_text(encoding='utf-8'))
 DATA = {
  'cols': COLS, 'strips': STRIPS, 'bands': BANDS, 'cardPicks': CARD_PICKS, 'cardObs': CARD_OBS, 'rcObs': RC_OBS,
  'reach': REACH, 'quotes': {k: QUOTE[k] for k in sorted({q for v in QUOTES.values() for q in v} | {q for v in DOC_REACH.values() for _, q in v} | {'local-thread-is-claude-code', 'local-thread-no-memory', 'duet-working-notes'})},

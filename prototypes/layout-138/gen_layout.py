@@ -1,5 +1,8 @@
 # Generates the proposed-layout wireframe for issue 138 as a theme-aware SVG.
-import html, os
+import html
+import os
+from pathlib import Path
+
 SETUP = os.environ.get('SETUP') == '1'
 W = 1240
 out = []
@@ -171,19 +174,20 @@ text(446, ry2+25, 'Saved with the project\u2019s files (git):  CLAUDE.md \u270e 
 for x in (536, 815, 1007, 1199):
     biline(x, colEnd, x, ry2)
 ly = ry2 + 66
-out.append('<g class="c-teal"><rect x="20" y="%d" width="70" height="20" rx="10"/><text x="55" y="%d" class="ts" text-anchor="middle">chip</text></g>' % (ly, ly+14))
+out.append(f'<g class="c-teal"><rect x="20" y="{ly}" width="70" height="20" rx="10"/><text x="55" y="{ly+14}" class="ts" text-anchor="middle">chip</text></g>')
 text(98, ly+14, 'seen in a real session (data/observed-memory.json)', 'ts')
-out.append('<g class="c-gray"><rect x="440" y="%d" width="70" height="20" rx="10" stroke-dasharray="3 3"/><text x="475" y="%d" class="ts" text-anchor="middle">chip</text></g>' % (ly, ly+14))
+out.append(f'<g class="c-gray"><rect x="440" y="{ly}" width="70" height="20" rx="10" stroke-dasharray="3 3"/><text x="475" y="{ly+14}" class="ts" text-anchor="middle">chip</text></g>')
 text(518, ly+14, 'documented, not seen yet', 'ts')
-out.append('<g class="c-gray"><rect x="700" y="%d" width="34" height="16" rx="8"/><text x="717" y="%d" class="ts" text-anchor="middle">NEW</text></g>' % (ly+2, ly+14))
+out.append(f'<g class="c-gray"><rect x="700" y="{ly+2}" width="34" height="16" rx="8"/><text x="717" y="{ly+14}" class="ts" text-anchor="middle">NEW</text></g>')
 text(742, ly+14, 'not on today’s map', 'ts')
 if SETUP:
-    out.append('<g class="c-pink"><rect x="900" y="%d" width="70" height="20" rx="10"/><text x="935" y="%d" class="ts" text-anchor="middle">chip</text></g>' % (ly, ly+14))
+    out.append(f'<g class="c-pink"><rect x="900" y="{ly}" width="70" height="20" rx="10"/><text x="935" y="{ly+14}" class="ts" text-anchor="middle">chip</text></g>')
     text(978, ly+14, '\u2699 only because of your setup', 'ts')
 text(20, ly+42, '\u270e the session also writes it; no mark: only read. Lines join a column to the stores its sessions use. ' + 'Chips draw no arrows. A chip lights only for the boxes you picked; tap one to see which sessions and what source back it.', 'ts')
 text(20, ly+64, '* AGENTS.md is read only when the folder and those above it have no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md (Claude Code v2.1.277+). With a CLAUDE.md, it is read only through an @AGENTS.md import', 'ts')
 text(32, ly+82, ('in that CLAUDE.md, or when /config → Project instructions is set to read both.' + (' Your repos import it, so it loads in yours.' if SETUP else '')), 'ts')
 H = ly + 96
 svg = f'<svg viewBox="0 0 {W} {H}" width="100%" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" stroke="context-stroke" fill="context-stroke"/></marker></defs>' + ''.join(out) + '</svg>'
-open(os.environ.get('OUT','/tmp/claude-0/draw/layout.svg'),'w').write(svg)
+_default = Path(__file__).resolve().parent / f"proposed-layout-v16-{'setup' if SETUP else 'stock'}.svg"
+Path(os.environ.get('OUT') or _default).write_text(svg, encoding='utf-8')
 print(len(svg))
