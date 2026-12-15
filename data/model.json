@@ -26,7 +26,7 @@
   "K5": "K5[\"VS Code with the\nClaude Code extension —\nlocal (not WSL)\"]",
   "KW": "KW[\"CLI in WSL\"]",
   "KV": "KV[\"VS Code on Windows,\nconnected to WSL\n(the &quot;WSL&quot; extension,\nformerly &quot;Remote - WSL&quot;)\"]",
-  "C5": "C5[\"Claude Code on the web (cloud sessions)\n(fresh cloud sandbox per task)\"]",
+  "C5": "C5[\"Claude Code on the web (cloud sessions)\n(fresh cloud sandbox per task ·\nstarted from the web, the iOS app\nor the desktop app · routines run this way too)\"]",
   "C6R": "C6R[\"Task inside a project\"]",
   "C7R": "C7R[\"Task outside a project\n  (your memory only, no project memory)\"]",
   "C6L": "C6L[\"Task inside a project\"]",
@@ -250,15 +250,21 @@
    }
   },
   "repo_to_web": {
-   "text": "S4 -- \"read at session start\" --> C5",
+   "text": "S4 -- \"read at session start (observed)\" --> C5",
    "evidence": {
-    "inferred": "A cloud session clones the repository (https://code.claude.com/docs/en/claude-code-on-the-web.md says it clones the repository and pushes a branch), so it starts from the repository's CLAUDE.md; that page does not itself say the file is read at start."
+    "observed": [
+     "observed-memory:cloud-from-ios@cloud-sandbox:project_claude_md.loaded",
+     "observed-memory:routine@cloud-sandbox:project_claude_md.loaded"
+    ]
    }
   },
   "web_to_repo": {
-   "text": "C5 -. \"can update it by saving changes to the project\" .-> S4",
+   "text": "C5 -. \"can update it by saving changes to the project (observed)\" .-> S4",
    "evidence": {
-    "inferred": "A cloud session can push changes to the repository, so it can change CLAUDE.md; https://code.claude.com/docs/en/claude-code-on-the-web.md says Claude \"pushes a branch for you to review\" but does not name CLAUDE.md."
+    "observed": [
+     "observed-memory:cloud-from-ios@cloud-sandbox:project_claude_md.wrote",
+     "observed-memory:cloud-from-web@cloud-sandbox:project_claude_md.wrote"
+    ]
    }
   },
   "mac_opens_web": {
