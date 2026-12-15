@@ -202,22 +202,22 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | cli | windows | L | L | L R W | L | R | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cli | wsl | L W | L R W | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
 | cloud-from-cli | cloud-sandbox | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-cli | remote-control-device | · | · | · | · | R | · | · | · | · | · | · | · | · | · | · | R | · | · | · | · | · |
-| cloud-from-desktop | cloud-sandbox | · | · | W | · | · | · | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-desktop | remote-control-device | · | · | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-ios | cloud-sandbox | · | R W | R W | · | R | · | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-cli | remote-control-device | · | · | · | · | R | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
+| cloud-from-desktop | cloud-sandbox | · | · | R W | · | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-desktop | remote-control-device | L | · | · | L | · | L | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | cloud-sandbox | L | L R W | L R W | · | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-ios | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-ios | remote-control-device | · | · | · | · | R | · | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-web | cloud-sandbox | · | · | W | · | R | · | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | remote-control-device | L | · | W | L | R | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-web | cloud-sandbox | · | R W | R W | · | R | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | remote-control-device | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-other | cloud-sandbox | · | · | R W | · | · | · | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-other | remote-control-device | · | · | W | · | R W | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-other | cloud-sandbox | L | L | L R W | · | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-other | remote-control-device | L | · | W | L | R W | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cowork | desktop-app | L | · | · | · | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cowork-remote | cloud-sandbox | · | · | R | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | desktop-code | windows | L | L | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
 | desktop-code | wsl | L | · | · | L | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| duet | cloud-ccs | R | R | R | · | · | · | · | · | · | L | L | L | · | R W | R W | R W | · | · | · | · | · |
+| duet | cloud-ccs | R | R | R | · | · | · | · | · | L | L | L | L | · | R W | R W | R W | · | · | · | · | · |
 | duet | cloud-sandbox | · | R | R | · | · | · | L | L | · | L | L | · | R W | R W | · | R W | R | · | · | · | · |
 | duet-own-chat | cloud-ccs | · | · | · | · | · | · | · | · | · | L | L | L | R W | R W | R | R W | · | · | · | · | · |
 | duet-own-chat | cloud-sandbox | · | · | · | · | · | · | L | L | · | L | L | · | R W | · | · | R | · | · | · | · | · |
@@ -225,14 +225,13 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | entrypoint:sdk-cli | wsl | L | L R | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
 | no-entrypoint | windows | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | no-entrypoint | wsl | L | · | · | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| project-coordinator | cloud-ccs | · | · | · | · | · | · | · | · | · | L | · | L | R W | R W | · | R W | · | · | · | · | · |
+| project-coordinator | cloud-ccs | · | · | · | · | · | · | · | · | L | L | · | L | R W | R W | · | R W | · | · | · | · | · |
 | project-coordinator | cloud-sandbox | · | · | · | · | · | · | L | · | · | L | · | · | R W | · | · | R | R W | · | · | · | · |
 | project-session-on-device | windows | L | · | R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
 | project-session-on-device | wsl | L | · | R W | L | R W | L | L | L | L | · | · | · | · | · | · | R W | R W | · | · | · | · |
-| project-thread | cloud-ccs | · | · | · | · | · | · | · | · | · | · | · | · | · | R W | · | R W | · | · | · | · | · |
-| project-thread | cloud-sandbox | · | · | R W | · | R W | · | L | L | · | L | L | L | · | R W | · | R W | R W | · | · | · | · |
-| projects-unlisted | cloud-unknown | R | · | · | · | R W | · | · | · | · | · | · | · | · | R W | R | R W | · | · | · | · | · |
-| routine | cloud-sandbox | · | · | · | · | · | · | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| project-thread | cloud-ccs | R | · | · | · | · | · | · | · | L | L | · | · | · | R W | · | R W | R | · | · | · | · |
+| project-thread | cloud-sandbox | L | L | L R W | · | R W | L | L | L | L | L | L | L | · | R W | · | R W | R W | · | · | · | · |
+| routine | cloud-sandbox | L | L | L | · | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | desktop-app | · | · | · | · | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | windows | L | L R W | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
 | subagent | wsl | L | L R | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |

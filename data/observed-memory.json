@@ -1,5 +1,5 @@
 {
- "collector_version": "0.3.0",
+ "collector_version": "0.4.0",
  "groups": [
   {
    "attachment_types": {},
@@ -325,7 +325,18 @@
    "surface": "cloud-from-cli"
   },
   {
-   "attachment_types": {},
+   "attachment_types": {
+    "agent_listing_delta": true,
+    "auto_mode": true,
+    "deferred_tools_delta": true,
+    "edited_text_file": true,
+    "mcp_instructions_delta": true,
+    "nested_memory": true,
+    "queued_command": true,
+    "remote_session_change": true,
+    "skill_listing": true,
+    "total_tokens_reminder": true
+   },
    "flags": {
     "compaction": true,
     "coordinator_relay": true,
@@ -342,16 +353,30 @@
      "read": true,
      "wrote": false
     },
+    "nested_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
     "project_files": {
      "loaded": false,
      "read": true,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
      "wrote": false
     }
    },
    "surface": "cloud-from-cli"
   },
   {
-   "attachment_types": {},
+   "attachment_types": {
+    "deferred_tools_delta": true,
+    "read_truncation_notice": true,
+    "skill_listing": true
+   },
    "flags": {
     "compaction": true,
     "no_event_extract": true,
@@ -359,6 +384,220 @@
    },
    "side": "cloud-sandbox",
    "stores": {
+    "project_agents_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "session_start_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    }
+   },
+   "surface": "cloud-from-desktop"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": true,
+    "auto_mode": true,
+    "command_permissions": true,
+    "credential_org": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "edited_text_file": true,
+    "environment": true,
+    "instructions": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "nested_memory": true,
+    "plan_mode": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "read_truncation_notice": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "skill_listing": true,
+    "total_tokens_reminder": true
+   },
+   "flags": {
+    "no_event_extract": true,
+    "remote_control": true
+   },
+   "side": "remote-control-device",
+   "stores": {
+    "auto_memory_index": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "nested_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_start_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    }
+   },
+   "surface": "cloud-from-desktop"
+  },
+  {
+   "attachment_types": {
+    "auto_mode": true,
+    "credential_org": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "edited_text_file": true,
+    "environment": true,
+    "hook_additional_context": true,
+    "instructions": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "nested_memory": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "read_truncation_notice": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "skill_listing": true,
+    "total_tokens_reminder": true
+   },
+   "flags": {
+    "compaction": true,
+    "cross_session_message": true,
+    "no_event_extract": true,
+    "project_wake_envelope": true
+   },
+   "side": "cloud-sandbox",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "nested_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "other_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_agents_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": true
+    },
+    "project_claude_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": true
+    },
+    "session_start_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    }
+   },
+   "surface": "cloud-from-ios"
+  },
+  {
+   "attachment_types": {},
+   "flags": {
+    "no_event_extract": true
+   },
+   "side": "cloud-unknown",
+   "stores": {},
+   "surface": "cloud-from-ios"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": true,
+    "auto_mode": true,
+    "command_permissions": true,
+    "credential_org": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "dynamic_skill": true,
+    "edited_text_file": true,
+    "environment": true,
+    "instructions": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "nested_memory": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "read_truncation_notice": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "skill_listing": true,
+    "structured_output": true,
+    "total_tokens_reminder": true
+   },
+   "flags": {
+    "no_event_extract": true,
+    "remote_control": true
+   },
+   "side": "remote-control-device",
+   "stores": {
+    "auto_memory_files": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "auto_memory_index": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "nested_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
     "project_agents_md": {
      "loaded": false,
      "read": false,
@@ -373,31 +612,28 @@
      "loaded": true,
      "read": false,
      "wrote": false
-    }
-   },
-   "surface": "cloud-from-desktop"
-  },
-  {
-   "attachment_types": {},
-   "flags": {
-    "no_event_extract": true,
-    "remote_control": true
-   },
-   "side": "remote-control-device",
-   "stores": {
-    "session_start_hook_context": {
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
      "loaded": true,
      "read": false,
      "wrote": false
     }
    },
-   "surface": "cloud-from-desktop"
+   "surface": "cloud-from-ios"
   },
   {
-   "attachment_types": {},
+   "attachment_types": {
+    "deferred_tools_delta": true,
+    "read_truncation_notice": true,
+    "skill_listing": true
+   },
    "flags": {
     "compaction": true,
-    "cross_session_message": true,
     "no_event_extract": true,
     "project_wake_envelope": true
    },
@@ -427,9 +663,14 @@
      "loaded": true,
      "read": false,
      "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
     }
    },
-   "surface": "cloud-from-ios"
+   "surface": "cloud-from-web"
   },
   {
    "attachment_types": {},
@@ -438,7 +679,7 @@
    },
    "side": "cloud-unknown",
    "stores": {},
-   "surface": "cloud-from-ios"
+   "surface": "cloud-from-web"
   },
   {
    "attachment_types": {},
@@ -447,87 +688,45 @@
     "remote_control": true
    },
    "side": "remote-control-device",
-   "stores": {
-    "auto_memory_files": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    },
-    "session_start_hook_context": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "session_start_hook_names_claude_md": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    }
-   },
-   "surface": "cloud-from-ios"
+   "stores": {},
+   "surface": "cloud-from-web"
   },
   {
-   "attachment_types": {},
+   "attachment_types": {
+    "auto_mode": true,
+    "command_permissions": true,
+    "credential_org": true,
+    "date": true,
+    "date_change": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "edited_text_file": true,
+    "environment": true,
+    "instructions": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "skill_listing": true,
+    "total_tokens_reminder": true
+   },
    "flags": {
     "compaction": true,
-    "no_event_extract": true,
-    "project_wake_envelope": true
-   },
-   "side": "cloud-sandbox",
-   "stores": {
-    "auto_memory_files": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    },
-    "project_agents_md": {
-     "loaded": false,
-     "read": false,
-     "wrote": true
-    },
-    "session_start_hook_context": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "session_start_hook_names_claude_md": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    }
-   },
-   "surface": "cloud-from-web"
-  },
-  {
-   "attachment_types": {},
-   "flags": {
     "no_event_extract": true
    },
-   "side": "cloud-unknown",
-   "stores": {},
-   "surface": "cloud-from-web"
-  },
-  {
-   "attachment_types": {},
-   "flags": {
-    "no_event_extract": true,
-    "remote_control": true
-   },
-   "side": "remote-control-device",
-   "stores": {},
-   "surface": "cloud-from-web"
-  },
-  {
-   "attachment_types": {},
-   "flags": {
-    "compaction": true
-   },
    "side": "cloud-sandbox",
    "stores": {
     "project_agents_md": {
-     "loaded": false,
+     "loaded": true,
      "read": true,
      "wrote": true
+    },
+    "project_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
     },
     "session_start_hook_context": {
      "loaded": true,
@@ -535,6 +734,16 @@
      "wrote": false
     },
     "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -543,7 +752,22 @@
    "surface": "cloud-other"
   },
   {
-   "attachment_types": {},
+   "attachment_types": {
+    "agent_listing_delta": true,
+    "auto_mode": true,
+    "credential_org": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "environment": true,
+    "instructions": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "prompt_snapshot": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "skill_listing": true,
+    "total_tokens_reminder": true
+   },
    "flags": {
     "no_event_extract": true,
     "remote_control": true
@@ -555,10 +779,25 @@
      "read": true,
      "wrote": true
     },
+    "auto_memory_index": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
     "project_agents_md": {
      "loaded": false,
      "read": false,
      "wrote": true
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
     }
    },
    "surface": "cloud-other"
@@ -812,7 +1051,22 @@
    "surface": "desktop-code"
   },
   {
-   "attachment_types": {},
+   "attachment_types": {
+    "auto_mode": true,
+    "credential_org": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "environment": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "skill_listing": true,
+    "task_reminder": true
+   },
    "flags": {
     "compaction": true,
     "coordinator_relay": true,
@@ -882,6 +1136,11 @@
      "wrote": false
     },
     "session_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -989,6 +1248,7 @@
     "export_transcript": true,
     "memory_mcp_tagged": true,
     "memory_path_prefixes": true,
+    "no_event_extract": true,
     "peer_message": true,
     "post_turn_memory": true,
     "project_wake_envelope": true,
@@ -1371,7 +1631,22 @@
    "surface": "no-entrypoint"
   },
   {
-   "attachment_types": {},
+   "attachment_types": {
+    "auto_mode": true,
+    "credential_org": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "environment": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "prompt_snapshot": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "skill_listing": true,
+    "task_reminder": true,
+    "total_tokens_reminder": true
+   },
    "flags": {
     "compaction": true,
     "cross_session_message": true,
@@ -1410,6 +1685,11 @@
      "wrote": false
     },
     "session_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -1652,16 +1932,42 @@
      "loaded": true,
      "read": false,
      "wrote": false
+    },
+    "user_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
     }
    },
    "surface": "project-session-on-device"
   },
   {
-   "attachment_types": {},
+   "attachment_types": {
+    "auto_mode": true,
+    "credential_org": true,
+    "critical_system_reminder": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "environment": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "read_truncation_notice": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "skill_listing": true,
+    "task_reminder": true
+   },
    "flags": {
+    "coordinator_relay": true,
     "export_transcript": true,
     "memory_mcp_tagged": true,
-    "memory_path_prefixes": true
+    "memory_path_prefixes": true,
+    "peer_message": true,
+    "project_wake_envelope": true,
+    "system_note": true
    },
    "side": "cloud-ccs",
    "stores": {
@@ -1670,16 +1976,67 @@
      "read": true,
      "wrote": true
     },
+    "memory_tool_unscoped": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
     "project_files": {
      "loaded": false,
      "read": true,
      "wrote": true
+    },
+    "sandbox_team_memory": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "session_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
     }
    },
    "surface": "project-thread"
   },
   {
-   "attachment_types": {},
+   "attachment_types": {
+    "auto_mode": true,
+    "compact_file_reference": true,
+    "credential_org": true,
+    "critical_system_reminder": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "dynamic_skill": true,
+    "edited_text_file": true,
+    "environment": true,
+    "file": true,
+    "hook_additional_context": true,
+    "hook_success": true,
+    "instructions": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "nested_memory": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "skill_listing": true,
+    "task_reminder": true,
+    "thinking_drop": true,
+    "total_tokens_reminder": true
+   },
    "flags": {
     "compaction": true,
     "coordinator_relay": true,
@@ -1708,10 +2065,25 @@
      "read": true,
      "wrote": false
     },
-    "project_agents_md": {
+    "memory_tool_unscoped": {
      "loaded": false,
      "read": true,
+     "wrote": false
+    },
+    "nested_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_agents_md": {
+     "loaded": true,
+     "read": true,
      "wrote": true
+    },
+    "project_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
     },
     "project_files": {
      "loaded": false,
@@ -1752,59 +2124,71 @@
      "loaded": true,
      "read": false,
      "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
     }
    },
    "surface": "project-thread"
   },
   {
-   "attachment_types": {},
-   "flags": {
-    "export_transcript": true
+   "attachment_types": {
+    "auto_mode": true,
+    "credential_org": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "edited_text_file": true,
+    "environment": true,
+    "instructions": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "prompt_snapshot": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "skill_listing": true,
+    "task_reminder": true,
+    "total_tokens_reminder": true
    },
-   "side": "cloud-unknown",
-   "stores": {
-    "auto_memory_files": {
-     "loaded": false,
-     "read": true,
-     "wrote": true
-    },
-    "memory_tool_account": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    },
-    "memory_tool_channel_private": {
-     "loaded": false,
-     "read": true,
-     "wrote": true
-    },
-    "project_files": {
-     "loaded": false,
-     "read": true,
-     "wrote": true
-    },
-    "user_claude_md": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    }
-   },
-   "surface": "projects-unlisted"
-  },
-  {
-   "attachment_types": {},
    "flags": {
     "no_event_extract": true,
     "routine_fire_payload": true
    },
    "side": "cloud-sandbox",
    "stores": {
+    "project_agents_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
     "session_start_hook_context": {
      "loaded": true,
      "read": false,
      "wrote": false
     },
     "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
      "loaded": true,
      "read": false,
      "wrote": false
