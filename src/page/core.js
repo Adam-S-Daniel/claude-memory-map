@@ -142,7 +142,7 @@ const MM = (window.MM = {});
   function buildPicker() {
     const body = $('#picker-groups');
     body.innerHTML = D.picker.groups.map(g => {
-      let inPlat = false, h = '';
+      let inPlat = false, h = '', n = 0, describes = '';
       g.rows.forEach(r => {
         if (r.platform) {
           h += (inPlat ? '</div></details>' : '') + '<details class="plat" data-plat="' + esc(r.platform) + '"><summary>'
@@ -150,9 +150,15 @@ const MM = (window.MM = {});
           inPlat = true;
           return;
         }
-        if (r.heading) { h += '<div class="psub">' + esc(r.heading) + '</div>'; return; }
+        if (r.heading) {
+          // a heading marked "describes" names the rows under it: the rows point at it, so "In WSL" is read with its question
+          const hid = 'psub-' + g.id + '-' + (n++);
+          if (r.describes) describes = hid; else if (r.level === 1) describes = '';
+          h += '<div class="psub' + (r.level ? ' l' + r.level : '') + '" id="' + hid + '">' + esc(r.heading) + '</div>';
+          return;
+        }
         h += '<label class="prow t-' + r.tick + (r.indent ? ' i' + r.indent : '') + '" data-row="' + r.id + '">'
-          + '<input type="checkbox" id="' + r.id + '" data-pick="' + r.id + '"><span class="tick" aria-hidden="true"></span>'
+          + '<input type="checkbox" id="' + r.id + '" data-pick="' + r.id + '"' + (describes && r.needs ? ' aria-describedby="' + describes + '"' : '') + '><span class="tick" aria-hidden="true"></span>'
           + '<span class="rl">' + esc(r.label) + (r.isNew ? ' <span class="newtag">NEW</span>' : '')
           + (r.note ? '<span class="rn">' + esc(r.note) + '</span>' : '')
           + '<span class="scopenote" data-scopenote="' + r.id + '"></span></span></label>';
@@ -314,8 +320,19 @@ const MM = (window.MM = {});
   MM.isPhone = isPhone;
 
   // ---------- events ----------
+  // a row that "needs" another (a thread on your computer belongs to a project) checks it too;
+  // unchecking a row unchecks every row that needs it
+  function addRow(id) {
+    S.picks.add(id);
+    ((ROW[id] && ROW[id].needs) || []).forEach(n => { if (!S.picks.has(n)) addRow(n); });
+  }
+  function dropRow(id) {
+    S.picks.delete(id);
+    ROWS.forEach(r => { if ((r.needs || []).includes(id) && S.picks.has(r.id)) dropRow(r.id); });
+  }
+  const setPicks = ids => { S.picks = new Set(); ids.forEach(addRow); };
   function onPickChange(id, on) {
-    if (on) S.picks.add(id); else S.picks.delete(id);
+    if (on) addRow(id); else dropRow(id);
     if (S.open) closeDossier(false);
     render();
   }
@@ -348,7 +365,7 @@ const MM = (window.MM = {});
     if (t.dataset.close !== undefined) { closeDossier(); return; }
     if (t.dataset.addpick) { const el = document.getElementById(t.dataset.addpick); el.checked = true; onPickChange(t.dataset.addpick, true); return; }
     if (t.dataset.preset) {
-      S.picks = new Set(t.dataset.preset.split(' '));
+      setPicks(t.dataset.preset.split(' '));
       setPickerOpen(false);
       render();
       return;
@@ -377,7 +394,7 @@ const MM = (window.MM = {});
     // ?demo preselects a representative selection (used by the screenshot and test harnesses)
     const q = new URLSearchParams(location.search);
     if (q.has('demo')) {
-      D.demo.forEach(id => S.picks.add(id));
+      D.demo.forEach(addRow);
       if (q.get('demo') === 'setup') S.setup = true;
     }
     applyView();

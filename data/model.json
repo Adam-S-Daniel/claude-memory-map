@@ -508,6 +508,9 @@
     "pjins",
     "repo",
     "prefs"
+   ],
+   "picks": [
+    "pj_coord"
    ]
   },
   {
@@ -814,28 +817,36 @@
     "rows": [
      {
       "id": "pj_coord",
-      "label": "The project conversation (the coordinator)",
+      "label": "Claude Projects: the coordinator and its threads in the cloud",
+      "note": "the coordinator always runs in Anthropic’s cloud, and its threads run there by default",
       "tick": "plum"
      },
      {
-      "id": "pj_thread_cloud",
-      "label": "Threads in the cloud (the default)",
-      "tick": "web"
+      "heading": "Do your project’s threads also use your computer?",
+      "level": 1
      },
      {
-      "heading": "Threads on your computer: a Claude Code session there, through Remote Control"
+      "heading": "Through Remote Control: a session started from your project there (its conversation or one of its threads)",
+      "level": 2,
+      "describes": true
      },
      {
       "id": "pj_thread_local_wsl",
       "label": "In WSL",
       "tick": "wsl",
-      "indent": 2
+      "indent": 2,
+      "needs": [
+       "pj_coord"
+      ]
      },
      {
       "id": "pj_thread_local_win",
       "label": "On Windows",
       "tick": "win",
-      "indent": 2
+      "indent": 2,
+      "needs": [
+       "pj_coord"
+      ]
      }
     ]
    },
@@ -1742,7 +1753,7 @@
       "label": "Project threads (cloud)",
       "full": "Project threads in the cloud: each a separate cloud session in the project",
       "picks": [
-       "pj_thread_cloud"
+       "pj_coord"
       ],
       "observed": [
        "project-thread@cloud-ccs",
@@ -2181,13 +2192,14 @@
      {
       "id": "wsl_thread",
       "label": "Project thread on device",
-      "full": "A project thread running in WSL: a Claude Code session there, through Remote Control",
+      "full": "A project session in WSL: a Claude Code session there, started from your project (its conversation or one of its threads) through Remote Control",
       "picks": [
        "pj_thread_local_wsl"
       ],
       "observed": [
        "project-session-on-device@wsl"
-      ]
+      ],
+      "caveat": "Seen in real sessions on WSL and Windows. The session record doesn’t say whether the project’s conversation or one of its threads started it."
      },
      {
       "id": "wsl_subagents",
@@ -2763,13 +2775,14 @@
      {
       "id": "win_thread",
       "label": "Project thread on device",
-      "full": "A project thread running on Windows: a Claude Code session there, through Remote Control",
+      "full": "A project session in Windows: a Claude Code session there, started from your project (its conversation or one of its threads) through Remote Control",
       "picks": [
        "pj_thread_local_win"
       ],
       "observed": [
        "project-session-on-device@windows"
-      ]
+      ],
+      "caveat": "Seen in real sessions on WSL and Windows. The session record doesn’t say whether the project’s conversation or one of its threads started it."
      },
      {
       "id": "win_subagents",
@@ -3779,7 +3792,7 @@
  },
  "remoteControl": {
   "title": "Remote Control",
-  "text": "started from a Projects thread (“Work locally”), claude.ai/code or the phone app. Needs the desktop app’s “start sessions here” switch or claude remote-control running here. It runs here, with this machine’s memory. Duet: not documented, not seen.",
+  "text": "started from your project (its conversation or one of its threads: “Work locally”), claude.ai/code or the phone app. Needs the desktop app’s “start sessions here” switch or claude remote-control running here. It runs here, with this machine’s memory. Duet: not documented, not seen.",
   "observed": [
    "observed-memory:cli@wsl:flag.remote_control",
    "observed-memory:desktop-code@wsl:flag.remote_control",

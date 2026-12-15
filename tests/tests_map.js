@@ -842,8 +842,8 @@ function truncationCase(){
     check(cw4.d && cw4.n.length > 0, 'P:CW4a within: tasks in the cloud outside a project are disabled with a note', cw4);
     await q.select('#scope', 'across');
     check(await q.evaluate(() => ['cw_remote_project', 'cw_remote_noproj', 'cw_local_project', 'cw_local_noproj'].every(id => !document.getElementById(id).disabled)), 'P:CW4b across: every task row stays enabled');
-    check(await q.evaluate(() => ['pj_coord', 'pj_thread_cloud', 'pj_thread_local_wsl', 'pj_thread_local_win', 'duet'].every(id => !document.getElementById(id).disabled)), 'P:PJ8a across: the Projects and Duet rows stay enabled');
-    await setPick(q, 'pj_thread_cloud', true);
+    check(await q.evaluate(() => ['pj_coord', 'pj_thread_local_wsl', 'pj_thread_local_win', 'duet'].every(id => !document.getElementById(id).disabled)), 'P:PJ8a across: the Projects and Duet rows stay enabled');
+    await setPick(q, 'pj_coord', true);
     const pa = (await syncOf(q));
     check(pa.all.includes('Instructions for Claude') && !pa.all.includes('Project memory files'), 'P:PJ8b across: the sync summary shows only what crosses projects', pa.ins);
     await q.close();
@@ -934,7 +934,7 @@ function truncationCase(){
   // ---- Projects, Duet, past chats, classic project chats (old PJ1-PJ7, DU, CH1, CP)
   {
     const p = await open();
-    await setPicks(p, ['pj_coord', 'pj_thread_cloud'], 'both');
+    await setPicks(p, ['pj_coord'], 'both');
     const lit = async (col, chip) => chipLit(p, col, chip);
     check(await lit('proj', 'project_memory') && await lit('proj', 'project_instructions') && await lit('cloud', 'project_memory') && await lit('cloud', 'project_instructions')
           && (await p.evaluate(() => MM.data.storeFull.pjmem)).includes('MEMORY.md'), 'P:PJ1 the coordinator and cloud threads reach project memory and project instructions (MEMORY.md index)');
@@ -943,13 +943,82 @@ function truncationCase(){
     let s = await syncOf(p);
     check(s.insText.includes('Project memory files') && s.insText.includes('Project instructions') && s.insText.includes('Instructions for Claude')
           && /CLAUDE\.md.*only in Project threads \(cloud\)/.test(s.sepText), 'P:PJ3 coordinator and cloud threads share project memory and instructions; the repo file is threads-only', {ins: s.ins, sep: s.sep});
-    check(await p.$eval('[data-count-group="proj"]', e => /2/.test(e.textContent)), 'P:PJ4 the Projects group counts 2 picked');
+    check(await p.$eval('[data-count-group="proj"]', e => e.textContent.trim() === '1 picked'), 'P:PJ4 the Projects group counts one row picked, though that row turns on two sessions');
+    check(await p.evaluate(() => document.getElementById('selcount').textContent === '1 picked' && /^1 way picked/.test(document.getElementById('picker-summary').textContent)
+          && document.getElementById('picker-done').textContent === 'Show the map (1 picked)'), 'P:PJ4b the picker count, summary and Show-the-map button say 1 picked after only pj_coord');
+    check(await p.evaluate(() => !document.getElementById('pj_thread_cloud') && !document.querySelector('[data-row="pj_thread_cloud"]')), 'P:PJ4c there is no separate cloud-threads checkbox: one row for the conversation and its cloud threads');
+    check(await cardOn(p, 'proj_conv') && await cardOn(p, 'cloud_threads'), 'P:PJ4d pj_coord lights the Projects column\'s Project conversation card and the cloud column\'s Project threads (cloud) card');
+    check(await p.evaluate(() => MM.contexts().map(c => c.id).sort().join() === 'pj_coord,pj_thread_cloud'), 'P:PJ4e the one row turns on both sessions in the sync summary');
+    await p.click('[data-view="constellation"]');
+    const pjNodes = (await graphNodes(p)).filter(n => n.kind === 'session').map(n => n.id).sort();
+    check(pjNodes.join() === 'cloud_threads,proj_conv', 'P:PJ4f the constellation has both session nodes for the one row', pjNodes);
+    await p.click('[data-view="columns"]');
     await setPick(p, 'pj_thread_local_wsl', true);
     s = await syncOf(p);
     check(await cardOn(p, 'wsl_thread') && !(await p.evaluate(() => !!document.querySelector('#view-columns [data-col="wsl"][data-chip="project_memory"]')))
           && s.notes.some(n => n.includes('but not with its memory files')), 'P:PJ5 a thread on your computer is a Claude Code session there: no project memory chip, and a sync note says it lacks the memory files', s.notes);
     check(/Project memory files[^|]*only in Project conversation \(coordinator\), Project threads \(cloud\)/.test(s.sep.join('|')), 'P:PJ6 project memory is kept separate from threads on your computer', s.sep);
+
+    // the thread rows belong to a project: checking one checks pj_coord, unchecking pj_coord clears them
+    const rowsOn = ids => p.evaluate(ids => ids.map(id => document.getElementById(id).checked), ids);
+    const LOCAL = ['pj_thread_local_wsl', 'pj_thread_local_win'];
+    await setPicks(p, [], 'both');
+    await setPick(p, 'pj_thread_local_wsl', true);
+    check((await rowsOn(['pj_coord', 'pj_thread_local_wsl'])).every(Boolean) && await cardOn(p, 'cloud_threads'),
+          'P:PJ9a checking In WSL (a thread on your computer) checks pj_coord too, and the cloud threads light with it');
+    check(await p.evaluate(() => document.querySelector('[data-count-group="proj"]').textContent.trim() === '2 picked'), 'P:PJ9b the group counts rows: pj_coord and In WSL make 2 picked');
+    await setPick(p, 'pj_thread_local_win', true);
+    await setPick(p, 'pj_coord', false);
+    check((await rowsOn(['pj_coord', ...LOCAL])).every(on => !on) && await p.evaluate(() => MM.state.picks.size === 0),
+          'P:PJ9c unchecking pj_coord unchecks both thread rows, and nothing is left picked');
+    await setPick(p, 'pj_thread_local_win', true);
+    check((await rowsOn(['pj_coord', 'pj_thread_local_win'])).every(Boolean), 'P:PJ9d checking On Windows checks pj_coord too');
+
+    // one session kind per machine: its card says it was started from the project (its conversation or one of its threads), seen on that machine, and that the record does not say which
+    await setPicks(p, ['pj_coord', 'pj_thread_local_wsl'], 'both');
+    check(await cardOn(p, 'wsl_thread') && !(await cardOn(p, 'win_thread')), 'P:PJ10a the WSL row lights its card in the WSL column only');
+    await p.evaluate(() => document.querySelector('#view-columns .scard.on[data-card="wsl_thread"]').click());
+    const hc = await p.evaluate(() => ({text: document.getElementById('dossier').textContent, code: [...document.querySelectorAll('#dossier code')].map(c => c.textContent),
+      caveat: document.querySelectorAll('#dossier .caveat').length}));
+    check(hc.code.includes('project-session-on-device@wsl') && hc.caveat > 0 && /its conversation or one of its threads/.test(hc.text) && /Seen in real sessions on WSL and Windows/.test(hc.text) && /record doesn.t say whether the project.s conversation or one of its threads started it/.test(hc.text),
+          'P:PJ10b the card\'s dossier shows its observed group, says the project\'s conversation or one of its threads started it, and that the record does not say which', hc);
+    await p.keyboard.press('Escape');
+    const rcb = await p.evaluate(() => ({spans: [...document.querySelectorAll('.rcwrap')].map(w => w.dataset.rcSpan), text: (document.querySelector('.rcband') || {}).textContent || ''}));
+    check(rcb.spans.join() === 'wsl' && rcb.text.includes('Work locally'),
+          'P:PJ10c the Remote Control band spans the row\'s computer column and names the Work locally start', rcb);
+    await p.click('[data-view="constellation"]');
+    await p.evaluate(() => MM.graph.settle());
+    const hl = await p.evaluate(() => MM.graph.links().filter(l => l.card === 'wsl_thread').map(l => l.ev + ':' + l.node));
+    check(hl.some(e => e.startsWith('observed:user_claude_md')) && (await graphNodes(p)).some(n => n.kind === 'session' && n.id === 'wsl_thread'),
+          'P:PJ10d the constellation draws the thread session with observed (teal) links', hl);
+    await p.click('[data-view="columns"]');
+
+    // what each session gets, in the sync summary: the thread on your computer gets the project's instructions, not its memory files
+    await setPicks(p, ['pj_coord', 'pj_thread_local_wsl'], 'both');
+    const ctx = await p.evaluate(() => Object.fromEntries(MM.contexts().map(c => [c.id, c.st])));
+    check(ctx.pj_thread_local_wsl.includes('pjins') && !ctx.pj_thread_local_wsl.includes('pjmem') && ctx.pj_thread_local_wsl.includes('wslumd') && ctx.pj_thread_local_wsl.includes('wslauto'),
+          'P:PJ11a the session on your computer lists project instructions, its own computer\'s CLAUDE.md and auto memory, and not project memory', ctx);
+    s = await syncOf(p);
+    const pjMem = s.sep.find(t => t.startsWith('Project memory')) || '';
+    check(s.ins.some(t => t.startsWith('Project instructions')) && pjMem.includes('only in Project conversation') && !pjMem.includes('Project thread in WSL')
+          && s.notes.some(n => n.includes('but not with its memory files')),
+          'P:PJ11b project instructions are in sync across the sessions; project memory stays with the cloud ones; a note says the thread lacks the memory files', {ins: s.ins, pjMem, notes: s.notes});
+
+    // scope lens: the Projects rows keep project instructions, which are project-scoped, so none is disabled under "within"
+    await setPicks(p, [], 'within');
+    const wl = await p.evaluate(() => ['pj_coord', 'pj_thread_local_wsl', 'pj_thread_local_win'].map(id => document.getElementById(id).disabled));
+    check(wl.every(d => !d), 'P:PJ12a within: the Projects rows stay enabled, since their sessions keep project instructions', wl);
+    // the question's rows are read with their heading
+    const aria = await p.evaluate(() => ['pj_thread_local_wsl', 'pj_thread_local_win'].map(id => {
+      const d = document.getElementById(document.getElementById(id).getAttribute('aria-describedby')); return d ? d.textContent : ''; }));
+    check(aria.every(t => /Remote Control/.test(t) && /its conversation or one of its threads/.test(t)), 'P:PJ12b each machine row points at the heading that says how threads reach it (aria-describedby)', aria);
     await p.close();
+
+    const ph = await open({width: 390, height: 844, touch: true, reduce: true});
+    const pa2 = await phoneAudit(ph);
+    check(pa2.overflow <= 0 && pa2.small.length === 0 && await ph.evaluate(() => ['pj_coord', 'pj_thread_local_wsl', 'pj_thread_local_win'].every(id => document.querySelector('label[data-row="' + id + '"]').getBoundingClientRect().height >= 43.5)),
+          'P:PJ13 phone 390px: the Projects rows are 44px targets and nothing scrolls sideways', pa2);
+    await ph.close();
 
     const q = await open();
     await setPicks(q, ['duet', 'ch_standalone']);

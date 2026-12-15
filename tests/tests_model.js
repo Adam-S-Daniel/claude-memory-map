@@ -29,12 +29,12 @@ const COMPOSE_IDS = ['ch_standalone', 'ch_project', 'duet', 'pj_coord', 'pj_thre
 const quoteIds = new Set();
 for (const s of sources.sources) for (const q of s.quotes) quoteIds.add(`${s.id}/${q.id}`);
 
-test('the picker lists 25 unique checkbox ids, with decision 10 applied', () => {
-  assert.equal(ids.length, 25);
+test('the picker lists 24 unique checkbox ids, with decision 10 applied', () => {
+  assert.equal(ids.length, 24);
   assert.equal(new Set(ids).size, ids.length, 'duplicate checkbox ids');
-  for (const gone of ['win_app_rc_wsl', 'rc_phone', 'pj_thread_local', 'subagents', 'duet_chat', 'duet_own'])
+  for (const gone of ['win_app_rc_wsl', 'rc_phone', 'pj_thread_local', 'pj_thread_cloud', 'subagents', 'duet_chat', 'duet_own'])
     assert.ok(!ids.includes(gone), `${gone} should not be a checkbox`);
-  for (const id of ['duet', 'remote_control', 'pj_thread_local_wsl', 'pj_thread_local_win', 'wsl_scripted', 'routines'])
+  for (const id of ['duet', 'remote_control', 'pj_coord', 'pj_thread_local_wsl', 'pj_thread_local_win', 'wsl_scripted', 'routines'])
     assert.ok(ids.includes(id), `${id} is missing`);
 });
 
@@ -180,6 +180,12 @@ test('cards: unique ids, picks are checkbox ids, and evidence for every session 
   // decision 10: one Duet box lights both Duet cards
   assert.deepEqual([...cards.values()].filter(x => (x.card.picks || []).includes('duet')).map(x => x.card.id),
     ['proj_duet_chat', 'proj_duet_own']);
+  // one Projects box lights the project conversation and the cloud threads; the thread rows need that box
+  assert.deepEqual([...cards.values()].filter(x => (x.card.picks || []).includes('pj_coord')).map(x => x.card.id),
+    ['proj_conv', 'cloud_threads']);
+  const rows = Object.fromEntries(model.picker.groups.flatMap(g => g.rows.filter(r => r.id).map(r => [r.id, r])));
+  for (const id of ['pj_thread_local_wsl', 'pj_thread_local_win'])
+    assert.deepEqual(rows[id].needs, ['pj_coord'], `${id} needs the Projects box`);
 });
 
 test('chips: every placement names a known chip, and its reach entries name cards of that column', () => {
@@ -257,4 +263,17 @@ test('setup items, Remote Control and footnotes carry evidence', () => {
 test('the page model holds no session counts: observed data is presence only', () => {
   const text = JSON.stringify({columns: model.columns, chips: model.chips, remoteControl: model.remoteControl});
   assert.ok(!/"(count|sessions_seen|n_sessions|session_count)"/.test(text));
+});
+
+test('a thread on your computer is one session per machine, observed, and its card says the record does not say which of the project conversation or its threads started it', () => {
+  const sess = Object.fromEntries(model.sessions.map(x => [x.id, x]));
+  assert.ok(!model.sessions.some(x => /handoff/.test(x.id)), 'no separate handoff session');
+  for (const id of ['pj_thread_local_wsl', 'pj_thread_local_win'])
+    assert.ok(sess[id].stores.includes('pjins') && !sess[id].stores.includes('pjmem'), `${id}: project instructions yes, project memory no`);
+  for (const [id, group] of [['wsl_thread', 'project-session-on-device@wsl'], ['win_thread', 'project-session-on-device@windows']]) {
+    const card = cards.get(id).card;
+    assert.deepEqual(card.observed, [group]);
+    assert.ok(/its conversation or one of its threads/.test(card.full) && /doesn.t say whether/.test(card.caveat), `${id}: says the project's conversation or one of its threads started it, and that the record does not say which`);
+  }
+  assert.ok(/Work locally/.test(model.remoteControl.text));
 });

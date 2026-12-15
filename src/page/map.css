@@ -69,6 +69,7 @@ body[data-picker=closed] .railbtn .g{transform:none}
 .plat>summary::before{content:'▸';font-family:'MM Glyphs';color:var(--muted);transition:transform .12s}
 .plat[open]>summary::before{transform:rotate(90deg)}
 .psub{font-size:13px;font-style:italic;color:var(--muted);margin:8px 4px 2px 6px}
+.psub.l2{margin-left:14px}
 .prow{display:flex;align-items:flex-start;gap:9px;min-height:44px;padding:9px 8px;border-radius:5px;cursor:pointer;font-size:14.5px;line-height:1.3}
 .prow:hover{background:#F5F1E7}
 .prow:has(input:checked){background:#EEF3EE}

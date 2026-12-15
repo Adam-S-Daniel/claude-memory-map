@@ -106,11 +106,12 @@
     }).join('');
     const sub = '<span class="sw t-' + col.tint + '" aria-hidden="true"></span>' + esc(col.title + ' ' + col.subs.join(' · '));
     const evid = card.observed ? '<p>Observed sessions of this kind: ' + card.observed.map(x => '<code>' + esc(x) + '</code>').join(', ') + '.</p>'
-      : '<p class="inferred"><b>Inferred.</b> ' + esc(card.inferred) + '</p>';
+      : '<p class="inferred"><b>Inferred.</b> ' + esc(card.inferred) + '</p>'
+    const evid2 = evid + (card.caveat ? '<p class="caveat"><b>Caveat.</b> ' + esc(card.caveat) + '</p>' : '');
     return head(GL(esc(card.full)), sub)
       + (MM.cardPicked(card, col) ? '' : '<p class="notpicked">Not among your picks.</p>')
       + '<dl><dt>Memory it touches</dt><dd>' + (byBand || '<p class="notpicked">Nothing in the scope you picked.</p>') + '</dd>'
-      + '<dt>Evidence</dt><dd>' + evid + '</dd></dl>';
+      + '<dt>Evidence</dt><dd>' + evid2 + '</dd></dl>';
   }
 
   function nodeDossier(nodeId) {
@@ -169,7 +170,8 @@
     return head(esc(rc.title), 'Runs on your computer')
       + '<p>' + esc(rc.text) + '</p>'
       + '<dl><dt>Runs on</dt><dd>' + (cols.length ? esc(cols.map(c => c.title + ' ' + c.subs[0]).join(', ')) : '<span class="notpicked">none of your picks</span>') + '</dd>'
-      + '<dt>Evidence</dt><dd>' + MM.evidenceHTML({observed: rc.observed}) + rc.quote.map(MM.quoteHTML).join('') + '</dd></dl>';
+      + '<dt>Evidence</dt><dd>' + MM.evidenceHTML({observed: rc.observed}) + rc.quote.map(MM.quoteHTML).join('')
+      + '</dd></dl>';
   }
 
   MM.dossierHTML = function (target) {

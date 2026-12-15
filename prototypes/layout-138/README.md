@@ -89,6 +89,7 @@ clickable mockups.
     - Don't add a checkbox for subagents or for Duet's own chat unless a reader would pick it.
     - The "desktop app remote-controls WSL" box becomes one "Remote Control" box.
     - Threads on your computer split into "In WSL" and "On Windows".
+    - Projects: one row for the conversation and its cloud threads; the question is whether some threads run on your computer, through Remote Control ("In WSL" / "On Windows": a Claude Code session started from the project, by its conversation or one of its threads). Checking either also checks the project row.
 11. **Evidence:** every new chip, node or edge needs evidence in
     `data/model.json`, meaning an observed key that `tests/tests_model.js`
     checks, a quote in `data/sources.json`, or both. Inferred links say
