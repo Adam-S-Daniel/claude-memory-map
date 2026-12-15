@@ -215,6 +215,12 @@
           "shown": false,
           "backs": "Cloud threads read each repository CLAUDE.md at start",
           "text": "Each cloud thread still reads those CLAUDE.md files from its clone when it starts"
+        },
+        {
+          "id": "repo-added-mid-thread",
+          "shown": true,
+          "backs": "A repository a cloud thread adds to itself mid-task brings no CLAUDE.md at the thread's start",
+          "text": "The clone happens partway through the task, so that repository's CLAUDE.md wasn't there when the thread started."
         }
       ]
     },
