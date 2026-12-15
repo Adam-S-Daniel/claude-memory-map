@@ -2,9 +2,15 @@
 
 A spike exploring how the picker's canonical memory model could be
 *experienced*, drawing on Firefox Lightbeam (living force graph) and Little
-Snitch's Network Monitor (overview + drill-down). Not wired into the build or
-tests; `index.html` is untouched. See `SPEC.md` for the shared canonical data
-model and constraints all three candidates were built against.
+Snitch's Network Monitor (overview + drill-down). See `SPEC.md` for the shared
+canonical data model and constraints all three candidates were built against.
+
+> **Promoted (issues #138 and #126).** The constellation now ships as the map's
+> *Constellation* view, beside the default *Columns* view from `layout-138/`.
+> The page's copy lives in `src/page/constellation.js`, rebuilt on
+> `data/model.json` (no inline `MODEL`), with keyboard navigation, a DOM list
+> equivalent, reduced-motion support and phone gestures. The files here are
+> kept as the record of the spike; they are not built or tested.
 
 ## Candidates
 
@@ -39,7 +45,7 @@ npm run serve                     # then open http://localhost:8000/prototypes/c
 node prototypes/shot.js prototypes/constellation.html   # desktop + mobile PNGs into prototypes/screenshots/
 ```
 
-## If promoted to replace the real picker
+## If promoted to replace the real picker (as written before the promotion)
 
 The prototype trades the generated-Mermaid pipeline for a hand-rolled canvas
 sim, so promotion would mean: extracting the inlined data model so

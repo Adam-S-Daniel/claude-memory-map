@@ -1,8 +1,8 @@
 # Claude Memory Map
 
-**What Claude remembers — an interactive map.** Check the ways you use Claude (chat, Claude Duet, Claude Projects, tasks (formerly Cowork), Claude Code) and a diagram of every memory store assembles live: what gets in, where it lives, and how it comes back out.
+**What Claude remembers — an interactive map.** Check the ways you use Claude (chat, Claude Duet, Claude Projects, tasks (formerly Cowork), Claude Code) and the map assembles live: what each kind of session reads at start, during and after, where each of those memories lives, and what evidence backs every link.
 
-**[Open the picker → `index.html`](./index.html)** (one self-contained file; works from a local clone or GitHub Pages)
+**[Open the map → `index.html`](./index.html)** (one self-contained file; works from a local clone or GitHub Pages)
 
 ## What it answers
 
@@ -16,12 +16,16 @@
 
 ## Features
 
-- **Live composition** — every node and edge is generated at render time from your selection: millions of possible maps from one canonical block set
-- **Sync summary** — above the chart: which stores are in sync across your selection, which are kept separate, and who has what
-- **Scope lens** — filter to memory that crosses projects/repos, stays within one, or both; contexts that can't support the chosen scope disable themselves and say why
+- **Two views of one selection** — *Columns* (the default) lays your sessions out cloud | computer, one column per kind of session, with chips banded by when they reach the session (at start, during, after); *Constellation* draws the same links as a living graph whose shared stores become hubs. The view is kept in the URL (`#view=constellation`); the picker, scope lens, label mode and setup toggle are shared by both
+- **Evidence on every chip and link** — teal chips were seen in a real session (`data/observed-memory.json`, presence only), dashed chips are documented but not yet seen, and anything neither observed nor quoted says "Inferred" and why. Tap a chip or a node for its dossier
+- **"Claude as shipped" / "With my setup"** — off by default; turning it on adds the pink ⚙ chips and nodes that exist only because of one configured setup (hooks, fleet guidance, synced skills)
+- **Sync summary** — above both views: which stores are in sync across your selection, which are kept separate, and who has what
+- **Scope lens** — focus the sync summary and the picker on memory that crosses projects/repos, stays within one, or both; rows that remember nothing in that scope disable themselves and say why (a checked row stays operable)
 - **Brief/Full labels** — compact names with a legend, or self-contained descriptions
+- **Accessible** — every chip is a button; the graph takes keyboard focus (arrows move between nodes, Enter opens, Escape closes) and has a DOM list equivalent ("Show as a list"); reduced motion is honored; text meets WCAG AA
 - **Official terminology throughout** — every store carries Anthropic's shipping name ("Memory from chat history", "Instructions for Claude", "auto memory", "folder instructions", "global instructions"…)
-- **Mobile-friendly** — stacked layout, 44px touch targets, sticky sync summary, fit-width default
+- **Phone-first as much as desktop** — the picker is a collapsible sheet, each column stacks with its own band labels, details open as full-width bottom sheets, the graph pans and pinches, 44px touch targets and no sideways scroll at 360–393px
+- **Self-contained** — no CDN, no network request: fonts (see `src/fonts/LICENSES.md`) and data are inlined
 
 Claude Code on the web (cloud sessions) starts in a fresh task sandbox and does not inherit your laptop's User `CLAUDE.md` or machine-local auto memory. A configured SessionStart hook, such as [`fleet-memory.sh`](https://github.com/Adam-S-Daniel/_agent-guidance/blob/main/.claude/hooks/fleet-memory.sh), can create `~/.claude/CLAUDE.md` before memory assembly, so the same session reads it. That user file lives only in the sandbox and is not synced to your laptop. The map keeps the default store topology; its footnote explains this configured exception.
 
@@ -30,19 +34,26 @@ The repo store shows `CLAUDE.md (repo; AGENTS.md fallback)`. By default, Claude 
 ## Repository layout
 
 ```
-index.html            the picker (build output — fully self-contained)
+index.html            the map (build output — fully self-contained, committed)
 data/
-  model.json          the model's text and evidence: node and edge text (each edge
-                      names the quote, observation or inference behind it), styles,
-                      sync-summary tables, legend; inlined into index.html as MODEL
+  model.json          the model's text and evidence: picker rows, sessions, the
+                      Columns layout (columns, cards, chips and their reach, each
+                      reach naming its observed keys, quotes or inference), homes,
+                      setup items, sync-summary tables, legend; the page slice is
+                      inlined into index.html as MM_DATA
   sources.json        the Anthropic sentences the map quotes (see below)
+  observed-memory.json  presence-only observations the teal chips point at
 src/
-  build_picker3.py    builds index.html (UI shell, checkbox tree, fine print)
-  build_picker2.py    canonical Mermaid block generator, compose() (extracted at build time)
-  generate_suite.py   generates the 8 static diagrams in suite/ from the picker's own compose()
+  build_map.py        builds index.html from src/page/ + data/ + src/fonts/
+  page/               the page: index.html template, map.css, core.js (state,
+                      picker, sync summary, dossier), columns.js, dossier.js,
+                      constellation.js, notes.html (fine print)
+  fonts/              self-hosted WOFF2 fonts and their licenses
+  build_picker2.py    the Mermaid block generator, compose(), kept for the static suite
+  generate_suite.py   generates the static diagrams in suite/ from compose()
 tests/
-  tests_picker.js     puppeteer e2e suite
-  tests_model.js      checks model.json: evidence on every edge, no dead data
+  tests_map.js        puppeteer e2e suite for the map (npm test)
+  tests_model.js      checks model.json: evidence on every chip and edge, no dead data
 scripts/
   dev-server.js       zero-dep dev server: serve + live-reload + auto-rebuild
 suite/                .mermaid sources for those diagrams — a fuller reference set
@@ -54,12 +65,12 @@ suite/                .mermaid sources for those diagrams — a fuller reference
 ## Build & test
 
 ```bash
-python3 src/build_picker3.py     # writes index.html
+npm run build                    # python3 src/build_map.py: writes index.html
 npm install                      # puppeteer-core + chromium for tests
-node tests/tests_picker.js       # puppeteer e2e: behavior, mobile, semantics, regressions
+npm test                         # puppeteer e2e (tests/tests_map.js): views, picker, keyboard, evidence, phones
 ```
 
-Rendering uses Mermaid 11.17.2 from cdnjs at runtime; if the CDN is unreachable the page degrades gracefully and shows the generated Mermaid source instead.
+`index.html` is committed: after changing anything in `src/` or `data/`, rebuild and commit it with the change (CI fails on drift). The page loads nothing from the network. `?demo` preselects a representative selection and `?demo=setup` also turns on "With my setup" (the screenshot and test harnesses use them).
 
 ## Local development & debugging
 
@@ -80,11 +91,11 @@ npm run check:sources    # fetches Anthropic's pages and confirms each cited sen
 ```bash
 npm run test:headed      # visible browser window
 npm run test:debug       # visible + DevTools + 150ms slow-mo per step
-# ad hoc:  HEADED=1 DEVTOOLS=1 SLOWMO=200 node tests/tests_picker.js
-#          CHROMIUM_PATH=/path/to/chrome node tests/tests_picker.js
+# ad hoc:  HEADED=1 DEVTOOLS=1 SLOWMO=200 node tests/tests_map.js
+#          CHROMIUM_PATH=/path/to/chrome node tests/tests_map.js
 ```
 
-**Debug the page:** a zero-dependency dev server serves `index.html` over HTTP (a real origin, not `file://`), re-runs the Python build whenever `src/*.py` changes, and live-reloads:
+**Debug the page:** a zero-dependency dev server serves `index.html` over HTTP (a real origin, not `file://`), re-runs the build whenever `src/*.py`, `src/page/` or `data/*.json` changes, and live-reloads:
 
 ```bash
 npm run dev              # build once, then serve on http://localhost:8000 with watch + reload
@@ -92,7 +103,7 @@ npm run serve            # serve current index.html, no initial build
 # options:  node scripts/dev-server.js --port 9000 --no-build
 ```
 
-On WSL, open the printed URL in your Windows browser — `localhost` is forwarded. Edit a builder in `src/` and save: the server rebuilds `index.html` and the page reloads itself.
+On WSL, open the printed URL in your Windows browser — `localhost` is forwarded. Edit a file in `src/page/` or `data/` and save: the server rebuilds `index.html` and the page reloads itself.
 
 ## Publishing to adamdaniel.ai
 

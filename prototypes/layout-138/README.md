@@ -9,9 +9,9 @@ clickable mockups.
 | File | What it is |
 | --- | --- |
 | `proposed-layout-v16-stock.svg`, `proposed-layout-v16-setup.svg` | The settled drawing, in the "Claude as shipped" and "With my setup" views |
-| `gen_layout.py` | Generator for those SVGs (`SETUP=1` gives the setup view, `OUT=` sets the path). Its `COLS`, `STRIPS`, `BANDS` and `GLYPH` lists are the content source |
+| `gen_layout.py` | Generator for those SVGs (`SETUP=1` gives the setup view, `OUT=` sets the path and is required). Its `COLS`, `STRIPS`, `BANDS` and `GLYPH` lists are the content source |
 | `mockup.html` | Self-contained clickable mockup of the whole page. Switch scenario and stage with the strip at the top, or use `#s=<scenario>&st=<stage>` |
-| `mockup-build/` | The script that built `mockup.html` from the generator and `data/*.json`. Paths in it point at scratch folders |
+| `mockup-build/` | The script that built `mockup.html` from the generator, `data/*.json` and `src/fonts/` (all found relative to the script): `python3 mockup-build/build.py <out.html>` |
 | `MOCKUP-BRIEF.md` | The brief the mockups were made from |
 | `render_svg.js` | Playwright renderer for the SVGs |
 
