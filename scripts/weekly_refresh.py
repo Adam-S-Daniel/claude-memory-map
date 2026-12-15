@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Refresh the observed-memory data and open a pull request when it changes.
+
+Run weekly by a scheduled task on the owner's laptop (wsl-automation's
+run-memory-map-refresh.sh), in a fresh clone of this repository's main:
+
+  1. scripts/fetch_cloud_sessions.py refreshes the cloud session list and
+     transcripts under STATE/cloud (read-only GETs; no model, no tokens);
+  2. scripts/observe_memory.py reruns the collector over every input: the cloud
+     data just fetched, plus the inputs named by the OBSERVE_MEMORY_* variables
+     (local transcripts, the desktop app folder, the claude.ai export, the older
+     cloud extract). The private report goes to STATE; the public, presence-only
+     data/observed-memory.json and the table in docs/observed-memory.md are
+     rewritten in the clone;
+  3. when either public file changed, it commits them on a fresh branch, pushes
+     the branch and opens a pull request against main. It never pushes to main,
+     and opens nothing while an earlier refresh pull request is still open.
+
+Output is one status line with no count, session id, title or path, so the
+task's log carries no personal data. The collector's own output (it prints
+session counts) is discarded.
+
+Exit codes: 0 done (changed or not), 1 a step failed, 2 bad arguments.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+from collections.abc import Callable, Sequence
+from datetime import datetime, timezone
+from pathlib import Path
+
+PUBLIC_FILES = ("data/observed-memory.json", "docs/observed-memory.md")
+BRANCH_PREFIX = "observed-memory/refresh-"
+LABEL = "automated-refresh"
+
+Runner = Callable[[Sequence[str], Path], "subprocess.CompletedProcess[str]"]
+
+
+def run(cmd: Sequence[str], cwd: Path) -> "subprocess.CompletedProcess[str]":
+    """Run a command quietly, never prompting for credentials."""
+    return subprocess.run(
+        list(cmd), cwd=cwd, capture_output=True, text=True, check=False, timeout=3600,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GH_PROMPT_DISABLED": "1"},
+    )
+
+
+def pr_body(fetch_status: str) -> str:
+    return "\n".join([
+        "## TLDR",
+        "",
+        "The weekly refresh reran the observed-memory collector on the owner's laptop and the",
+        "presence-only data changed. This updates `data/observed-memory.json` and the table in",
+        "`docs/observed-memory.md`; review the diff for cells that appeared or went away.",
+        "",
+        "- Cloud fetch: " + fetch_status,
+        "- Opened by wsl-automation's weekly `Memory Map Refresh` task, from a fresh clone of `main`.",
+        "- Presence only: counts, session ids and titles stay in the private report on the laptop.",
+        "",
+        "Part of #136.",
+        "",
+        "<sub>🤖 Opened by a scheduled script on behalf of @Adam-S-Daniel</sub>",
+    ]) + "\n"
+
+
+def fetch_status_line(proc: "subprocess.CompletedProcess[str]") -> str:
+    """The fetch prints one count-free status line; keep only a known prefix."""
+    lines = [ln for ln in (proc.stdout or "").splitlines() if ln.startswith("cloud fetch: ")]
+    if lines:
+        return lines[-1][len("cloud fetch: "):]
+    return "failed (exit " + str(proc.returncode) + ")"
+
+
+def refresh(repo: Path, state: Path, runner: Runner, today: str, dry_run: bool,
+            max_sessions: int) -> tuple[int, str]:
+    py = sys.executable
+    cloud = state / "cloud"
+    cloud.mkdir(parents=True, exist_ok=True)
+
+    fetch = runner([py, "-I", str(repo / "scripts" / "fetch_cloud_sessions.py"),
+                    "--state", str(cloud), "--max-sessions", str(max_sessions)], repo)
+    fetch_status = fetch_status_line(fetch)
+
+    collect_cmd = [py, "-I", str(repo / "scripts" / "observe_memory.py"),
+                   "--public-out", str(repo / PUBLIC_FILES[0]),
+                   "--private-out", str(state / "observed-memory-private.jsonl"),
+                   "--private-counts-out", str(state / "observed-memory-counts-private.json"),
+                   "--update-doc", str(repo / PUBLIC_FILES[1])]
+    if (cloud / "sessions_list.jsonl").is_file():
+        collect_cmd += ["--cloud-session-list", str(cloud / "sessions_list.jsonl")]
+    if (cloud / "transcripts").is_dir():
+        collect_cmd += ["--cloud-transcripts", str(cloud / "transcripts")]
+    collect = runner(collect_cmd, repo)
+    if collect.returncode != 0:
+        return 1, "memory map refresh: collector failed (exit " + str(collect.returncode) + "); cloud fetch " + fetch_status
+
+    status = runner(["git", "status", "--porcelain", "--", *PUBLIC_FILES], repo)
+    if status.returncode != 0:
+        return 1, "memory map refresh: git status failed"
+    if not status.stdout.strip():
+        return 0, "memory map refresh: no change; cloud fetch " + fetch_status
+    if dry_run:
+        return 0, "memory map refresh: changed (dry run, nothing pushed); cloud fetch " + fetch_status
+
+    open_prs = runner(["gh", "pr", "list", "--state", "open", "--search", "head:" + BRANCH_PREFIX,
+                       "--json", "number", "--jq", "length"], repo)
+    if open_prs.returncode != 0:
+        return 1, "memory map refresh: could not list open pull requests"
+    if open_prs.stdout.strip() not in ("", "0"):
+        return 0, "memory map refresh: changed, but an earlier refresh pull request is still open; cloud fetch " + fetch_status
+
+    branch = BRANCH_PREFIX + today
+    steps: list[tuple[str, list[str]]] = [
+        ("create the branch", ["git", "checkout", "-q", "-b", branch]),
+        ("commit", ["git", "commit", "-q", "-m",
+                    "data: weekly observed-memory refresh\n\nPresence only; rerun by the weekly refresh task.",
+                    "--", *PUBLIC_FILES]),
+        ("push the branch", ["git", "push", "-q", "-u", "origin", "HEAD:refs/heads/" + branch]),
+        ("open the pull request", ["gh", "pr", "create", "--base", "main", "--head", branch,
+                                   "--title", "Weekly observed-memory refresh " + today,
+                                   "--body", pr_body(fetch_status)]),
+    ]
+    for what, cmd in steps:
+        if runner(cmd, repo).returncode != 0:
+            return 1, "memory map refresh: could not " + what
+    # Labels and the assignee are best effort; the pull request already exists.
+    runner(["gh", "pr", "edit", branch, "--add-label", LABEL, "--add-assignee", "Adam-S-Daniel"], repo)
+    return 0, "memory map refresh: changed; opened a pull request; cloud fetch " + fetch_status
+
+
+def main(argv: Sequence[str] | None = None, runner: Runner = run,
+         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--state", required=True,
+                        help="private state folder (cloud fetch and private report), outside the repository")
+    parser.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent))
+    parser.add_argument("--max-sessions", type=int, default=400)
+    parser.add_argument("--dry-run", action="store_true", help="collect, but commit, push and open nothing")
+    args = parser.parse_args(argv)
+    repo = Path(args.repo).resolve()
+    state = Path(args.state).expanduser().resolve()
+    if state == repo or repo in state.parents:
+        print("memory map refresh: --state must be outside the repository")
+        return 2
+    rc, line = refresh(repo, state, runner, now().strftime("%Y-%m-%d"), args.dry_run, args.max_sessions)
+    print(line)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
