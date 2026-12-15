@@ -58,6 +58,9 @@ direction TB
   S3["Project memory — one per project
   (a classic project is the same project
   in chat and in tasks · on your account)"]
+  PKN["Project knowledge — files and instructions
+  you add to a project
+  (on your account · searched in that project’s chats)"]
   PRF["Instructions for Claude — Settings → Your Claude
   (older layout: Settings → Account)
   (preferences that apply to every conversation ·
@@ -88,7 +91,9 @@ formerly &quot;Remote - WSL&quot;)"]
 end
 
 C5["Claude Code on the web (cloud sessions)
-(fresh cloud sandbox per task)"]
+(fresh cloud sandbox per task ·
+started from the web, the iOS app
+or the desktop app · routines run this way too)"]
 
 subgraph REPO["Saved with the project’s files"]
   S4["Project notes file — CLAUDE.md
@@ -147,11 +152,12 @@ subgraph CWLOC["On one computer — tasks there"]
   a copy of its memory went with it)"]
 end
 
-C1 -- "saved as you chat, one topic at a time · or when you say “remember this”" --> S2
-S2 -- "relevant topics used in your next chats" --> C1
-C1 -. "searched when you ask about earlier chats" .-> CH
+C1 -- "saved as you chat, one topic at a time · or when you say “remember this” · chats write the memory files (observed)" --> S2
+S2 -- "relevant topics used in your next chats · each chat starts with a snapshot of your profile, preferences and topic list (observed)" --> C1
+C1 -. "searched when you ask about earlier chats (observed)" .-> CH
 C2 -. "searches only that project’s chats" .-> CH
 C2 <-- "saved to the project as you chat · used in that project’s chats" --> S3
+C2 -. "searches the files you added to the project (observed)" .-> PKN
 S2 -- "used alongside the project’s memory, unless “Use account memory” is off" --> C2
 S3 -. "with memory on, Claude can reference it in chats outside of projects too" .-> C1
 SET -. "read, edit or delete a topic · Pause · Reset (also deletes project memories)" .-> S2
@@ -159,8 +165,8 @@ WINSIDE <-- "you write the user file · it jots notes, incl. “remember this”
 WINSIDE <-- "you write it · read at session start" --> S4
 WSLSIDE <-- "you write the user file · it jots notes, incl. “remember this” · all read at session start" --> WSLFS
 WSLSIDE <-- "you write it · read at session start" --> S4
-S4 -- "read at session start" --> C5
-C5 -. "can update it by saving changes to the project" .-> S4
+S4 -- "read at session start (observed)" --> C5
+C5 -. "can update it by saving changes to the project (observed)" .-> S4
 WAPP -. "opens Claude Code on the web (cloud sessions)" .-> C5
 WAPP -. "remote-controls it (Remote Control, /rc) · session + memory stay in WSL (observed)" .-> KW
 PRF -- "applied to every chat" --> CHAT
@@ -172,15 +178,16 @@ C6R <-- "learns from tasks in the project · used in its future tasks and chats"
 CWL <-- "you or Claude writes them · added when a session uses that folder" --> FI
 FI -. "via the Claude Desktop app — only while it's open & the folder is connected" .-> CWR
 CWR -- "the task + files Claude delivers are saved to your account" --> S8
-CWR <-- "one memory across chat and tasks in the cloud · what chat remembers is there for a task · what comes up in a task carries back" --> S2
+CWR <-- "one memory across chat and tasks in the cloud · what chat remembers is there for a task · what comes up in a task carries back · tasks start with the same memory snapshot and write the memory files (observed)" --> S2
+CWR -. "searches your past chats when asked (observed)" .-> CH
 S2 x-. "✕ NOT SHARED — memory from tasks that ran only on your computer stays with those tasks" .-x CWL
 DU <-- "uses and adds to your memory — there from your first message (observed)" --> S2
 DU <-- "keeps some working notes" --> DN
 DU -. "searches your past chats (same toggle)" .-> CH
 DU <-- "runs as a project session: handed the project’s memory, reads and writes its memory folder (observed)" --> PJM
 PJI -- "sent to each new thread and to the project conversation" --> PROJ
-PJC <-- "works from recent messages, recent threads and project memory · saves what you ask it to remember" --> PJM
-PTC <-- "reads MEMORY.md at start, other files when needed · saves notes on its own or when asked" --> PJM
+PJC <-- "works from recent messages, recent threads and project memory · saves what you ask it to remember · handed the memory index, writes the memory folder (observed)" --> PJM
+PTC <-- "reads MEMORY.md at start, other files when needed · saves notes on its own or when asked · handed the memory index, reads and writes the memory folder (observed)" --> PJM
 PTC <-- "reads the files you added · files it produces land here" --> PJF
 S4 -- "each repository’s CLAUDE.md, read at start" --> PTC
 PJC -. "starts threads · sees what they report back, not every step" .-> PTC
@@ -197,7 +204,7 @@ classDef win fill:#FBF0EC,stroke:#B06A4F,stroke-width:1.2px,color:#3D3A34
 classDef mac fill:#EDF1F5,stroke:#5B6B7F,stroke-width:1.2px,color:#3D3A34
 classDef cwloc fill:#F6EFF4,stroke:#8F5C82,stroke-width:1.2px,color:#3D3A34
 class C1,C2,WAPP,K4,K5,KW,KV,C5,C6R,C6L,SET,DU,PJC,PTC,PTL ctx
-class C7R,C7L,S8,DN,PJF,CH quiet
+class C7R,C7L,S8,DN,PJF,CH,PKN quiet
 class S2,S3,PRF,PJM,PJI acct
 class S4 repo
 class W1,W2 wsl
@@ -216,4 +223,4 @@ style REPO fill:#FFFEF9,stroke:#C9A36B,stroke-width:1px,color:#9A6F33
 style WSLFS fill:#FCFEFC,stroke:#A9C2AF,stroke-width:1px,color:#54805C
 style WINFS fill:#FFFBF9,stroke:#D6A893,stroke-width:1px,color:#B06A4F
 style CWLOC fill:#FEFCFE,stroke:#C2A9BB,stroke-width:1px,color:#8F5C82
-linkStyle 26,37 stroke:#B06A4F,color:#B06A4F
+linkStyle 28,39 stroke:#B06A4F,color:#B06A4F
