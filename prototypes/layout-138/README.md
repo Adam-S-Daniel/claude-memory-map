@@ -17,9 +17,24 @@ clickable mockups.
 
 ## Decisions (do not reopen)
 
-1. **Two views with a switch.** The page keeps today's arrow graph, which shows
-   what sessions share, and adds the column grid, which shows when each thing
-   reaches a session. The owner chose "Both, with a switch" on Dec 15 at 12:11 PM ET.
+1. **Two views with a switch: Constellation and Columns.** The owner chose
+   "Constellation + Columns" on Dec 15 at 12:23 PM ET. That reverses his 12:11 PM
+   pick, which would have kept the Mermaid arrow graph.
+   - **Constellation:** `prototypes/constellation.html`, issue 126. It is rebuilt
+     on `data/model.json` (no inline `MODEL`) and regrouped per decision 2. It
+     becomes the graph view, because it shows what is shared and what is kept
+     separate.
+   - **Columns:** the chip grid from `mockup.html`. It shows when each thing
+     reaches a session.
+   - **Mermaid:** the arrow-graph path is retired, along with the cdnjs
+     script. That happens only after the new tests cover what
+     `tests/tests_picker.js` covered.
+   - **Promotion needs (from `prototypes/README.md`):**
+     - the scope lens
+     - brief and full labels
+     - keyboard and screen-reader access (the canvas needs a DOM equivalent)
+     - a rewritten picker test suite
+   - **Issues:** the PR closes #126 and #138 together.
 2. **Grouping, from first principles.**
    - **Top split: where a session runs.** "Runs in Anthropic's cloud" or "Runs on your computer".
    - **Columns: kind of session.**
