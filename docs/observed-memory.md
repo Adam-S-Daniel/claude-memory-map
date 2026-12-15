@@ -17,6 +17,7 @@ asks no model and sends nothing anywhere.
 | A compact extract of cloud session logs | `<dir>/**/<session id>.jsonl[.gz]`, one event per line with a kind `k`: `u` user text, `t` tool call, `h` hook, `c` compaction | tool calls, hooks and injected blocks of sessions that ran in the cloud |
 | The account's cloud session list | one JSON object per line: `id`, `origin_kind`, `environment_kind`, `tags`, `cc_version`, `created_at`, and when present `f.cfg.memory_mode` and `f.chat_project_id` | the surface and the runtime of each cloud session, and the memory features the product switched on for it (tags such as `config:post-turn-memory`). A listed session with no extract still counts, flagged `no_event_extract` |
 | The Claude desktop app's data folder | `local-agent-mode-sessions/**/local_<id>.json` (Cowork) and `claude-code-sessions/**/local_<id>.json` (desktop Code), one metadata file per session | for Cowork, the system prompt the session ran with: whether it carried user preferences, chat memory or a style, the memory rules, and a selected chat Project; for desktop Code, a scheduled task and Remote Control. Each file is folded into the transcript of the same session |
+| An extracted claude.ai data export | the folder holding `conversations.json`, `memories/`, `projects/` and `claude_code_cloud/` (each `claude_code_cloud-NNN.zip` extracted into its own folder, as every part names its file `channel_session_transcripts.json`) | each chat: the blocks injected into it (`injection_source`, such as the chat memory snapshot) and its memory, past-chat search and project-knowledge tool calls; the account's stored memory, chat projects and Projects settings, as flags only; the tool calls of Projects sessions, folded into the cloud session of the same id |
 
 ### Where these inputs come from on the owner's laptop
 
@@ -37,9 +38,9 @@ what they left on disk.
 
 The compact cloud extract and session list the collector reads were written by
 the owner's real-work-impact study from the same sessions API. None of the three
-repositories, and no other folder on the laptop, holds a claude.ai data export
-(`conversations.json`, `projects.json`, `memories.json`), so chat on claude.ai
-has no input yet.
+repositories holds claude.ai chat data. The owner exported it from claude.ai
+(Settings → Privacy → Export data) on Dec 14, 2026; the export is kept on the
+laptop outside the repository and read with `--claude-export`.
 
 The surface rules are vendored from the usage dashboard's collector
 (`Get-SessionSurface` and `Get-CloudKind` in `collector/Timeline.psm1` of
@@ -62,11 +63,12 @@ python3 scripts/observe_memory.py \
   --transcripts desktop-app="/path/to/app-data/local-agent-mode-sessions" \
   --cloud-events "/path/to/cloud/events" \
   --cloud-session-list "/path/to/cloud/sessions_list.jsonl" \
-  --desktop-app-data "/path/to/app-data"
+  --desktop-app-data "/path/to/app-data" \
+  --claude-export "/path/to/extracted-export"
 ```
 
 `OBSERVE_MEMORY_TRANSCRIPTS` (entries separated by `:`), `OBSERVE_MEMORY_CLOUD_EVENTS`,
-`OBSERVE_MEMORY_CLOUD_SESSION_LIST` and `OBSERVE_MEMORY_DESKTOP_APP_DATA` stand in for the flags. With no input the
+`OBSERVE_MEMORY_CLOUD_SESSION_LIST`, `OBSERVE_MEMORY_DESKTOP_APP_DATA` and `OBSERVE_MEMORY_CLAUDE_EXPORT` stand in for the flags. With no input the
 script stops with a message that says which flag is missing. `npm run observe`
 runs the same script. Times are US Eastern (`--tz` changes it). Tests:
 `npm run test:observe`.
@@ -144,7 +146,11 @@ devices, `cloud-sandbox` for the session list's `anthropic_cloud` runtime,
 `remote-control-device` for `bridge`, and `cloud-ccs` for a third runtime kind the
 list calls `ccs`. `duet` is every Duet-labeled session but the owner's own Duet
 chat, which is `duet-own-chat` (the session list tags it
-`config:aibo-owners-own-chat`). `project-session-on-device` is a local transcript whose records
+`config:aibo-owners-own-chat`). `claude-ai` is a conversation from the claude.ai export
+(`claude-ai-chat`, or `claude-ai-task` when it ran with the agent harness), and
+`claude-ai-account` on side `export` is the account's stored data, as flags.
+`projects-unlisted` is a Projects session from the export that is not in the
+session list. `project-session-on-device` is a local transcript whose records
 carry `projectsSession: true`. `entrypoint:sdk-cli` is the CLI run by a script.
 
 ### Surface by store
@@ -157,44 +163,48 @@ It is printed from the public file, and a test fails when the two disagree:
 python3 scripts/observe_memory.py --table-from data/observed-memory.json
 ```
 
-| Surface | Side | User CLAUDE.md | Project CLAUDE.md | Project AGENTS.md | Auto memory index | Auto memory files | Nested CLAUDE.md | SessionStart hook | Hook names CLAUDE.md | Skills listing | Session-context block | Project instructions block | Project-memory block | Project memory tool | Memory tool /channel_private/ | Memory tool /account/ | Project files | Team memory folder |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| cli | windows | L | L | L R W | L | R | L | L | L | L | · | · | · | · | · | · | · | · |
-| cli | wsl | L W | L R W | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · |
-| cloud-from-cli | cloud-sandbox | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-cli | remote-control-device | · | · | · | · | R | · | · | · | · | · | · | · | · | · | · | R | · |
-| cloud-from-desktop | cloud-sandbox | · | · | W | · | · | · | L | L | · | · | · | · | · | · | · | · | · |
-| cloud-from-desktop | remote-control-device | · | · | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-ios | cloud-sandbox | · | R W | R W | · | R | · | L | L | · | · | · | · | · | · | · | · | · |
-| cloud-from-ios | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-ios | remote-control-device | · | · | · | · | R | · | L | L | · | · | · | · | · | · | · | · | · |
-| cloud-from-web | cloud-sandbox | · | · | W | · | R | · | L | L | · | · | · | · | · | · | · | · | · |
-| cloud-from-web | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-web | remote-control-device | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-other | cloud-sandbox | · | · | R W | · | · | · | L | L | · | · | · | · | · | · | · | · | · |
-| cloud-other | remote-control-device | · | · | W | · | R W | · | · | · | · | · | · | · | · | · | · | · | · |
-| cowork | desktop-app | L | · | · | · | · | · | L | L | L | · | · | · | · | · | · | · | · |
-| cowork-remote | cloud-sandbox | · | · | R | · | · | · | L | · | · | · | · | · | · | · | · | · | · |
-| desktop-code | windows | L | L | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · |
-| desktop-code | wsl | L | · | · | L | · | · | · | · | L | · | · | · | · | · | · | · | · |
-| duet | cloud-ccs | · | R | R | · | · | · | · | · | · | L | L | L | · | R W | R W | R W | · |
-| duet | cloud-sandbox | · | · | R | · | · | · | L | L | · | L | L | · | R W | R W | · | R W | R |
-| duet-own-chat | cloud-ccs | · | · | · | · | · | · | · | · | · | L | L | L | R W | R W | R | R W | · |
-| duet-own-chat | cloud-sandbox | · | · | · | · | · | · | L | L | · | L | L | · | R W | · | · | R | · |
-| entrypoint:sdk-cli | windows | L | L | L | L | · | · | L | L | L | · | · | · | · | · | · | · | · |
-| entrypoint:sdk-cli | wsl | L | L R | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · |
-| no-entrypoint | windows | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| no-entrypoint | wsl | L | · | · | L | R W | L | L | L | L | · | · | · | · | · | · | · | · |
-| project-coordinator | cloud-ccs | · | · | · | · | · | · | · | · | · | L | · | L | R W | R W | · | R W | · |
-| project-coordinator | cloud-sandbox | · | · | · | · | · | · | L | · | · | L | · | · | R W | · | · | R | R W |
-| project-session-on-device | windows | L | · | R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · |
-| project-session-on-device | wsl | L | · | R | L | R W | L | L | L | L | · | · | · | · | · | · | R W | R W |
-| project-thread | cloud-ccs | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| project-thread | cloud-sandbox | · | · | R W | · | R W | · | L | L | · | L | L | L | · | R W | · | R W | R W |
-| routine | cloud-sandbox | · | · | · | · | · | · | L | L | · | · | · | · | · | · | · | · | · |
-| subagent | desktop-app | · | · | · | · | · | · | · | · | L | · | · | · | · | · | · | · | · |
-| subagent | windows | L | L R W | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R | · |
-| subagent | wsl | L | L R | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | · | · |
+| Surface | Side | User CLAUDE.md | Project CLAUDE.md | Project AGENTS.md | Auto memory index | Auto memory files | Nested CLAUDE.md | SessionStart hook | Hook names CLAUDE.md | Skills listing | Session-context block | Project instructions block | Project-memory block | Project memory tool | Memory tool /channel_private/ | Memory tool /account/ | Project files | Team memory folder | Chat memory snapshot | Chat memory files | Past-chat search | Chat project knowledge |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| claude-ai-account | export | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| claude-ai-chat | claude-ai | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | L | R W | R | R |
+| claude-ai-task | claude-ai | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | L | R W | R | · |
+| cli | windows | L | L | L R W | L | R | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| cli | wsl | L W | L R W | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
+| cloud-from-cli | cloud-sandbox | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-cli | remote-control-device | · | · | · | · | R | · | · | · | · | · | · | · | · | · | · | R | · | · | · | · | · |
+| cloud-from-desktop | cloud-sandbox | · | · | W | · | · | · | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-desktop | remote-control-device | · | · | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | cloud-sandbox | · | R W | R W | · | R | · | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | remote-control-device | · | · | · | · | R | · | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-web | cloud-sandbox | · | · | W | · | R | · | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-web | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-web | remote-control-device | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-other | cloud-sandbox | · | · | R W | · | · | · | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-other | remote-control-device | · | · | W | · | R W | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cowork | desktop-app | L | · | · | · | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| cowork-remote | cloud-sandbox | · | · | R | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| desktop-code | windows | L | L | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
+| desktop-code | wsl | L | · | · | L | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| duet | cloud-ccs | R | R | R | · | · | · | · | · | · | L | L | L | · | R W | R W | R W | · | · | · | · | · |
+| duet | cloud-sandbox | · | R | R | · | · | · | L | L | · | L | L | · | R W | R W | · | R W | R | · | · | · | · |
+| duet-own-chat | cloud-ccs | · | · | · | · | · | · | · | · | · | L | L | L | R W | R W | R | R W | · | · | · | · | · |
+| duet-own-chat | cloud-sandbox | · | · | · | · | · | · | L | L | · | L | L | · | R W | · | · | R | · | · | · | · | · |
+| entrypoint:sdk-cli | windows | L | L | L | L | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| entrypoint:sdk-cli | wsl | L | L R | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
+| no-entrypoint | windows | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| no-entrypoint | wsl | L | · | · | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| project-coordinator | cloud-ccs | · | · | · | · | · | · | · | · | · | L | · | L | R W | R W | · | R W | · | · | · | · | · |
+| project-coordinator | cloud-sandbox | · | · | · | · | · | · | L | · | · | L | · | · | R W | · | · | R | R W | · | · | · | · |
+| project-session-on-device | windows | L | · | R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
+| project-session-on-device | wsl | L | · | R W | L | R W | L | L | L | L | · | · | · | · | · | · | R W | R W | · | · | · | · |
+| project-thread | cloud-ccs | · | · | · | · | · | · | · | · | · | · | · | · | · | R W | · | R W | · | · | · | · | · |
+| project-thread | cloud-sandbox | · | · | R W | · | R W | · | L | L | · | L | L | L | · | R W | · | R W | R W | · | · | · | · |
+| projects-unlisted | cloud-unknown | R | · | · | · | R W | · | · | · | · | · | · | · | · | R W | R | R W | · | · | · | · | · |
+| routine | cloud-sandbox | · | · | · | · | · | · | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| subagent | desktop-app | · | · | · | · | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| subagent | windows | L | L R W | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
+| subagent | wsl | L | L R | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
 
 ### Where the data contradicts or extends the documented model
 
@@ -329,11 +339,38 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   which is a path for project work to change device memory. Observed: project
   sessions on a device wrote auto memory files.
 
+### (vi) claude.ai chat, tasks and the account, from the export
+
+- **Chat memory is files now, and a snapshot of them is loaded.** Observed: chats
+  were handed a `<user_memory_snapshot>` block on the first turn, holding a
+  profile, a preferences part and a listing of memory files. Observed: chats read
+  and wrote those files with memory tools, edited memory on request
+  (`memory_user_edits`) and were handed a memory-updates block. The account's
+  stored memory holds the same kind of files (a profile, preferences and folders
+  of topics). Inferred: the snapshot's preferences part is the memory's own
+  preferences file, not Instructions for Claude.
+- **Past-chat search** observed in chats and in tasks.
+- **Chat Projects.** Observed: chats searched project knowledge. Observed in the
+  account: chat projects with stored project memory, instructions and files. Not
+  visible: which chat ran in which project, as the export does not link them.
+- **Tasks** (conversations run with the agent harness: an agent listing,
+  deferred tools, Claude Code tool names). Observed: the same memory snapshot,
+  memory file reads and writes, and past-chat search as in chat. Inferred: tasks
+  in the cloud share chat's memory, as the help page says, and the export shows
+  it from the inside.
+- **The older chat summary.** Observed: the account still stores a
+  conversation-memory summary beside the memory files.
+- **Projects (the new system).** Observed in the account: Projects memory files,
+  memory turned on in every project, routines and agents. The export's Projects
+  session transcripts add tool calls to the cloud sessions above: a project
+  thread on `ccs` read and wrote `/channel_private/` and project files.
+
 ### Limits of this evidence
 
 - The system prompt is in no transcript, so anything delivered there (user
-  preferences, chat memory, project instructions in some surfaces) shows as not
-  observed. Cowork is the exception: its session file keeps the prompt.
+  preferences, project instructions in some surfaces) shows as not observed.
+  Cowork is the exception: its session file keeps the prompt. Chat memory is
+  visible because the export keeps the block injected into the first turn.
 - The `instructions` record is recent. Older sessions show no loads at all, so
   "not observed" for a load can mean the record did not exist yet.
 - The cloud extract covers only part of the cloud sessions in the session list and
@@ -345,10 +382,13 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   subagents, cloud sessions from the CLI, web, desktop and iOS apps, Projects
   coordinators and threads, Duet (its own chat and its other sessions),
   routines and remote Cowork sessions.
-- **Not observed, no input on the laptop:** chat on claude.ai and in the mobile
-  apps outside Claude Code (standalone chats and chat Projects), chat memory and
-  the chat history search, and preferences outside Cowork. They need a claude.ai
-  data export, which is not on the laptop. Android: no session in the list
-  came from it.
+- **Observed from the claude.ai export:** chats on claude.ai and conversations
+  run as tasks, with the chat memory snapshot, chat memory files, memory edits,
+  past-chat search and project-knowledge search; the stored account memory,
+  chat project memory and instructions, and Projects memory.
+- **Not observed:** which app a chat ran in. The export has no platform field,
+  so mobile chat cannot be told apart from web or desktop chat. Instructions for
+  Claude outside Cowork: no block in any chat carries them. Android: no cloud
+  session came from it.
 - Presence says a thing happened at least once. It does not say how often or how
   typical it is.

@@ -5,7 +5,7 @@ Reads session transcripts already on this machine and reports, per Claude
 surface, which memory stores each session actually loaded, read or wrote.
 It reads files only: no network, no model, nothing sent anywhere.
 
-Three inputs, all optional but at least one required:
+Four inputs, all optional but at least one required:
 
 * Claude Code transcripts (``<root>/**/*.jsonl``), one root per side:
   ``--transcripts wsl=/path/to/.claude/projects``.
@@ -22,6 +22,15 @@ Three inputs, all optional but at least one required:
   desktop Code sessions (``claude-code-sessions``). Cowork's file holds the
   system prompt the session ran with, which is the one place on the machine
   that shows what the system prompt carried (user preferences, memory rules).
+
+* An extracted claude.ai data export (``--claude-export``): the folder that
+  holds ``conversations.json``, ``memories/``, ``projects/`` and
+  ``claude_code_cloud/``. Each chat becomes a session on side ``claude-ai``
+  (``claude-ai-chat``, or ``claude-ai-task`` when it ran with the agent
+  harness), seen through the blocks injected into it and its tool calls. The
+  account's stored memory, projects and Projects settings become one
+  ``claude-ai-account`` group of flags. The cloud parts' Projects session
+  transcripts add tool calls to the cloud sessions of the same id.
 
 Three outputs:
 
@@ -74,7 +83,7 @@ from multiprocessing import Pool
 from pathlib import Path
 from typing import Any, Iterator
 
-COLLECTOR_VERSION = "0.2.0"
+COLLECTOR_VERSION = "0.3.0"
 SCHEMA_VERSION = 2
 COUNTS_SCHEMA_VERSION = 1
 SUPPRESS_BELOW = 3
@@ -89,6 +98,7 @@ ENV_TRANSCRIPTS = "OBSERVE_MEMORY_TRANSCRIPTS"
 ENV_CLOUD_EVENTS = "OBSERVE_MEMORY_CLOUD_EVENTS"
 ENV_CLOUD_LIST = "OBSERVE_MEMORY_CLOUD_SESSION_LIST"
 ENV_DESKTOP_APP = "OBSERVE_MEMORY_DESKTOP_APP_DATA"
+ENV_CLAUDE_EXPORT = "OBSERVE_MEMORY_CLAUDE_EXPORT"
 
 # Session-list tags that name a memory feature the product turned on for a
 # cloud session, published under a fixed flag name (never the raw tag).
@@ -673,6 +683,182 @@ def merge_metadata(recs: list[Record], meta: list[Record]) -> list[Record]:
     return recs + extra
 
 
+# ---------- claude.ai data export ----------
+
+# Chat tools that touch memory, and the store each one reaches.
+CHAT_MEMORY_TOOLS = {
+    "memory_read": ("chat_memory_files", "read"),
+    "memory_list": ("chat_memory_files", "read"),
+    "memory_write": ("chat_memory_files", "wrote"),
+    "memory_append": ("chat_memory_files", "wrote"),
+    "conversation_search": ("past_chat_search", "read"),
+    "recent_chats": ("past_chat_search", "read"),
+    "project_knowledge_search": ("chat_project_knowledge", "read"),
+}
+# Injected sources and tool names that mark a conversation run with the agent
+# harness (a task) rather than plain chat.
+TASK_INJECTIONS = ("agent_listing", "deferred_tools_delta", "mcp_instructions_delta")
+TASK_TOOLS = ("Bash", "Read", "Write", "Edit", "Agent", "Task", "TaskUpdate", "ToolSearch")
+
+
+def _load_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+
+
+def _chat_tool(rec: Record, name: str, tool_input: object) -> None:
+    base = name.rsplit("__", 1)[-1] if name.startswith("mcp__") else name
+    if base == "memory_user_edits":
+        command = tool_input.get("command") if isinstance(tool_input, dict) else None
+        rec.add("chat_memory_edits", "read" if command == "view" else "wrote")
+    elif base in CHAT_MEMORY_TOOLS:
+        store, mode = CHAT_MEMORY_TOOLS[base]
+        rec.add(store, mode)
+    if name in TASK_TOOLS or name.startswith("mcp__claude-in-chrome__"):
+        rec.flags.add("agent_tools")
+
+
+def scan_conversation(conv: dict[str, Any]) -> Record:
+    """One claude.ai conversation: injected memory blocks and memory tools."""
+    session_id = conv.get("uuid") if isinstance(conv.get("uuid"), str) else ""
+    rec = Record("claude-export-chat", "", session_id, "claude-ai")
+    rec.timestamp = conv.get("created_at") if isinstance(conv.get("created_at"), str) else None
+    for message in conv.get("chat_messages") or []:
+        if not isinstance(message, dict):
+            continue
+        for block in message.get("content") or []:
+            if not isinstance(block, dict):
+                continue
+            kind = block.get("type")
+            if kind == "injected_prompt_block":
+                source = block.get("injection_source")
+                prompt = block.get("prompt") if isinstance(block.get("prompt"), str) else ""
+                if "<user_memory_snapshot" in prompt:
+                    rec.add("chat_memory_snapshot", "loaded")
+                    for part in ("profile", "preferences", "memory_listing"):
+                        if "<" + part in prompt:
+                            rec.flags.add("snapshot_" + part)
+                if "<memory_updates" in prompt:
+                    rec.add("chat_memory_updates", "loaded")
+                if source in TASK_INJECTIONS:
+                    rec.flags.add("agent_harness")
+                if isinstance(source, str):
+                    rec.attachment_types.add(safe_token(source))
+            elif kind == "tool_use" and isinstance(block.get("name"), str):
+                _chat_tool(rec, block["name"], block.get("input"))
+            elif kind == "voice_note":
+                rec.flags.add("voice")
+    rec.surface = "claude-ai-task" if rec.flags & {"agent_harness", "agent_tools"} else "claude-ai-chat"
+    return rec
+
+
+def scan_export_account(root: Path) -> Record:
+    """The account's stored memory, chat projects and Projects settings, as flags."""
+    rec = Record("claude-export-account", str(root), "account", "export")
+    rec.surface = "claude-ai-account"
+    for path in sorted((root / "memories").glob("*.json")):
+        data = _load_json(path)
+        if not isinstance(data, dict):
+            continue
+        if isinstance(data.get("conversations_memory"), str) and data["conversations_memory"].strip():
+            rec.flags.add("account_memory_summary")
+        if any(isinstance(v, str) and v.strip() for v in (data.get("project_memories") or {}).values()):
+            rec.flags.add("chat_project_memory")
+        for item in data.get("memory_files") or []:
+            if isinstance(item, dict) and isinstance(item.get("path"), str):
+                rec.flags.add("chat_memory_files")
+                top = item["path"].strip("/").split("/")[0]
+                if top in ("profile.md", "preferences.md"):
+                    rec.flags.add("chat_memory_file_" + top[: -len(".md")])
+    for path in sorted((root / "projects").glob("*.json")):
+        data = _load_json(path)
+        if not isinstance(data, dict):
+            continue
+        if isinstance(data.get("prompt_template"), str) and data["prompt_template"].strip():
+            rec.flags.add("chat_project_instructions")
+        if data.get("docs"):
+            rec.flags.add("chat_project_docs")
+    cloud = root / "claude_code_cloud"
+    memory_files = _load_json(cloud / "channel_memory_files.json")
+    if isinstance(memory_files, dict) and memory_files.get("claude_code_cloud"):
+        rec.flags.add("projects_memory_files")
+    channels = _load_json(cloud / "channels" / "channels.json")
+    channel_rows = channels.get("claude_code_cloud") if isinstance(channels, dict) else None
+    for channel in channel_rows or []:
+        if isinstance(channel, dict):
+            if channel.get("memory_enabled") is True:
+                rec.flags.add("projects_memory_enabled")
+            if channel.get("memory_sensitive_topic_filter_enabled") is True:
+                rec.flags.add("projects_memory_sensitive_filter")
+    for name, flag in (("routines.json", "routines"), ("agents.json", "agents")):
+        data = _load_json(cloud / name)
+        if isinstance(data, dict) and data.get("claude_code_cloud"):
+            rec.flags.add(flag)
+    return rec
+
+
+def scan_export_transcripts(root: Path) -> list[Record]:
+    """Projects session transcripts from the export's cloud parts: tool calls only.
+
+    The export names every part file ``channel_session_transcripts.json``, so
+    each zip is extracted into its own folder; every copy under ``root`` is read.
+    """
+    by_id: dict[str, Record] = {}
+    for path in sorted(root.rglob("channel_session_transcripts.json")):
+        data = _load_json(path)
+        rows = data.get("claude_code_cloud") if isinstance(data, dict) else None
+        for row in rows or []:
+            if not isinstance(row, dict) or not isinstance(row.get("session_id"), str):
+                continue
+            rec = by_id.get(row["session_id"])
+            if rec is None:
+                rec = by_id[row["session_id"]] = Record("claude-export-cloud", "", row["session_id"], "cloud-unknown")
+            for block in row.get("content") or []:
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "tool_use":
+                    tool_input = block.get("input")
+                    if isinstance(tool_input, str):
+                        try:
+                            tool_input = json.loads(tool_input)
+                        except ValueError:
+                            pass
+                    classify_tool(rec, block.get("name"), tool_input)
+                elif block.get("type") == "text" and row.get("role") == "user":
+                    scan_user_text(rec, block.get("text"))
+    return [by_id[k] for k in sorted(by_id)]
+
+
+def collect_export(root: str, recs: list[Record], listed: dict[str, dict[str, Any]]) -> list[Record]:
+    """Chats and the account record from the export, plus its cloud transcripts
+    folded into the cloud record of the same session (or kept on their own)."""
+    base = Path(root)
+    out = list(recs)
+    conversations = _load_json(base / "conversations.json")
+    for conv in conversations if isinstance(conversations, list) else []:
+        if isinstance(conv, dict):
+            out.append(scan_conversation(conv))
+    out.append(scan_export_account(base))
+    by_id = {r.session_id: r for r in out if r.source in ("cloud-extract", "cloud-list")}
+    for rec in scan_export_transcripts(base):
+        target = by_id.get(rec.session_id)
+        if target is None:
+            apply_cloud_meta(rec, listed.get(rec.session_id))
+            if rec.surface == "cloud-unlisted":
+                # Only Projects (and Duet) sessions are in this file of the export.
+                rec.surface = "projects-unlisted"
+            rec.flags.add("export_transcript")
+            out.append(rec)
+            continue
+        for store, modes in rec.stores.items():
+            target.stores[store].update(modes)
+        target.flags.update(rec.flags | {"export_transcript"})
+        target.flags.discard("no_event_extract")
+    return out
+
+
 # ---------- aggregation ----------
 
 def month_of(timestamp: object, tz: tzinfo) -> str | None:
@@ -823,6 +1009,10 @@ TABLE_STORES = (
     ("memory_tool_account", "Memory tool /account/"),
     ("project_files", "Project files"),
     ("sandbox_team_memory", "Team memory folder"),
+    ("chat_memory_snapshot", "Chat memory snapshot"),
+    ("chat_memory_files", "Chat memory files"),
+    ("past_chat_search", "Past-chat search"),
+    ("chat_project_knowledge", "Chat project knowledge"),
 )
 TABLE_MODES = (("loaded", "L"), ("read", "R"), ("wrote", "W"))
 NOT_OBSERVED = "\u00b7"
@@ -903,7 +1093,7 @@ def load_time_zone(name: str) -> tzinfo:
 
 def collect(
     roots: list[tuple[str, str]], cloud_events: str | None, cloud_list: str | None, tz: tzinfo, jobs: int = 1,
-    desktop_app: str | None = None,
+    desktop_app: str | None = None, claude_export: str | None = None,
 ) -> list[dict[str, Any]]:
     """Per-session dicts, sorted by source, path and session id."""
     transcript_tasks = []
@@ -925,6 +1115,8 @@ def collect(
     recs += [listed_record(session_id, meta) for session_id, meta in sorted(listed.items()) if session_id not in seen]
     if desktop_app:
         recs = merge_metadata(recs, find_desktop_meta(desktop_app))
+    if claude_export:
+        recs = collect_export(claude_export, recs, listed)
     return sorted((r.as_dict(tz) for r in recs), key=lambda r: (r["source"], r["path"], r["session_id"]))
 
 
@@ -939,6 +1131,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--desktop-app-data", default=os.environ.get(ENV_DESKTOP_APP),
                         help="the Claude desktop app's data folder, holding local-agent-mode-sessions and "
                              "claude-code-sessions (or $" + ENV_DESKTOP_APP + ")")
+    parser.add_argument("--claude-export", default=os.environ.get(ENV_CLAUDE_EXPORT),
+                        help="an extracted claude.ai data export folder (or $" + ENV_CLAUDE_EXPORT + ")")
     parser.add_argument("--public-out", default=str(Path(repo_root()) / "data" / "observed-memory.json"),
                         help="the presence-only public file (no counts)")
     parser.add_argument("--private-out", default=default_private_path(),
@@ -976,11 +1170,14 @@ def main(argv: list[str] | None = None) -> int:
     if not values and os.environ.get(ENV_TRANSCRIPTS):
         values = [v for v in os.environ[ENV_TRANSCRIPTS].split(os.pathsep) if v]
     roots = parse_roots(values)
-    if not roots and not args.cloud_events and not args.cloud_session_list and not args.desktop_app_data:
+    if not (roots or args.cloud_events or args.cloud_session_list or args.desktop_app_data or args.claude_export):
         raise SystemExit(
             "observe_memory: no input. Give --transcripts SIDE=PATH (or $" + ENV_TRANSCRIPTS
             + "), --cloud-events DIR (or $" + ENV_CLOUD_EVENTS + "), --cloud-session-list FILE (or $"
-            + ENV_CLOUD_LIST + ") and/or --desktop-app-data DIR (or $" + ENV_DESKTOP_APP + ").")
+            + ENV_CLOUD_LIST + "), --desktop-app-data DIR (or $" + ENV_DESKTOP_APP + ") and/or --claude-export DIR (or $"
+            + ENV_CLAUDE_EXPORT + ").")
+    if args.claude_export and not (Path(args.claude_export) / "conversations.json").is_file():
+        raise SystemExit("observe_memory: --claude-export must be an extracted export folder holding conversations.json")
     if args.desktop_app_data and not Path(args.desktop_app_data).is_dir():
         raise SystemExit("observe_memory: --desktop-app-data is not a directory")
     if args.cloud_events and not Path(args.cloud_events).is_dir():
@@ -995,7 +1192,8 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("observe_memory: the counts are private; --private-counts-out must be outside the repository")
 
     tz = load_time_zone(args.tz)
-    records = collect(roots, args.cloud_events, args.cloud_session_list, tz, args.jobs, args.desktop_app_data)
+    records = collect(roots, args.cloud_events, args.cloud_session_list, tz, args.jobs, args.desktop_app_data,
+                      args.claude_export)
 
     Path(private).parent.mkdir(parents=True, exist_ok=True)
     with Path(private).open("w", encoding="utf-8") as handle:

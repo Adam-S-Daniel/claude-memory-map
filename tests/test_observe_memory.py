@@ -243,6 +243,97 @@ class DesktopMetadata(unittest.TestCase):
             self.assertNotIn(leak, text)
 
 
+class ClaudeExport(unittest.TestCase):
+    def layout(self, tmp: str) -> str:
+        root = os.path.join(tmp, "export")
+        snapshot = ("<system-reminder><user_memory_snapshot version=\"1\"><profile>likes example.com</profile>"
+                    "<preferences>short</preferences><memory_listing>/topics/a.md</memory_listing>"
+                    "</user_memory_snapshot></system-reminder>")
+        chat = {"uuid": "conv-chat", "created_at": "2026-12-01T12:00:00Z", "chat_messages": [
+            {"sender": "human", "content": [
+                {"type": "injected_prompt_block", "injection_source": "memory_block_head", "prompt": snapshot},
+                {"type": "text", "text": "what did we say about example.com"}]},
+            {"sender": "assistant", "content": [
+                {"type": "tool_use", "name": "conversation_search", "input": {"query": "example"}},
+                {"type": "tool_use", "name": "memory_user_edits", "input": {"command": "add", "control": "x"}},
+                {"type": "tool_use", "name": "mcp__memory__memory_append", "input": {"path": "/topics/a.md"}},
+                {"type": "tool_use", "name": "project_knowledge_search", "input": {"query": "x"}}]}]}
+        task = {"uuid": "conv-task", "chat_messages": [
+            {"sender": "human", "content": [
+                {"type": "injected_prompt_block", "injection_source": "agent_listing", "prompt": "agents"},
+                {"type": "voice_note", "title": "t", "text": "secret words"}]},
+            {"sender": "assistant", "content": [{"type": "tool_use", "name": "memory_read", "input": {"path": "/profile.md"}}]}]}
+        os.makedirs(os.path.join(root, "memories"))
+        os.makedirs(os.path.join(root, "projects"))
+        os.makedirs(os.path.join(root, "claude_code_cloud", "channels"))
+        os.makedirs(os.path.join(root, "part-1", "claude_code_cloud"))
+        files = {
+            "conversations.json": [chat, task],
+            "memories/acct.json": {"conversations_memory": "Works on example.com", "project_memories": {"p": "notes"},
+                                   "memory_files": [{"path": "/profile.md", "content": "x"}, {"path": "/topics/a.md", "content": "y"}]},
+            "projects/p.json": {"uuid": "p", "prompt_template": "Be brief.", "docs": []},
+            "claude_code_cloud/channel_memory_files.json": {"claude_code_cloud": [{"path": "/MEMORY.md", "content": "z"}]},
+            "claude_code_cloud/channels/channels.json": {"claude_code_cloud": [{"memory_enabled": True, "memory_sensitive_topic_filter_enabled": False}]},
+            "part-1/claude_code_cloud/channel_session_transcripts.json": {"claude_code_cloud": [
+                {"session_id": "cse_listed", "role": "assistant", "content": [
+                    {"type": "tool_use", "name": "Write", "input": json.dumps({"file_path": "/mnt/project-files/a.md"})}]},
+                {"session_id": "cse_new", "role": "assistant", "content": [
+                    {"type": "tool_use", "name": "mcp__hearthbot__read_memory", "input": "{}"}]}]},
+        }
+        for name, data in files.items():
+            with open(os.path.join(root, name), "w", encoding="utf-8") as handle:
+                json.dump(data, handle)
+        return root
+
+    def test_chats_account_and_cloud_transcripts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.layout(tmp)
+            listing = os.path.join(tmp, "sessions_list.jsonl")
+            write_jsonl(listing, [{"id": "cse_listed", "tags": ["hearth-thread"], "origin_kind": "claude-in-hearth",
+                                   "environment_kind": "anthropic_cloud"}])
+            records = om.collect([], None, listing, timezone.utc, claude_export=root)
+        by_id = {r["session_id"]: r for r in records}
+        chat = by_id["conv-chat"]
+        self.assertEqual((chat["surface"], chat["side"]), ("claude-ai-chat", "claude-ai"))
+        self.assertEqual(chat["stores"], {"chat_memory_edits": ["wrote"], "chat_memory_files": ["wrote"],
+                                          "chat_memory_snapshot": ["loaded"], "chat_project_knowledge": ["read"],
+                                          "past_chat_search": ["read"]})
+        self.assertEqual(chat["flags"], ["snapshot_memory_listing", "snapshot_preferences", "snapshot_profile"])
+        task = by_id["conv-task"]
+        self.assertEqual(task["surface"], "claude-ai-task")
+        self.assertEqual(task["stores"], {"chat_memory_files": ["read"]})
+        self.assertIn("voice", task["flags"])
+        account = by_id["account"]
+        self.assertEqual(account["flags"], ["account_memory_summary", "chat_memory_file_profile", "chat_memory_files",
+                                            "chat_project_instructions", "chat_project_memory", "projects_memory_enabled",
+                                            "projects_memory_files"])
+        listed = by_id["cse_listed"]
+        self.assertEqual((listed["source"], listed["surface"]), ("cloud-list", "project-thread"))
+        self.assertEqual(listed["stores"], {"project_files": ["wrote"]})
+        self.assertEqual(listed["flags"], ["export_transcript"])
+        self.assertEqual(by_id["cse_new"]["stores"], {"project_memory_tool": ["read"]})
+        self.assertEqual(by_id["cse_new"]["surface"], "projects-unlisted")
+
+    def test_no_export_text_reaches_the_public_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.layout(tmp)
+            public = os.path.join(tmp, "out", "public.json")
+            state = os.path.join(tmp, "state")
+            self.assertEqual(om.main(["--claude-export", root, "--public-out", public, "--jobs", "1",
+                                      "--private-out", os.path.join(state, "p.jsonl"),
+                                      "--private-counts-out", os.path.join(state, "c.json")]), 0)
+            with open(public, encoding="utf-8") as handle:
+                text = handle.read()
+        for leak in ("example", "secret", "Be brief", "conv-", "cse_", "/topics", "notes"):
+            self.assertNotIn(leak, text)
+
+    def test_a_folder_without_conversations_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(SystemExit) as raised:
+                om.main(["--claude-export", tmp, "--public-out", os.path.join(tmp, "p.json")])
+            self.assertIn("conversations.json", str(raised.exception))
+
+
 class PublicAggregate(unittest.TestCase):
     def run_cli(self, tmp: str, sessions: int = 4, jobs: int = 1) -> tuple[str, str, str]:
         root = os.path.join(tmp, "projects")
