@@ -12,6 +12,7 @@ import re
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from collections.abc import Sequence
 from datetime import timezone
 from typing import Any
@@ -332,6 +333,40 @@ class ClaudeExport(unittest.TestCase):
             with self.assertRaises(SystemExit) as raised:
                 om.main(["--claude-export", tmp, "--public-out", os.path.join(tmp, "p.json")])
             self.assertIn("conversations.json", str(raised.exception))
+
+
+class CloudTranscripts(unittest.TestCase):
+    def test_api_transcripts_are_classified_by_the_list_and_merged_with_the_extract(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            listing = os.path.join(tmp, "sessions_list.jsonl")
+            write_jsonl(listing, [{"id": "cse_a", "tags": ["hearth-thread"], "origin_kind": "claude-in-hearth",
+                                   "environment_kind": "anthropic_cloud"}])
+            files = [{"type": "User", "path": "/root/.claude/CLAUDE.md", "content": "x"}]
+            write_jsonl(os.path.join(tmp, "transcripts", "cse_a.jsonl"),
+                        transcript_rows(extra=[{"type": "attachment", "attachment": {"type": "instructions", "files": files}}]))
+            write_jsonl(os.path.join(tmp, "events", "cse_a.jsonl"), [{"k": "c"}])
+            write_jsonl(os.path.join(tmp, "transcripts", "cse_new.jsonl"), transcript_rows())
+            records = om.collect([], os.path.join(tmp, "events"), listing, timezone.utc,
+                                 cloud_transcripts=os.path.join(tmp, "transcripts"))
+        by_id = {r["session_id"]: r for r in records}
+        self.assertEqual(sorted(by_id), ["cse_a", "cse_new"])
+        self.assertEqual((by_id["cse_a"]["source"], by_id["cse_a"]["surface"], by_id["cse_a"]["side"]),
+                         ("cloud-transcript", "project-thread", "cloud-sandbox"))
+        self.assertEqual(by_id["cse_a"]["stores"]["user_claude_md"], ["loaded"])
+        self.assertIn("compaction", by_id["cse_a"]["flags"])
+        self.assertEqual(by_id["cse_new"]["surface"], "cloud-unlisted")
+
+    def test_update_doc_rewrites_only_between_the_markers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = Path(tmp) / "page.md"
+            doc.write_text("before\n" + om.TABLE_START + "\nold\n" + om.TABLE_END + "\nafter\n", encoding="utf-8")
+            om.update_doc(doc, "| new |")
+            om.update_doc(doc, "| new |")
+            self.assertEqual(doc.read_text(encoding="utf-8"),
+                             "before\n" + om.TABLE_START + "\n| new |\n" + om.TABLE_END + "\nafter\n")
+            doc.write_text("no markers", encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                om.update_doc(doc, "| new |")
 
 
 class PublicAggregate(unittest.TestCase):

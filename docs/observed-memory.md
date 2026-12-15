@@ -16,8 +16,35 @@ asks no model and sends nothing anywhere.
 | Claude Code transcripts | `<root>/**/*.jsonl`, one root per side (`wsl`, `windows`, `linux`, `macos`, `desktop-app`) | the `entrypoint`, the version, `instructions` attachments (each file the harness loaded, with its type: User, Project, AutoMem, Local), `nested_memory`, `skill_listing` and hook attachments, tool calls, compaction and Remote Control records |
 | A compact extract of cloud session logs | `<dir>/**/<session id>.jsonl[.gz]`, one event per line with a kind `k`: `u` user text, `t` tool call, `h` hook, `c` compaction | tool calls, hooks and injected blocks of sessions that ran in the cloud |
 | The account's cloud session list | one JSON object per line: `id`, `origin_kind`, `environment_kind`, `tags`, `cc_version`, `created_at`, and when present `f.cfg.memory_mode` and `f.chat_project_id` | the surface and the runtime of each cloud session, and the memory features the product switched on for it (tags such as `config:post-turn-memory`). A listed session with no extract still counts, flagged `no_event_extract` |
+| Cloud session transcripts from the sessions API | `<dir>/<session id>.jsonl`, the session's `teleport-events` payloads, as [`scripts/fetch_cloud_sessions.py`](../scripts/fetch_cloud_sessions.py) writes them | the same records as a local transcript (`instructions` attachments included), classified by the session list; merged with the compact extract's record of the same session |
 | The Claude desktop app's data folder | `local-agent-mode-sessions/**/local_<id>.json` (Cowork) and `claude-code-sessions/**/local_<id>.json` (desktop Code), one metadata file per session | for Cowork, the system prompt the session ran with: whether it carried user preferences, chat memory or a style, the memory rules, and a selected chat Project; for desktop Code, a scheduled task and Remote Control. Each file is folded into the transcript of the same session |
 | An extracted claude.ai data export | the folder holding `conversations.json`, `memories/`, `projects/` and `claude_code_cloud/` (each `claude_code_cloud-NNN.zip` extracted into its own folder, as every part names its file `channel_session_transcripts.json`) | each chat: the blocks injected into it (`injection_source`, such as the chat memory snapshot) and its memory, past-chat search and project-knowledge tool calls; the account's stored memory, chat projects and Projects settings, as flags only; the tool calls of Projects sessions, folded into the cloud session of the same id |
+
+### Fetching the cloud sessions, and the weekly refresh
+
+```bash
+python3 scripts/fetch_cloud_sessions.py --state "$state/cloud"
+```
+
+writes `sessions_list.jsonl` and `transcripts/` for the two flags above. It only
+sends GET requests to the Claude Code sessions API (the reads ai-usage-dashboard
+already makes), so it runs no model and uses no tokens or plan allowance. It
+reads the existing Claude Code login and never refreshes it, fetches only
+sessions that changed since its last run (at most `--max-sessions` a run),
+waits out an HTTP 429 and prints one status line with no count or id.
+
+It lists sessions with the four queries ai-usage-dashboard makes (the default
+listing leaves out Projects, Cowork and routine sessions) and keeps the rows of
+earlier runs for sessions the service no longer lists.
+
+[`scripts/weekly_refresh.py`](../scripts/weekly_refresh.py) chains the fetch, the
+collector (every other input from the `OBSERVE_MEMORY_*` variables) and
+`--update-doc`; when the public file or the table changes it commits them on a
+fresh `observed-memory/refresh-<date>` branch and opens a pull request against
+`main`, unless an earlier refresh pull request is still open. It prints one
+status line with no count or id. A weekly scheduled task on the owner's laptop,
+in [wsl-automation](https://github.com/Adam-S-Daniel/wsl-automation), runs it in
+a fresh clone of `main`.
 
 ### Where these inputs come from on the owner's laptop
 
@@ -64,11 +91,14 @@ python3 scripts/observe_memory.py \
   --cloud-events "/path/to/cloud/events" \
   --cloud-session-list "/path/to/cloud/sessions_list.jsonl" \
   --desktop-app-data "/path/to/app-data" \
-  --claude-export "/path/to/extracted-export"
+  --claude-export "/path/to/extracted-export" \
+  --cloud-transcripts "$state/cloud/transcripts" \
+  --update-doc docs/observed-memory.md
 ```
 
 `OBSERVE_MEMORY_TRANSCRIPTS` (entries separated by `:`), `OBSERVE_MEMORY_CLOUD_EVENTS`,
-`OBSERVE_MEMORY_CLOUD_SESSION_LIST`, `OBSERVE_MEMORY_DESKTOP_APP_DATA` and `OBSERVE_MEMORY_CLAUDE_EXPORT` stand in for the flags. With no input the
+`OBSERVE_MEMORY_CLOUD_SESSION_LIST`, `OBSERVE_MEMORY_DESKTOP_APP_DATA`, `OBSERVE_MEMORY_CLAUDE_EXPORT` and `OBSERVE_MEMORY_CLOUD_TRANSCRIPTS` stand in for the flags.
+`--update-doc` rewrites the table between the `observed-table` markers below. With no input the
 script stops with a message that says which flag is missing. `npm run observe`
 runs the same script. Times are US Eastern (`--tz` changes it). Tests:
 `npm run test:observe`.
@@ -163,6 +193,7 @@ It is printed from the public file, and a test fails when the two disagree:
 python3 scripts/observe_memory.py --table-from data/observed-memory.json
 ```
 
+<!-- observed-table:start -->
 | Surface | Side | User CLAUDE.md | Project CLAUDE.md | Project AGENTS.md | Auto memory index | Auto memory files | Nested CLAUDE.md | SessionStart hook | Hook names CLAUDE.md | Skills listing | Session-context block | Project instructions block | Project-memory block | Project memory tool | Memory tool /channel_private/ | Memory tool /account/ | Project files | Team memory folder | Chat memory snapshot | Chat memory files | Past-chat search | Chat project knowledge |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | claude-ai-account | export | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
@@ -205,6 +236,7 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | subagent | desktop-app | · | · | · | · | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | windows | L | L R W | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
 | subagent | wsl | L | L R | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
+<!-- observed-table:end -->
 
 ### Where the data contradicts or extends the documented model
 

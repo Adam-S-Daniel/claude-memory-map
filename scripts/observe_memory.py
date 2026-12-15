@@ -5,7 +5,7 @@ Reads session transcripts already on this machine and reports, per Claude
 surface, which memory stores each session actually loaded, read or wrote.
 It reads files only: no network, no model, nothing sent anywhere.
 
-Four inputs, all optional but at least one required:
+Five inputs, all optional but at least one required:
 
 * Claude Code transcripts (``<root>/**/*.jsonl``), one root per side:
   ``--transcripts wsl=/path/to/.claude/projects``.
@@ -17,6 +17,11 @@ Four inputs, all optional but at least one required:
   ``created_at``, and the optional ``f.cfg.memory_mode`` and
   ``f.chat_project_id``). A listed session with no extract still counts: its
   tags say which memory features the product switched on for it.
+* Cloud session transcripts (``--cloud-transcripts``): ``<dir>/<session id>.jsonl``
+  in the Claude Code transcript shape, as ``fetch_cloud_sessions.py`` writes
+  them from the sessions API. They are scanned like a local transcript and
+  classified by the session list; where the compact extract has the same
+  session, the two are merged.
 * The Claude desktop app's own data folder (``--desktop-app-data``): the
   per-session metadata files of Cowork (``local-agent-mode-sessions``) and of
   desktop Code sessions (``claude-code-sessions``). Cowork's file holds the
@@ -83,7 +88,7 @@ from multiprocessing import Pool
 from pathlib import Path
 from typing import Any, Iterator
 
-COLLECTOR_VERSION = "0.3.0"
+COLLECTOR_VERSION = "0.4.0"
 SCHEMA_VERSION = 2
 COUNTS_SCHEMA_VERSION = 1
 SUPPRESS_BELOW = 3
@@ -99,6 +104,9 @@ ENV_CLOUD_EVENTS = "OBSERVE_MEMORY_CLOUD_EVENTS"
 ENV_CLOUD_LIST = "OBSERVE_MEMORY_CLOUD_SESSION_LIST"
 ENV_DESKTOP_APP = "OBSERVE_MEMORY_DESKTOP_APP_DATA"
 ENV_CLAUDE_EXPORT = "OBSERVE_MEMORY_CLAUDE_EXPORT"
+ENV_CLOUD_TRANSCRIPTS = "OBSERVE_MEMORY_CLOUD_TRANSCRIPTS"
+TABLE_START = "<!-- observed-table:start -->"
+TABLE_END = "<!-- observed-table:end -->"
 
 # Session-list tags that name a memory feature the product turned on for a
 # cloud session, published under a fixed flag name (never the raw tag).
@@ -841,7 +849,7 @@ def collect_export(root: str, recs: list[Record], listed: dict[str, dict[str, An
         if isinstance(conv, dict):
             out.append(scan_conversation(conv))
     out.append(scan_export_account(base))
-    by_id = {r.session_id: r for r in out if r.source in ("cloud-extract", "cloud-list")}
+    by_id = {r.session_id: r for r in out if r.source in ("cloud-extract", "cloud-list", "cloud-transcript")}
     for rec in scan_export_transcripts(base):
         target = by_id.get(rec.session_id)
         if target is None:
@@ -1037,6 +1045,16 @@ def markdown_table(public: dict[str, Any]) -> str:
     return "\n".join(rows)
 
 
+def update_doc(path: Path, table: str) -> None:
+    """Replace the text between the observed-table markers with ``table``."""
+    text = path.read_text(encoding="utf-8")
+    start, end = text.find(TABLE_START), text.find(TABLE_END)
+    if start < 0 or end < start:
+        raise SystemExit("observe_memory: " + path.name + " has no observed-table markers")
+    head = text[: start + len(TABLE_START)]
+    path.write_text(head + "\n" + table + "\n" + text[end:], encoding="utf-8")
+
+
 # ---------- command line ----------
 
 def parse_roots(values: list[str]) -> list[tuple[str, str]]:
@@ -1091,9 +1109,33 @@ def load_time_zone(name: str) -> tzinfo:
         raise SystemExit("observe_memory: time zone '" + name + "' is not available on this machine") from None
 
 
+def scan_cloud_transcript(task: tuple[str, dict[str, Any] | None]) -> Record:
+    """A cloud session's transcript from the sessions API, classified by the list."""
+    path, meta = task
+    rec = scan_transcript((path, "cloud-unknown"))
+    rec.source = "cloud-transcript"
+    apply_cloud_meta(rec, meta)
+    return rec
+
+
+def merge_same_session(recs: list[Record]) -> list[Record]:
+    """Fold a compact-extract record into the cloud transcript of the same session."""
+    transcripts = {r.session_id: r for r in recs if r.source == "cloud-transcript"}
+    out = []
+    for rec in recs:
+        target = transcripts.get(rec.session_id) if rec.source == "cloud-extract" else None
+        if target is None:
+            out.append(rec)
+            continue
+        for store, modes in rec.stores.items():
+            target.stores[store].update(modes)
+        target.flags.update(rec.flags)
+    return out
+
+
 def collect(
     roots: list[tuple[str, str]], cloud_events: str | None, cloud_list: str | None, tz: tzinfo, jobs: int = 1,
-    desktop_app: str | None = None, claude_export: str | None = None,
+    desktop_app: str | None = None, claude_export: str | None = None, cloud_transcripts: str | None = None,
 ) -> list[dict[str, Any]]:
     """Per-session dicts, sorted by source, path and session id."""
     transcript_tasks = []
@@ -1106,12 +1148,19 @@ def collect(
         session_id = Path(path).name.split(".jsonl")[0]
         seen.add(session_id)
         cloud_tasks.append((path, listed.get(session_id)))
+    api_tasks = []
+    for path in sorted(Path(cloud_transcripts).glob("*.jsonl")) if cloud_transcripts else []:
+        seen.add(path.stem)
+        api_tasks.append((str(path), listed.get(path.stem)))
     if jobs > 1:
         with Pool(jobs) as pool:
             recs = pool.map(scan_transcript, transcript_tasks, chunksize=16)
             recs += pool.map(scan_cloud_events, cloud_tasks, chunksize=16)
+            recs += pool.map(scan_cloud_transcript, api_tasks, chunksize=16)
     else:
         recs = [scan_transcript(t) for t in transcript_tasks] + [scan_cloud_events(t) for t in cloud_tasks]
+        recs += [scan_cloud_transcript(t) for t in api_tasks]
+    recs = merge_same_session(recs)
     recs += [listed_record(session_id, meta) for session_id, meta in sorted(listed.items()) if session_id not in seen]
     if desktop_app:
         recs = merge_metadata(recs, find_desktop_meta(desktop_app))
@@ -1131,6 +1180,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--desktop-app-data", default=os.environ.get(ENV_DESKTOP_APP),
                         help="the Claude desktop app's data folder, holding local-agent-mode-sessions and "
                              "claude-code-sessions (or $" + ENV_DESKTOP_APP + ")")
+    parser.add_argument("--cloud-transcripts", default=os.environ.get(ENV_CLOUD_TRANSCRIPTS),
+                        help="folder of cloud session transcripts from fetch_cloud_sessions.py (or $"
+                             + ENV_CLOUD_TRANSCRIPTS + ")")
+    parser.add_argument("--update-doc", metavar="MARKDOWN", default=None,
+                        help="rewrite the findings table between the observed-table markers in this file")
     parser.add_argument("--claude-export", default=os.environ.get(ENV_CLAUDE_EXPORT),
                         help="an extracted claude.ai data export folder (or $" + ENV_CLAUDE_EXPORT + ")")
     parser.add_argument("--public-out", default=str(Path(repo_root()) / "data" / "observed-memory.json"),
@@ -1152,7 +1206,10 @@ def main(argv: list[str] | None = None) -> int:
             public = json.loads(Path(args.table_from).read_text(encoding="utf-8"))
         except (OSError, ValueError) as err:
             raise SystemExit("observe_memory: cannot read --table-from: " + str(err)) from None
-        print(markdown_table(public))
+        if args.update_doc:
+            update_doc(Path(args.update_doc), markdown_table(public))
+        else:
+            print(markdown_table(public))
         return 0
 
     if args.presence_from:
@@ -1170,12 +1227,15 @@ def main(argv: list[str] | None = None) -> int:
     if not values and os.environ.get(ENV_TRANSCRIPTS):
         values = [v for v in os.environ[ENV_TRANSCRIPTS].split(os.pathsep) if v]
     roots = parse_roots(values)
-    if not (roots or args.cloud_events or args.cloud_session_list or args.desktop_app_data or args.claude_export):
+    if not (roots or args.cloud_events or args.cloud_session_list or args.desktop_app_data or args.claude_export
+            or args.cloud_transcripts):
         raise SystemExit(
             "observe_memory: no input. Give --transcripts SIDE=PATH (or $" + ENV_TRANSCRIPTS
             + "), --cloud-events DIR (or $" + ENV_CLOUD_EVENTS + "), --cloud-session-list FILE (or $"
             + ENV_CLOUD_LIST + "), --desktop-app-data DIR (or $" + ENV_DESKTOP_APP + ") and/or --claude-export DIR (or $"
-            + ENV_CLAUDE_EXPORT + ").")
+            + ENV_CLAUDE_EXPORT + ") and/or --cloud-transcripts DIR (or $" + ENV_CLOUD_TRANSCRIPTS + ").")
+    if args.cloud_transcripts and not Path(args.cloud_transcripts).is_dir():
+        raise SystemExit("observe_memory: --cloud-transcripts is not a directory")
     if args.claude_export and not (Path(args.claude_export) / "conversations.json").is_file():
         raise SystemExit("observe_memory: --claude-export must be an extracted export folder holding conversations.json")
     if args.desktop_app_data and not Path(args.desktop_app_data).is_dir():
@@ -1193,7 +1253,7 @@ def main(argv: list[str] | None = None) -> int:
 
     tz = load_time_zone(args.tz)
     records = collect(roots, args.cloud_events, args.cloud_session_list, tz, args.jobs, args.desktop_app_data,
-                      args.claude_export)
+                      args.claude_export, args.cloud_transcripts)
 
     Path(private).parent.mkdir(parents=True, exist_ok=True)
     with Path(private).open("w", encoding="utf-8") as handle:
@@ -1203,6 +1263,8 @@ def main(argv: list[str] | None = None) -> int:
     write_json(counts_out, counts)
     public = presence_from_counts(counts)
     write_json(args.public_out, public)
+    if args.update_doc:
+        update_doc(Path(args.update_doc), markdown_table(public))
     print("observe_memory: " + str(len(records)) + " sessions in " + str(len(public["groups"])) + " groups")
     return 0
 
