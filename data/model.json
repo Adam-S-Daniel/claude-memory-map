@@ -7,6 +7,7 @@
   "S2": "S2[\"Your memory — topics Claude saves as you chat\n  (Settings → Your Claude → Manage ·\n  the &quot;Generate memory from chats&quot; toggle)\"]",
   "CH": "CH[\"Your past chats — searched when you ask\n  (the &quot;Search and reference chats&quot; toggle ·\n  it also controls Claude Duet's search)\"]",
   "S3": "S3[\"Project memory — one per project\n  (a classic project is the same project\n  in chat and in tasks · on your account)\"]",
+  "PKN": "PKN[\"Project knowledge — files and instructions\n  you add to a project\n  (on your account · searched in that project’s chats)\"]",
   "PRF": "PRF[\"Instructions for Claude — Settings → Your Claude\n  (older layout: Settings → Account)\n  (preferences that apply to every conversation ·\n  Cowork's Global instructions setting is now part of it)\"]",
   "SET": "SET[\"Settings → Your Claude — &quot;Your memory&quot;\n(&quot;Manage&quot; lists your topics · Pause or Reset memory ·\nolder layout: Settings → Memory)\"]",
   "DU": "DU[\"Claude Duet\"]",
@@ -73,7 +74,8 @@
    "S8",
    "DN",
    "PJF",
-   "CH"
+   "CH",
+   "PKN"
   ],
   "acct": [
    "S2",
@@ -166,21 +168,34 @@
  },
  "edges": {
   "chat_saves": {
-   "text": "C1 -- \"saved as you chat, one topic at a time · or when you say “remember this”\" --> S2",
+   "text": "C1 -- \"saved as you chat, one topic at a time · or when you say “remember this” · chats write the memory files (observed)\" --> S2",
    "evidence": {
-    "quote": "memory-help/memory-as-topics"
+    "quote": "memory-help/memory-as-topics",
+    "observed": [
+     "observed-memory:claude-ai-chat@claude-ai:chat_memory_files.wrote",
+     "observed-memory:claude-ai-chat@claude-ai:chat_memory_edits.wrote"
+    ]
    }
   },
   "chat_uses": {
-   "text": "S2 -- \"relevant topics used in your next chats\" --> C1",
+   "text": "S2 -- \"relevant topics used in your next chats · each chat starts with a snapshot of your profile, preferences and topic list (observed)\" --> C1",
    "evidence": {
-    "quote": "memory-help/chat-carries-to-new"
+    "quote": "memory-help/chat-carries-to-new",
+    "observed": [
+     "observed-memory:claude-ai-chat@claude-ai:chat_memory_snapshot.loaded",
+     "observed-memory:claude-ai-chat@claude-ai:flag.snapshot_profile",
+     "observed-memory:claude-ai-chat@claude-ai:flag.snapshot_preferences",
+     "observed-memory:claude-ai-chat@claude-ai:flag.snapshot_memory_listing"
+    ]
    }
   },
   "chat_search": {
-   "text": "C1 -. \"searched when you ask about earlier chats\" .-> CH",
+   "text": "C1 -. \"searched when you ask about earlier chats (observed)\" .-> CH",
    "evidence": {
-    "quote": "memory-help/search-reference-toggle"
+    "quote": "memory-help/search-reference-toggle",
+    "observed": [
+     "observed-memory:claude-ai-chat@claude-ai:past_chat_search.read"
+    ]
    }
   },
   "proj_search": {
@@ -193,6 +208,15 @@
    "text": "C2 <-- \"saved to the project as you chat · used in that project’s chats\" --> S3",
    "evidence": {
     "quote": "memory-help/project-own-memory"
+   }
+  },
+  "proj_knowledge": {
+   "text": "C2 -. \"searches the files you added to the project (observed)\" .-> PKN",
+   "evidence": {
+    "observed": [
+     "observed-memory:claude-ai-chat@claude-ai:chat_project_knowledge.read",
+     "observed-memory:claude-ai-account@export:flag.chat_project_docs"
+    ]
    }
   },
   "acct_in_proj": {
@@ -310,9 +334,21 @@
    }
   },
   "cwr_shared": {
-   "text": "CWR <-- \"one memory across chat and tasks in the cloud · what chat remembers is there for a task · what comes up in a task carries back\" --> S2",
+   "text": "CWR <-- \"one memory across chat and tasks in the cloud · what chat remembers is there for a task · what comes up in a task carries back · tasks start with the same memory snapshot and write the memory files (observed)\" --> S2",
    "evidence": {
-    "quote": "memory-help/cowork-cloud-shared-memory"
+    "quote": "memory-help/cowork-cloud-shared-memory",
+    "observed": [
+     "observed-memory:claude-ai-task@claude-ai:chat_memory_snapshot.loaded",
+     "observed-memory:claude-ai-task@claude-ai:chat_memory_files.wrote"
+    ]
+   }
+  },
+  "cwr_search": {
+   "text": "CWR -. \"searches your past chats when asked (observed)\" .-> CH",
+   "evidence": {
+    "observed": [
+     "observed-memory:claude-ai-task@claude-ai:past_chat_search.read"
+    ]
    }
   },
   "cwl_not_shared": {
@@ -360,15 +396,24 @@
    }
   },
   "pjc_memory": {
-   "text": "PJC <-- \"works from recent messages, recent threads and project memory · saves what you ask it to remember\" --> PJM",
+   "text": "PJC <-- \"works from recent messages, recent threads and project memory · saves what you ask it to remember · handed the memory index, writes the memory folder (observed)\" --> PJM",
    "evidence": {
-    "quote": "projects-docs/coordinator-working-set"
+    "quote": "projects-docs/coordinator-working-set",
+    "observed": [
+     "observed-memory:project-coordinator@cloud-ccs:project_memory_block.loaded",
+     "observed-memory:project-coordinator@cloud-ccs:memory_tool_channel_private.wrote"
+    ]
    }
   },
   "ptc_memory": {
-   "text": "PTC <-- \"reads MEMORY.md at start, other files when needed · saves notes on its own or when asked\" --> PJM",
+   "text": "PTC <-- \"reads MEMORY.md at start, other files when needed · saves notes on its own or when asked · handed the memory index, reads and writes the memory folder (observed)\" --> PJM",
    "evidence": {
-    "quote": "projects-docs/thread-reads-memory-index"
+    "quote": "projects-docs/thread-reads-memory-index",
+    "observed": [
+     "observed-memory:project-thread@cloud-sandbox:project_memory_block.loaded",
+     "observed-memory:project-thread@cloud-sandbox:memory_tool_channel_private.read",
+     "observed-memory:project-thread@cloud-sandbox:memory_tool_channel_private.wrote"
+    ]
    }
   },
   "ptc_files": {
@@ -543,6 +588,7 @@
    "name": "Tasks in the cloud, in a project",
    "stores": [
     "chatmem",
+    "chatsearch",
     "projmem",
     "prefs"
    ]
@@ -552,6 +598,7 @@
    "name": "Tasks in the cloud (no project)",
    "stores": [
     "chatmem",
+    "chatsearch",
     "prefs"
    ]
   },

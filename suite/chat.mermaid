@@ -34,17 +34,21 @@ direction TB
   S3["Project memory — one per project
   (a classic project is the same project
   in chat and in tasks · on your account)"]
+  PKN["Project knowledge — files and instructions
+  you add to a project
+  (on your account · searched in that project’s chats)"]
   PRF["Instructions for Claude — Settings → Your Claude
   (older layout: Settings → Account)
   (preferences that apply to every conversation ·
   Cowork's Global instructions setting is now part of it)"]
 end
 
-C1 -- "saved as you chat, one topic at a time · or when you say “remember this”" --> S2
-S2 -- "relevant topics used in your next chats" --> C1
-C1 -. "searched when you ask about earlier chats" .-> CH
+C1 -- "saved as you chat, one topic at a time · or when you say “remember this” · chats write the memory files (observed)" --> S2
+S2 -- "relevant topics used in your next chats · each chat starts with a snapshot of your profile, preferences and topic list (observed)" --> C1
+C1 -. "searched when you ask about earlier chats (observed)" .-> CH
 C2 -. "searches only that project’s chats" .-> CH
 C2 <-- "saved to the project as you chat · used in that project’s chats" --> S3
+C2 -. "searches the files you added to the project (observed)" .-> PKN
 S2 -- "used alongside the project’s memory, unless “Use account memory” is off" --> C2
 S3 -. "with memory on, Claude can reference it in chats outside of projects too" .-> C1
 SET -. "read, edit or delete a topic · Pause · Reset (also deletes project memories)" .-> S2
@@ -62,7 +66,7 @@ classDef win fill:#FBF0EC,stroke:#B06A4F,stroke-width:1.2px,color:#3D3A34
 classDef mac fill:#EDF1F5,stroke:#5B6B7F,stroke-width:1.2px,color:#3D3A34
 classDef cwloc fill:#F6EFF4,stroke:#8F5C82,stroke-width:1.2px,color:#3D3A34
 class C1,C2,SET,DU ctx
-class DN,CH quiet
+class DN,CH,PKN quiet
 class S2,S3,PRF acct
 style CHAT fill:#FDFBF7,stroke:#C9C3B6,stroke-width:1px,color:#6B675E
 style ACCT fill:#FBFDFF,stroke:#A8BBD1,stroke-width:1px,color:#4A6B8F

@@ -48,6 +48,7 @@ const CHAT_FLOWS_ALL = [
   ['C1','CH', 'chat_search'],
   ['C2','CH', 'proj_search'],
   ['C2','S3', 'proj_saves'],
+  ['C2','PKN', 'proj_knowledge'],
   ['S2','C2', 'acct_in_proj'],
   ['S3','C1', 'proj_to_chat'],
   ['SET','S2','settings_manage'],
@@ -117,8 +118,10 @@ function compose(sel){
   {
     const acct = [];
     if (acctMem) acct.push('  '+node('S2'));
-    if (has('ch_standalone') || has('ch_project') || duet) acct.push('  '+node('CH'));
+    // observed: tasks in the cloud search past chats too
+    if (has('ch_standalone') || has('ch_project') || duet || cwRemote) acct.push('  '+node('CH'));
     if (projMem) acct.push('  '+node('S3'));
+    if (has('ch_project')) acct.push('  '+node('PKN'));
     if (chatAny || cwSession || pjCoord || pjCloud) acct.push('  '+node('PRF'));
     if (cwRemote) acct.push('  '+node('S8'));
     if (acct.length){
@@ -231,6 +234,8 @@ function compose(sel){
   const noFlowEdge = e => { noFlow.push(flows.length); flows.push(e); };
   if (cwRemote && present.has('S2'))
     flows.push(edge('cwr_shared'));
+  if (cwRemote && present.has('CH'))
+    flows.push(edge('cwr_search'));
   if (cwLocal && present.has('S2'))
     noFlowEdge(edge('cwl_not_shared'));
   if (duet){
