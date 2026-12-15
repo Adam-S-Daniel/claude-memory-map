@@ -107,7 +107,11 @@ test('the workflow keeps minimal permissions, no expressions in run blocks, and 
   const file = path.join(__dirname, '..', '.github', 'workflows', 'source-check.yml');
   const wf = YAML.parse(fs.readFileSync(file, 'utf8'));
   assert.deepEqual(wf.permissions, { contents: 'read', issues: 'write', actions: 'read' });
-  assert.ok(wf.on.schedule && 'workflow_dispatch' in wf.on, 'runs on a schedule and on demand');
+  // The fleet workflow scheduler dispatches it from .github/scheduler.yml; a
+  // cron left in the workflow would run each slot twice.
+  const sched = YAML.parse(fs.readFileSync(path.join(__dirname, '..', '.github', 'scheduler.yml'), 'utf8'));
+  assert.ok(sched[path.basename(file)].schedules.length && !wf.on.schedule && 'workflow_dispatch' in wf.on,
+    'runs on a schedule (scheduler.yml) and on demand');
   const steps = wf.jobs.check.steps;
   for (const s of steps) if (s.run) assert.ok(!s.run.includes('${{'), `step "${s.name}" interpolates an expression into run`);
   const once = steps.find(s => s.name === ONCE_STEP);
