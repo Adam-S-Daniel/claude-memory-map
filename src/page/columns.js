@@ -47,7 +47,7 @@
       + '</div><div class="rs">' + esc(r.sub) + '</div>';
   }
   function topStoresHTML() {
-    const ctxs = MM.syncCompute().ctxs;
+    const ctxs = MM.contexts();
     const used = new Set(ctxs.flatMap(c => c.st));
     const usersOf = keys => MM.whoText(ctxs.filter(c => c.st.some(s => keys.includes(s))).map(c => c.name));
     const T = D.topStores;

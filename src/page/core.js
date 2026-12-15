@@ -112,6 +112,7 @@ const MM = (window.MM = {});
     return {ctxs, cover, ins, sep};
   }
   MM.syncCompute = syncCompute;
+  MM.contexts = contexts; // unfiltered by scope: the drawings do not filter by the scope lens
   function renderSync() {
     const el = $('#sync');
     const {ctxs, cover, ins, sep} = syncCompute();
