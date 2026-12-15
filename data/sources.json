@@ -364,7 +364,7 @@
           "id": "nested-claude-md-on-demand",
           "text": "Instead of loading them at launch, Claude Code loads each one once Claude reads, writes, or edits another file in that subdirectory.",
           "backs": "the \"nested CLAUDE.md\" chip: subdirectory files load during the session",
-          "shown": false
+          "shown": true
         },
         {
           "id": "claude-local-md-loads",
