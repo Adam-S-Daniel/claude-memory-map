@@ -993,11 +993,22 @@
      }
     ]
    }
+  ],
+  "demo": [
+   "ch_standalone",
+   "pj_coord",
+   "code_web",
+   "win_cli_wsl",
+   "win_vscode_wsl",
+   "win_app_local",
+   "pj_thread_local_wsl",
+   "remote_control"
   ]
  },
  "homes": {
   "account": {
    "label": "On your account",
+   "short": "your account",
    "sub": "online, any device",
    "tint": "acct",
    "glyph": "cloud",
@@ -1008,6 +1019,7 @@
   },
   "project": {
    "label": "Kept with a project on claude.ai",
+   "short": "project",
    "sub": "one set per project",
    "tint": "plum",
    "glyph": "cloud",
@@ -1018,6 +1030,7 @@
   },
   "sandbox": {
    "label": "In the cloud sandbox",
+   "short": "cloud sandbox",
    "sub": "a fresh one per session, gone when it ends",
    "tint": "web",
    "glyph": "folder",
@@ -1028,6 +1041,7 @@
   },
   "repo": {
    "label": "Saved with the project’s files (git)",
+   "short": "repo",
    "sub": "the same files reach every session that opens the repo",
    "tint": "amber",
    "glyph": "doc",
@@ -1038,6 +1052,7 @@
   },
   "wslfs": {
    "label": "WSL ~/.claude",
+   "short": "WSL",
    "sub": "the Linux side of a Windows computer",
    "tint": "wsl",
    "glyph": "folder",
@@ -1048,6 +1063,7 @@
   },
   "winfs": {
    "label": "Windows ~/.claude",
+   "short": "Windows",
    "sub": "C:\\Users\\you\\.claude",
    "tint": "win",
    "glyph": "folder",
@@ -1058,6 +1074,7 @@
   },
   "macfs": {
    "label": "Mac ~/.claude",
+   "short": "Mac",
    "sub": "on your Mac",
    "tint": "mac",
    "glyph": "folder",
@@ -1068,6 +1085,7 @@
   },
   "cwloc": {
    "label": "With tasks on one computer",
+   "short": "tasks on this computer",
    "sub": "kept by the desktop app",
    "tint": "win",
    "glyph": "monitor",
@@ -1138,6 +1156,7 @@
     "home": "account",
     "title": "Chat and tasks",
     "short": "Chat and tasks",
+    "tag": "",
     "subs": [
      "conversations on claude.ai"
     ],
@@ -1368,6 +1387,7 @@
     "home": "project",
     "title": "Projects and Duet",
     "short": "Projects and Duet",
+    "tag": "",
     "subs": [
      "the coordinator and Duet",
      "no repo checkout of their own"
@@ -1682,6 +1702,7 @@
     "home": "sandbox",
     "title": "Claude Code",
     "short": "Claude Code in the cloud",
+    "tag": "cloud",
     "subs": [
      "in a fresh cloud sandbox",
      "from web · iOS · desktop · CLI"
@@ -2108,6 +2129,7 @@
     "home": "wslfs",
     "title": "Claude Code",
     "short": "Claude Code on WSL",
+    "tag": "WSL",
     "subs": [
      "on WSL"
     ],
@@ -2690,6 +2712,7 @@
     "home": "winfs",
     "title": "Claude Code",
     "short": "Claude Code on Windows",
+    "tag": "Windows",
     "subs": [
      "on Windows"
     ],
@@ -3260,6 +3283,7 @@
     "home": "macfs",
     "title": "Claude Code",
     "short": "Claude Code on a Mac",
+    "tag": "Mac",
     "subs": [
      "on a Mac",
      "docs only, no data yet"

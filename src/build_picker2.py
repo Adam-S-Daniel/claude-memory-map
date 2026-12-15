@@ -4,7 +4,7 @@
 This module holds JS_GENERATOR, the Mermaid block generator (compose()): it decides which
 nodes, groups and edges appear. The TEXT of every node, edge, group title and hint lives in
 data/model.json and reaches the generator as a `const MODEL = ...;` that model_js() builds.
-build_picker3.py and generate_suite.py extract JS_GENERATOR and prepend model_js().
+generate_suite.py extracts JS_GENERATOR and prepends model_js() to build the static suite.
 """
 import json
 from pathlib import Path

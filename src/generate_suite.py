@@ -46,7 +46,7 @@ config:
 
 def extract_generator() -> str:
     source = (HERE / 'build_picker2.py').read_text(encoding='utf-8')
-    match = re.search(r"JS_GENERATOR = r'''(.*?)'''", source, re.S)
+    match = re.search(r"JS_GENERATOR = r'''(.*?)'''", source, re.DOTALL)
     if match is None:
         raise RuntimeError('JS_GENERATOR not found in build_picker2.py')
     return match.group(1)
