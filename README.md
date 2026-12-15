@@ -1,6 +1,6 @@
 # Claude Memory Map
 
-**What Claude remembers — an interactive map.** Check the ways you use Claude (chat, Claude Duet, Claude Projects, tasks (formerly Cowork), Claude Code) and the map assembles live: what each kind of session reads at start, during and after, where each of those memories lives, and what evidence backs every link.
+**What Claude remembers — an interactive map.** Check the ways you use Claude (chat, Claude Duet, Claude Projects, tasks (Cowork, now part of chat), Claude Code) and the map assembles live: what each kind of session reads at start, during and after, where each of those memories lives, and what evidence backs every link.
 
 **[Open the map → `index.html`](./index.html)** (one self-contained file; works from a local clone or GitHub Pages)
 

@@ -26,7 +26,7 @@
   "K5": "K5[\"VS Code with the\nClaude Code extension —\nlocal (not WSL)\"]",
   "KW": "KW[\"CLI in WSL\"]",
   "KV": "KV[\"VS Code on Windows,\nconnected to WSL\n(the &quot;WSL&quot; extension,\nformerly &quot;Remote - WSL&quot;)\"]",
-  "C5": "C5[\"Claude Code on the web (cloud sessions)\n(fresh cloud sandbox per task ·\nstarted from the web, the iOS app\nor the desktop app · routines run this way too)\"]",
+  "C5": "C5[\"Claude Code on the web (cloud sessions)\n(fresh cloud sandbox per task ·\nstarted from the web, the iOS app\nor the desktop app · scheduled tasks run this way too)\"]",
   "C6R": "C6R[\"Task inside a project\"]",
   "C7R": "C7R[\"Task outside a project\n  (your memory only, no project memory)\"]",
   "C6L": "C6L[\"Task inside a project\"]",
@@ -625,7 +625,7 @@
   },
   {
    "id": "routines",
-   "name": "Scheduled tasks (routines)",
+   "name": "Scheduled tasks in Claude Code (formerly routines)",
    "stores": [
     "repo"
    ]
@@ -842,7 +842,7 @@
    {
     "id": "cw",
     "head": "Tasks",
-    "sub": "work Claude does for you, formerly Claude Cowork",
+    "sub": "work Claude does for you in any conversation; Cowork is now part of chat",
     "rows": [
      {
       "heading": "Tasks in the cloud: every new task on Pro, Max and Ultra"
@@ -979,7 +979,7 @@
      },
      {
       "id": "routines",
-      "label": "Scheduled tasks (routines)",
+      "label": "Scheduled tasks in Claude Code (formerly routines)",
       "tick": "web",
       "indent": 1,
       "isNew": true
@@ -1186,7 +1186,7 @@
      {
       "id": "chat_tasks",
       "label": "Tasks in the cloud",
-      "full": "Tasks in the cloud (formerly Claude Cowork), inside or outside a project",
+      "full": "Tasks in the cloud (Cowork, now part of chat), inside or outside a project; scheduled tasks in chat run this way too",
       "picks": [
        "cw_remote_project",
        "cw_remote_noproj"
@@ -1194,7 +1194,8 @@
       "observed": [
        "claude-ai-task@claude-ai",
        "cowork-remote@cloud-sandbox"
-      ]
+      ],
+      "sub": "scheduled tasks in chat included"
      }
     ],
     "chips": {
@@ -1727,8 +1728,8 @@
      },
      {
       "id": "cloud_routines",
-      "label": "Scheduled tasks (routines)",
-      "full": "Scheduled tasks (routines): Claude Code cloud sessions that run on a schedule",
+      "label": "Scheduled tasks in Claude Code (formerly routines)",
+      "full": "Scheduled tasks in Claude Code (formerly routines): Claude Code cloud sessions that run on a schedule, an API call or a GitHub event",
       "picks": [
        "routines"
       ],
@@ -3594,8 +3595,8 @@
    ]
   },
   "recent_chat": {
-   "label": "recent chat (routines)",
-   "full": "recent chat (routines): a scheduled run reads the recent conversation it belongs to",
+   "label": "recent chat (scheduled runs)",
+   "full": "recent chat (scheduled runs): a scheduled run reads the recent conversation it belongs to",
    "lives": "project",
    "scope": "within"
   },

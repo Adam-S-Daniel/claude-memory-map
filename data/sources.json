@@ -153,6 +153,18 @@
       ]
     },
     {
+      "id": "cowork-is-now-claude",
+      "url": "https://claude.com/blog/cowork-is-now-claude",
+      "quotes": [
+        {
+          "id": "cowork-chat-merging",
+          "shown": true,
+          "backs": "The Tasks subtitle: Cowork merged into chat; it was not renamed to Tasks",
+          "text": "Starting today, Claude Cowork and chat are merging into one Claude."
+        }
+      ]
+    },
+    {
       "id": "projects-docs",
       "url": "https://code.claude.com/docs/en/claude-projects.md",
       "quotes": [
@@ -305,6 +317,12 @@
           "shown": true,
           "backs": "A Claude Code scheduled task outside a project is a cloud session",
           "text": "Scheduled tasks run autonomously as full Claude Code cloud sessions."
+        },
+        {
+          "id": "scheduled-task-formerly-routine",
+          "shown": true,
+          "backs": "Claude Code's cloud scheduled tasks were called routines; the map labels them 'Scheduled tasks in Claude Code (formerly routines)'",
+          "text": "A cloud scheduled task, formerly a routine, is a saved Claude Code configuration"
         }
       ]
     },
