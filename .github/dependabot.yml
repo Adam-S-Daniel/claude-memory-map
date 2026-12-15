@@ -73,7 +73,7 @@ updates:
     # needed reverting elsewhere in this account (cms-platform's AGENTS.md
     # records setup-node 6->7 needing a revert), and a bad major (e.g.
     # puppeteer-core, @sparticuz/chromium) reaches the browser-driven test
-    # suite (tests/tests_picker.js) the same way a bad action release would reach
+    # suite (tests/tests_map.js) the same way a bad action release would reach
     # CI, so it gets 30 days to be yanked or patched before this account
     # adopts it.
     #

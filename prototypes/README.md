@@ -55,5 +55,5 @@ porting the picker's remaining semantics that the spike dropped (scope lens,
 brief/full label modes, the `cw_desktop` entry annotation, Settings→Memory
 node); adding accessibility the canvas lacks (keyboard navigation and a
 screen-reader-readable equivalent of the graph — the sync strip and dossier
-are DOM already, the graph itself is not); and rewriting `tests_picker.js`
+are DOM already, the graph itself is not); and rewriting the picker tests (now `tests/tests_map.js`)
 against the new interaction surface before deleting the Mermaid path.

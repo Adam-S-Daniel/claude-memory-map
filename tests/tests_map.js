@@ -1,6 +1,6 @@
 // End-to-end tests for the map page (index.html): the two views, the one shared picker, the setup
 // toggle, keyboard access, the constellation's DOM equivalent, chip evidence, phone layouts and the
-// no-network guarantee. Same browser discovery and check() harness as tests_picker.js.
+// no-network guarantee. Same browser discovery and check() harness as the retired tests_picker.js, whose checks live on in section K.
 const puppeteer = require('puppeteer-core');
 const fs = require('fs');
 const path = require('path');
@@ -10,7 +10,7 @@ const ROOT = path.resolve(__dirname, '..');
 const MODEL = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/model.json'), 'utf8'));
 const OBSERVED = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/observed-memory.json'), 'utf8'));
 
-// Browser launch resolution (as tests_picker.js).
+// Browser launch resolution (as the retired tests_picker.js).
 //   CI / serverless: CHROMIUM_PATH unset (or /tmp/chromium) -> @sparticuz/chromium args, headless shell.
 //   Local: a Chrome-for-Testing under ~/.cache/puppeteer (or CHROMIUM_PATH) -> desktop args.
 //   Claude Code web: a Playwright-managed Chromium under $PLAYWRIGHT_BROWSERS_PATH -> desktop args.
@@ -626,6 +626,431 @@ function truncationCase(){
       return [...new Set(out)].slice(0, 10);
     });
     check(low.length === 0, 'J4 map text meets WCAG AA contrast', low);
+    await p.close();
+  }
+
+  // ================= K. ported from tests_picker.js =================
+  // The Mermaid page's picker suite, re-expressed against the two-view page. IDs are "P:" + the old ID.
+  // The old suite (tests/tests_picker.js) is gone; each name keeps its old ID so a check can be traced.
+  console.log('\nK. Ported from tests_picker.js');
+  const readDoc = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
+  const readme = readDoc('README.md'), spec = readDoc('prototypes/SPEC.md'), portable = readDoc('docs/portable-memory.md');
+  // choose exactly these picks (scope "both" so no row is disabled while choosing), then set the lens
+  const setPicks = async (page, ids, scope = 'across') => {
+    await page.select('#scope', 'both');
+    await page.evaluate(ids => document.querySelectorAll('input[data-pick]').forEach(el => {
+      if (el.checked !== ids.includes(el.id)) el.click();
+    }), ids);
+    await page.select('#scope', scope);
+  };
+  const syncOf = page => page.evaluate(() => {
+    const t = sel => [...document.querySelectorAll(sel)].map(l => l.textContent);
+    return {ins: t('#sync .ins li'), sep: t('#sync .sep li'), notes: t('#sync .notes p'),
+      insText: (document.querySelector('#sync .ins') || {}).textContent || '', sepText: (document.querySelector('#sync .sep') || {}).textContent || '',
+      all: (document.getElementById('sync') || {}).textContent || ''};
+  });
+  const cardOn = (page, id) => page.evaluate(id => !!document.querySelector('#view-columns .scard.on[data-card="' + id + '"]'), id);
+  const chipLit = (page, col, chip) => page.evaluate((c, k) => { const el = document.querySelector('#view-columns .chip[data-col="' + c + '"][data-chip="' + k + '"]'); return !!el && el.dataset.lit === '1'; }, col, chip);
+  const legendText = page => page.evaluate(() => (document.querySelector('details.mmlegend') || {}).textContent || '');
+  const legendEntry = (page, term) => page.evaluate(t => { const dt = [...document.querySelectorAll('details.mmlegend dt')].find(d => d.textContent === t);
+    const dd = dt && dt.nextElementSibling; return dd ? {text: dd.textContent, links: [...dd.querySelectorAll('a')].map(a => ({href: a.href, text: a.textContent}))} : null; }, term);
+  const finePrint = page => page.$$eval('#notes .fine', els => els.map(e => e.textContent).join(' '));
+  const PHONE_IPHONE17 = {width: 393, height: 852};
+
+  // ---- live behaviour: no Show button, pick updates the map (old D1-D8)
+  {
+    const p = await open();
+    check(await p.$('#go') === null && (await p.$$eval('button', bs => bs.every(b => !/show my map/i.test(b.textContent)))), 'P:D1 no Show-my-map button: rendering is live');
+    check(await visible(p, '#picker-body') && await visible(p, '#empty'), 'P:D2 the picker and the map area are both visible at load');
+    check(/check|pick/i.test(await p.$eval('#empty', e => e.textContent)), 'P:D2b the empty state invites action');
+    await clickRow(p, 'ch_standalone');
+    check(await cardOn(p, 'chat_standalone') && /standalone/i.test(await p.$eval('.scard.on[data-card="chat_standalone"]', e => e.textContent)), 'P:D3 a card appears after checking a box, with no button press, and reflects the selection');
+    await clickRow(p, 'cw_remote_project');
+    check(await cardOn(p, 'chat_tasks') && /Tasks in the cloud/.test(await p.$eval('.scard.on[data-card="chat_tasks"]', e => e.textContent)), 'P:D4 the map live-updates when another box is checked');
+    await clickRow(p, 'ch_standalone');
+    check(!(await cardOn(p, 'chat_standalone')) && await cardOn(p, 'chat_tasks'), 'P:D5 the map live-updates on uncheck: the standalone-chat card leaves, the cloud task stays');
+    await p.close();
+    const q = await open();
+    await setPicks(q, ['cw_remote_project', 'ch_standalone']);
+    const s = await syncOf(q);
+    const lg = await legendEntry(q, 'One memory across chat, Duet and tasks in the cloud');
+    check(s.ins.includes('Your memory') && !/chat-only/i.test(await q.evaluate(() => document.body.textContent)) && lg && /shared between Chat and Claude Cowork/.test(lg.text),
+          'P:D6 chat + cloud task selection shows the shared memory in the sync summary and the legend (no chat-only wording)', {ins: s.ins});
+    await q.close();
+    const r = await open();
+    await clickRow(r, 'ch_standalone'); await clickRow(r, 'cw_remote_project');
+    const cnt = await r.$eval('#selcount', el => el.textContent);
+    check(/2/.test(cnt) && await r.$eval('#picker-summary', e => /2/.test(e.textContent)), 'P:D8 the selection count shows 2', cnt);
+    check(await r.$('#clearall') !== null && await visible(r, '#clearall'), 'P:D7a Clear all control exists once something is picked');
+    await r.click('#clearall');
+    check(await r.evaluate(() => ![...document.querySelectorAll('input[type=checkbox]')].some(c => c.checked)), 'P:D7b Clear all unchecks everything');
+    check(/check|pick/i.test(await r.$eval('#empty', e => e.hidden ? '' : e.textContent)) && await visible(r, '#picker-body'), 'P:D7c the empty state and the open picker return after clearing');
+    await r.close();
+  }
+
+  // ---- mobile (390x844): old M1-M5. M1 is I1/I8; the fit-width toggle (M5a/b) belongs to the retired SVG.
+  {
+    const p = await open({width: 390, height: 844, touch: true});
+    const st = await p.evaluate(() => { const a = document.getElementById('picker').getBoundingClientRect(), b = document.getElementById('main').getBoundingClientRect();
+      return {a: a.width, b: b.width, stacked: b.top >= a.top, vw: innerWidth}; });
+    check(st.a > st.vw * 0.85 && st.b > st.vw * 0.85 && st.stacked, 'P:M2 the picker and the map stack full width on a phone', st);
+    await p.evaluate(() => document.querySelectorAll('#picker details').forEach(d => { d.open = true; }));
+    const rows = await p.evaluate(() => { const vis = [...document.querySelectorAll('label.prow')].filter(l => l.getBoundingClientRect().height > 0);
+      return {n: vis.length, min: Math.min(...vis.map(l => l.getBoundingClientRect().height))}; });
+    check(rows.n >= 20 && rows.min >= 40, 'P:M4 every visible checkbox row is a touch target of at least 40px', rows);
+    await clickRow(p, 'ch_standalone');
+    const done = await p.evaluate(() => { const b = document.getElementById('picker-done'), r = b.getBoundingClientRect();
+      return {hidden: b.hidden, text: b.textContent, h: r.height}; });
+    check(!done.hidden && /\(1 picked\)/.test(done.text), 'P:M3a the "Show the map (N picked)" button appears after the first selection', done);
+    await p.evaluate(() => document.getElementById('picker-done').scrollIntoView({block: 'center'}));
+    await p.tap('#picker-done'); await pause(400);
+    const view = await p.evaluate(() => { const r = document.getElementById('main').getBoundingClientRect(); return {top: r.top, vh: innerHeight}; });
+    check(view.top >= -20 && view.top < view.vh, 'P:M3b "Show the map" brings the map into view', view);
+    const lm = await p.evaluate(async () => { const b = document.getElementById('labelmode'), r = b.getBoundingClientRect(), before = b.textContent;
+      b.click(); await new Promise(res => setTimeout(res, 150));
+      return {w: r.width, h: r.height, changed: document.getElementById('labelmode').textContent !== before}; });
+    check(lm.w >= 44 && lm.h >= 44 && lm.changed, 'P:M5c the phone layout has a reachable brief/full labels toggle', lm);
+    await p.close();
+  }
+
+  // ---- semantics regressions (old R1-R2c)
+  {
+    const p = await open();
+    await setPicks(p, ['win_app_web', 'win_cli_wsl'], 'both');
+    const a = await syncOf(p);
+    await setPicks(p, ['remote_control', 'win_cli_wsl'], 'both');
+    const b = await syncOf(p);
+    check(a.all.includes('WSL home') && !a.all.includes('Windows home') && b.all.includes('WSL home') && !b.all.includes('Windows home'),
+          'P:R1 a client-only launcher (desktop app to the cloud) and Remote Control keep the Windows home out', {a: a.sep.length, b: b.sep.length});
+    await setPicks(p, ['cw_local_noproj', 'win_cli_native'], 'both');
+    const c = await syncOf(p);
+    check(c.all.includes('Folder instructions') && c.all.includes('CLAUDE.md') && !c.all.includes('repo/project folder'), 'P:R2 folder instructions plus the repo-only CLAUDE.md term', c.all.slice(0, 200));
+    await p.evaluate(() => document.querySelectorAll('#picker details').forEach(d => { d.open = true; }));
+    const grp = await p.evaluate(() => [...document.querySelectorAll('details[data-group="cw"] input[data-pick]')].map(i => i.id));
+    await setPicks(p, grp, 'both');
+    check(grp.length === 4 && await p.$eval('[data-count-group="cw"]', e => /4/.test(e.textContent)), 'P:R2c the Tasks group has four rows and counts 4 when all are picked', grp);
+    await p.close();
+  }
+
+  // ---- Remote Control, tasks sub-groups, sync summary (old N1d, N2*, N3)
+  {
+    const p = await open();
+    const heads = await p.$$eval('details[data-group="cw"] .psub', els => els.map(e => e.textContent));
+    check(heads.some(t => t.includes('Tasks in the cloud')) && heads.some(t => t.includes('Tasks on your computer')), 'P:N1d the Tasks group has "Tasks in the cloud" and "Tasks on your computer" sub-groups', heads);
+    await p.select('#scope', 'both');
+    await setPick(p, 'win_cli_wsl', true); await setPick(p, 'win_vscode_wsl', true);
+    let s = await syncOf(p);
+    check(s.insText.includes('WSL home') && s.insText.includes('CLAUDE.md'), 'P:N2b two WSL sessions: the WSL home and the project notes are in sync', s.ins);
+    await setPick(p, 'win_cli_native', true);
+    s = await syncOf(p);
+    check(s.insText.includes('CLAUDE.md') && !s.insText.includes('WSL home'), 'P:N2c adding native Windows: only the project notes stay in sync', s.ins);
+    check(s.sepText.includes('WSL home') && s.sepText.includes('Windows home'), 'P:N2d both homes are listed as kept separate', s.sep);
+    await setPick(p, 'ch_standalone', true);
+    s = await syncOf(p);
+    check(!s.ins.length && /nothing/i.test(s.insText), 'P:N2e chat + code: nothing spans the whole selection', s.insText);
+    const brief = s.all;
+    await p.click('#labelmode');
+    const full = (await syncOf(p)).all;
+    await p.click('#labelmode');
+    check(s.sep.some(t => t.startsWith('Your memory')) && full.includes('used across your chats, Claude Duet and tasks in the cloud')
+          && !brief.includes('Chat memory') && !/memory summary|memory edits|Memory from chat history/.test(brief + full),
+          'P:N2f the official term "Your memory" with its cross-chat scope, and no legacy or invented store label');
+    await p.close();
+    // on a phone the picker is a sheet above the map ("Show the map" is the hand-off, I9-I10), so the
+    // glance the old page gave beside the checkboxes now holds over the map: sticky, in view mid-scroll
+    const q = await open({...PHONE_IPHONE17, touch: true, reduce: true, query: '?demo'});
+    await q.evaluate(() => { if (!document.getElementById('picker-body').hidden) document.getElementById('picker-done').click(); });
+    await q.evaluate(() => window.scrollTo(0, document.getElementById('main').getBoundingClientRect().top + scrollY + 400)); await pause(300);
+    const glance = await q.evaluate(() => { const r = document.getElementById('sync').getBoundingClientRect();
+      const vis = !document.getElementById('sync').hidden && r.top >= 0 && r.bottom <= innerHeight;
+      const below = [...document.querySelectorAll('#view-columns .chip')].some(c => { const cr = c.getBoundingClientRect(); return cr.height > 0 && cr.top > r.bottom && cr.bottom < innerHeight; });
+      return {vis, below, top: r.top, bottom: r.bottom}; });
+    check(glance.vis && glance.below, 'P:N3 on an iPhone 17 viewport the sync summary stays in view above the map as you scroll it', glance);
+    await q.close();
+  }
+
+  // ---- title, labels, legend (old Z1, L1-L5)
+  {
+    const p = await open();
+    check((await p.title()).startsWith('Claude Memory Map'), 'P:Z1 the page title names the tool');
+    await p.select('#scope', 'both');
+    await setPick(p, 'win_cli_wsl', true); await setPick(p, 'win_vscode_wsl', true);
+    const lay = await p.evaluate(() => { const it = [...document.querySelectorAll('#sync .ins li')];
+      if (it.length !== 3) return {ok: false, n: it.length};
+      const [a, b] = it.map(i => i.getBoundingClientRect()); return {ok: Math.abs(a.top - b.top) > 8, n: it.length}; });
+    check(lay.ok, 'P:L1 in-sync items render one per line (3 stores)', lay);
+    let s = await syncOf(p);
+    const lg = await legendText(p);
+    check(s.insText.includes('WSL home') && lg.includes('Auto memory'), 'P:L2a brief labels are the default and a legend exists', {legend: lg.length});
+    check(lg.includes('auto memory') && lg.includes('~/.claude'), 'P:L2b the legend defines the jargon (auto memory, ~/.claude)');
+    await p.click('#labelmode');
+    s = await syncOf(p);
+    check(s.insText.includes('WSL file system'), 'P:L3 full labels spell out the store', s.ins);
+    await p.click('#labelmode');
+    s = await syncOf(p);
+    check(s.insText.includes('CLAUDE.md (repo; AGENTS.md fallback)'), 'P:L4a the repo fallback is in the brief label (code only)');
+    await setPick(p, 'cw_local_project', true);
+    s = await syncOf(p);
+    const all = s.ins.concat(s.sep).join('|');
+    check(all.includes('CLAUDE.md (repo; AGENTS.md fallback)') && !all.includes('CLAUDE.md (repo/project folder)') && all.includes('Folder instructions') && !all.includes('Cowork folder instructions'),
+          'P:L4b adding tasks keeps the repo-only term and lists Folder instructions', all);
+    await setPick(p, 'win_cli_native', true);
+    await p.click('#labelmode');
+    s = await syncOf(p);
+    check(s.all.includes('C:\\Users\\you\\.claude') && !s.all.includes('C:\\\\Users'), 'P:L5 a Windows path renders with single backslashes in full labels');
+    await p.close();
+  }
+
+  // ---- scope lens (old S1-S4, SC1-SC4b, CW4, PJ8)
+  {
+    const p = await open();
+    const s1 = await p.evaluate(() => { const el = document.getElementById('scope'); return el && el.closest('header') ? el.value : null; });
+    check(s1 === 'across', 'P:S1 the scope selector is in the header and defaults to across projects', s1);
+    await setPick(p, 'win_cli_wsl', true); await setPick(p, 'win_vscode_wsl', true);
+    let s = await syncOf(p);
+    check(s.insText.includes('User CLAUDE.md'), 'P:S2a across: the user CLAUDE.md is in sync', s.ins);
+    let items = s.ins.concat(s.sep).join('|');
+    check(!items.includes('Auto memory') && !items.includes('CLAUDE.md (repo; AGENTS.md fallback)'), 'P:S2b across: per-project stores are filtered out of the lists', items);
+    await p.select('#scope', 'within');
+    s = await syncOf(p);
+    check(s.insText.includes('Auto memory') && s.insText.includes('CLAUDE.md (repo; AGENTS.md fallback)'), 'P:S3a within: auto memory and the repo file are in sync', s.ins);
+    check(!s.ins.concat(s.sep).join('|').includes('User CLAUDE.md'), 'P:S3b within: cross-project stores are filtered out of the lists');
+    await p.select('#scope', 'both');
+    s = await syncOf(p);
+    check(s.all.includes('User CLAUDE.md') && s.all.includes('Auto memory'), 'P:S4 both: every store class is shown');
+    await p.close();
+
+    const q = await open();
+    const rowState = id => q.evaluate(id => { const el = document.getElementById(id), row = el.closest('.prow');
+      return {disabled: el.disabled, dim: row.classList.contains('scopedim'), note: row.querySelector('.scopenote').textContent}; }, id);
+    const a = {web: await rowState('code_web'), appweb: await rowState('win_app_web'), chat: await rowState('ch_standalone')};
+    check(a.web.disabled && a.appweb.disabled && !a.chat.disabled, 'P:SC1 across: only the sessions that remember nothing across are disabled', a);
+    check(a.web.note.includes('across'), 'P:SC1b a disabled row says why', a.web.note);
+    await q.select('#scope', 'within');
+    const w = {web: await rowState('code_web'), chat: await rowState('ch_standalone')};
+    check(!w.web.disabled && w.chat.disabled && w.chat.note.includes('project'), 'P:SC2 within: standalone chats are disabled with a note naming the gap (project-scoped)', w);
+    await q.select('#scope', 'both');
+    check(await q.evaluate(() => [...document.querySelectorAll('input[data-pick]')].every(i => !i.disabled)), 'P:SC3 both disables nothing');
+    await setPick(q, 'code_web', true);
+    await q.select('#scope', 'across');
+    const c1 = await rowState('code_web');
+    check(!c1.disabled && c1.dim, 'P:SC4 a checked box stays operable but dimmed when the scope turns against it', c1);
+    await setPick(q, 'code_web', false);
+    check((await rowState('code_web')).disabled, 'P:SC4b once unchecked it disables');
+    await q.select('#scope', 'within');
+    const cw4 = await q.evaluate(() => ({d: document.getElementById('cw_remote_noproj').disabled, n: document.querySelector('[data-scopenote="cw_remote_noproj"]').textContent}));
+    check(cw4.d && cw4.n.length > 0, 'P:CW4a within: tasks in the cloud outside a project are disabled with a note', cw4);
+    await q.select('#scope', 'across');
+    check(await q.evaluate(() => ['cw_remote_project', 'cw_remote_noproj', 'cw_local_project', 'cw_local_noproj'].every(id => !document.getElementById(id).disabled)), 'P:CW4b across: every task row stays enabled');
+    check(await q.evaluate(() => ['pj_coord', 'pj_thread_cloud', 'pj_thread_local_wsl', 'pj_thread_local_win', 'duet'].every(id => !document.getElementById(id).disabled)), 'P:PJ8a across: the Projects and Duet rows stay enabled');
+    await setPick(q, 'pj_thread_cloud', true);
+    const pa = (await syncOf(q));
+    check(pa.all.includes('Instructions for Claude') && !pa.all.includes('Project memory files'), 'P:PJ8b across: the sync summary shows only what crosses projects', pa.ins);
+    await q.close();
+  }
+
+  // ---- profile preferences, terminology (old P1-P3, T1-T2, E1-E3)
+  {
+    const p = await open();
+    await clickRow(p, 'ch_standalone');
+    let s = await syncOf(p);
+    check(s.ins.concat(s.sep).join('|').includes('Instructions for Claude'), 'P:P1 a chat session surfaces Instructions for Claude under the across lens');
+    check(await chipLit(p, 'chat', 'instructions_for_claude'), 'P:P3 the Columns view shows the Instructions-for-Claude chip, lit');
+    const lg = await legendText(p);
+    check(!s.all.includes('call you') && !lg.includes('call you') && lg.includes('keep these in mind'), 'P:E1 the legend quotes the official description; the profile fields are demoted');
+    const foot = await finePrint(p);
+    check(foot.includes('call you') && foot.includes('describes your work'), 'P:E1b the lightweight Profile fields live in the footnote');
+    const cols = await p.$eval('#view-columns', e => e.textContent);
+    check(cols.includes('Instructions for Claude') && !cols.includes('call you'), 'P:E2 the chip carries the shipping label only');
+    await p.click('#labelmode');
+    check((await syncOf(p)).all.includes('free-text'), 'P:E3 the full label mentions the free-text field');
+    await p.close();
+    const q = await open();
+    await clickRow(q, 'cw_remote_noproj');
+    s = await syncOf(q);
+    const body = await q.evaluate(() => document.getElementById('sync').textContent);
+    check(s.ins.concat(s.sep).join('|').includes('Instructions for Claude') && !body.includes('Cowork global instructions'), 'P:P2 tasks receive Instructions for Claude, which now holds the Cowork global instructions');
+    const trm = await q.evaluate(() => ({h1: document.querySelector('h1').textContent, opts: [...document.querySelectorAll('#scope option')].map(o => o.textContent).join('|')}));
+    check(trm.h1.includes('What Claude remembers'), 'P:T1 the heading uses the umbrella phrase, not generic memory', trm.h1);
+    check(trm.opts.includes('remembered across') && trm.opts.includes('remembered within'), 'P:T2 the scope options use remembered-across/within phrasing', trm.opts);
+    await q.close();
+  }
+
+  // ---- Tasks (Cowork) and shared account memory (old CW1-CW6, WM1-WM4, SETX)
+  {
+    const p = await open();
+    await setPicks(p, ['ch_standalone', 'cw_remote_project']);
+    let s = await syncOf(p);
+    check(s.ins.includes('Your memory') && await chipLit(p, 'chat', 'your_memory') && await cardOn(p, 'chat_tasks'), 'P:CW1a chat + a cloud task in a project share one memory', s.ins);
+    check(s.notes.some(n => n.includes('Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud')) && !s.all.includes('Memory is chat-only'), 'P:CW1b the sync notes cite the shared-memory line, not the retired chat-only line', s.notes);
+    check(s.insText.includes('Your memory') && s.insText.includes('Instructions for Claude'), 'P:CW1c standalone chat and cloud tasks share account memory and Instructions for Claude', s.ins);
+
+    await setPicks(p, ['cw_remote_noproj']);
+    s = await syncOf(p);
+    const sides = await p.evaluate(() => [...document.querySelectorAll('.split b')].map(b => b.textContent));
+    const legAll = await legendText(p);
+    check(sides.some(t => t.includes('Anthropic’s cloud')) && /files Claude delivers/.test(legAll), 'P:CW2a a cloud task is drawn on Anthropic’s side, and the legend says the files Claude delivers are saved to your account', sides);
+    check(s.ins.concat(s.sep).join('|').includes('Your memory') && !s.all.includes('Cowork global instructions'), 'P:CW2b cloud tasks outside a project list account memory and no separate Cowork global instructions');
+    check(await chipLit(p, 'chat', 'your_memory') && !(await p.evaluate(() => document.body.textContent)).includes('Global instructions — Settings → Cowork'), 'P:CW2c cloud tasks alone bring the account memory chip, lit, and no separate Global instructions store');
+
+    await setPicks(p, ['cw_local_project'], 'both');
+    check(await cardOn(p, 'win_tasks') && await chipLit(p, 'win', 'task_memory_rules') && await p.evaluate(() => MM.COL.win.side === 'computer'
+          && [...document.querySelectorAll('.split b')].some(b => b.textContent.includes('on your computer'))), 'P:CW3a tasks on your computer sit in the computer-side column with their memory rules');
+    check((await syncOf(p)).all.includes('Memory kept with tasks on this computer'), 'P:CW3a2 their memory is listed as kept with those tasks');
+
+    await setPicks(p, ['ch_project', 'cw_remote_project'], 'both');
+    s = await syncOf(p);
+    check(!(await p.$('[data-column="win"]')) && s.insText.includes('Project memory') && await cardOn(p, 'chat_classic') && await cardOn(p, 'chat_tasks'),
+          'P:CW3b a classic project chat and a cloud task in a project share Project memory, and no computer-side column appears', s.ins);
+    check(!/isn.t documented yet|not yet documented/.test(await p.evaluate(() => document.body.textContent)), 'P:CW3c the page no longer calls Cowork project memory undocumented');
+
+    const lg = await legendEntry(p, 'One memory across chat, Duet and tasks in the cloud');
+    check(!!lg && lg.text.includes('Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud') && !lg.text.includes('chat-only'), 'P:CW5 the legend explains the one shared memory');
+
+    await setPicks(p, ['ch_standalone', 'cw_local_noproj']);
+    s = await syncOf(p);
+    const tl = await legendEntry(p, 'Memory kept with tasks on this computer');
+    check(tl && /not shared with chat/.test(tl.text) && s.notes.some(n => n.includes("Cowork sessions that run locally on your computer don’t use memory")),
+          'P:CW6a tasks on your computer do not share account memory with chat: the legend and the sync note say so', s.notes);
+    check(s.sep.some(t => /^Your memory.*only in Standalone chats/.test(t)), 'P:CW6b the sync summary keeps account memory with standalone chats only', s.sep);
+
+    const side = await p.evaluate(() => MM.data.columns.sides[0].sub);
+    check(/claude\.ai/.test(side) && /mobile/.test(side), 'P:WM1 the cloud side names the web and mobile surfaces', side);
+    const foot = await finePrint(p);
+    check(foot.includes('laptop closed') && foot.includes('no device online'), 'P:WM2 footnote: work continues with the laptop closed; scheduled tasks need no device online');
+    check(foot.includes('projects and artifacts'), 'P:WM3 the shared home spans projects and artifacts');
+    check(foot.includes('local files and browser') && foot.includes('single entry point') && !foot.includes('Max plan first') && !foot.includes('“Beta” button'),
+          'P:WM4 the footnote describes the merged chat and Cowork experience, without the retired rollout notes');
+
+    await setPicks(p, ['ch_standalone']);
+    await p.click('#labelmode');
+    s = await syncOf(p);
+    const page = await p.evaluate(() => document.body.textContent);
+    check(s.all.includes('Settings → Your Claude') && page.includes('Generate memory from chats') && !page.includes('Capabilities'),
+          'P:SETX the chat-memory store points at Settings → Your Claude, not the legacy Capabilities page');
+    await p.close();
+  }
+
+  // ---- Projects, Duet, past chats, classic project chats (old PJ1-PJ7, DU, CH1, CP)
+  {
+    const p = await open();
+    await setPicks(p, ['pj_coord', 'pj_thread_cloud'], 'both');
+    const lit = async (col, chip) => chipLit(p, col, chip);
+    check(await lit('proj', 'project_memory') && await lit('proj', 'project_instructions') && await lit('cloud', 'project_memory') && await lit('cloud', 'project_instructions')
+          && (await p.evaluate(() => MM.data.storeFull.pjmem)).includes('MEMORY.md'), 'P:PJ1 the coordinator and cloud threads reach project memory and project instructions (MEMORY.md index)');
+    check(await lit('cloud', 'repo_claude_md') && await lit('cloud', 'project_files') && (await syncOf(p)).ins.includes('Instructions for Claude')
+          && (await p.evaluate(() => MM.data.chips.project_files.full)).includes('Context tab'), 'P:PJ2 cloud threads also reach the repo CLAUDE.md, Instructions for Claude and project files (Context tab)');
+    let s = await syncOf(p);
+    check(s.insText.includes('Project memory files') && s.insText.includes('Project instructions') && s.insText.includes('Instructions for Claude')
+          && /CLAUDE\.md.*only in Project threads \(cloud\)/.test(s.sepText), 'P:PJ3 coordinator and cloud threads share project memory and instructions; the repo file is threads-only', {ins: s.ins, sep: s.sep});
+    check(await p.$eval('[data-count-group="proj"]', e => /2/.test(e.textContent)), 'P:PJ4 the Projects group counts 2 picked');
+    await setPick(p, 'pj_thread_local_wsl', true);
+    s = await syncOf(p);
+    check(await cardOn(p, 'wsl_thread') && !(await p.evaluate(() => !!document.querySelector('#view-columns [data-col="wsl"][data-chip="project_memory"]')))
+          && s.notes.some(n => n.includes('but not with its memory files')), 'P:PJ5 a thread on your computer is a Claude Code session there: no project memory chip, and a sync note says it lacks the memory files', s.notes);
+    check(/Project memory files[^|]*only in Project conversation \(coordinator\), Project threads \(cloud\)/.test(s.sep.join('|')), 'P:PJ6 project memory is kept separate from threads on your computer', s.sep);
+    await p.close();
+
+    const q = await open();
+    await setPicks(q, ['duet', 'ch_standalone']);
+    let d = await syncOf(q);
+    check(await cardOn(q, 'proj_duet_chat') && await cardOn(q, 'proj_duet_own') && d.notes.some(n => n.includes('uses and adds to your memory')) && d.sepText.includes('Duet working notes'),
+          'P:DU1 Duet shows its chat and its own work, uses and adds to your memory, and keeps working notes', d.notes);
+    check(d.insText.includes('Your memory') && d.sepText.includes('Duet working notes'), 'P:DU2 Duet shares account memory with standalone chats; its working notes stay separate');
+    check(d.ins.includes('Past chats (searched when you ask)') && await chipLit(q, 'chat', 'past_chat_search'), 'P:CH1 standalone chat + Duet: past-chat search is a shared store, and the chat column shows it');
+    await setPicks(q, ['ch_standalone', 'ch_project']);
+    d = await syncOf(q);
+    const pm = await legendEntry(q, 'Project memory');
+    check(d.insText.includes('Your memory') && pm && pm.text.includes('Use account memory') && pm.text.includes('chats outside of projects'),
+          'P:CP1 project chats use account memory alongside project memory, and the summary shares it');
+    await setPicks(q, ['ch_project', 'cw_remote_project'], 'both');
+    check((await syncOf(q)).insText.includes('Project memory'), 'P:CP2 a project chat and a cloud task in a project share Project memory');
+    await q.close();
+  }
+
+  // ---- collapsible groups with counts (old C1-C5, O1-O2)
+  {
+    const p = await open();
+    const c1 = await p.evaluate(() => ({mac: document.querySelector('details.plat[data-plat="On your Mac"]').open, win: document.querySelector('details.plat[data-plat="On your Windows computer"]').open,
+      chat: document.getElementById('ch_standalone').checkVisibility(), macRow: !document.getElementById('mac_cli').checkVisibility()}));
+    check(!c1.mac && !c1.win && c1.chat && c1.macRow, 'P:C1 the Mac and Windows groups start folded; the chat rows are visible', c1);
+    const c2 = await p.$$eval('[data-count-plat]', els => els.map(e => e.textContent));
+    check(c2.every(t => t === ''), 'P:C2 folded groups show no count while nothing is picked', c2);
+    await p.click('details.plat[data-plat="On your Windows computer"] > summary');
+    await clickRow(p, 'win_cli_wsl'); await clickRow(p, 'win_cli_native');
+    await p.click('details.plat[data-plat="On your Windows computer"] > summary');
+    const after = await p.evaluate(() => ({badge: document.querySelector('[data-count-plat="On your Windows computer"]').textContent,
+      hidden: !document.getElementById('win_cli_wsl').checkVisibility(), code: document.querySelector('[data-count-group="code"]').textContent}));
+    check(/2/.test(after.badge) && after.hidden, 'P:C3 a re-folded group still reports its 2 picks', after);
+    check(/2/.test(after.code), 'P:C4 the Claude Code group rolls up 2 picked', after.code);
+    const order = await p.$$eval('details.pgroup', ds => ds.map(d => d.dataset.group).join(','));
+    check(order === 'chat,proj,cw,code', 'P:O1 group order is chat, projects, tasks, Claude Code', order);
+    check(await p.evaluate(() => !document.getElementById('code_rc') && !document.getElementById('ch_incognito')), 'P:O2 the generic Remote Control and Incognito boxes are gone');
+    await p.click('#clearall');
+    check(await p.evaluate(() => [...document.querySelectorAll('[data-count-plat],[data-count-group]')].every(e => e.textContent === '')), 'P:C5 Clear all resets the counts');
+    await p.close();
+  }
+
+  // ---- vendor-impact facts and terminology (old V30, V47, V48, V49)
+  {
+    const p = await open();
+    const cloudNote = await p.evaluate(() => { const el = document.getElementById('cloud-memory-note'); return {text: el ? el.textContent : '', hook: el && el.querySelector('a') ? el.querySelector('a').href : ''}; });
+    check(['does not inherit', 'SessionStart', 'before memory assembly', 'same session', 'only in the sandbox', 'not synced'].every(t => cloudNote.text.includes(t))
+          && cloudNote.hook === 'https://github.com/Adam-S-Daniel/_agent-guidance/blob/main/.claude/hooks/fleet-memory.sh',
+          'P:V30a the cloud footnote distinguishes laptop memory from same-session hook instructions', cloudNote);
+    check([readme, spec].every(doc => doc.includes('before memory assembly') && doc.includes('same session') && doc.includes('not synced') && doc.includes('fleet-memory.sh')) && !spec.includes('reads **only the repo'),
+          'P:V30b README and SPEC qualify the cloud defaults with the configured hook exception');
+    const repoLegend = await legendEntry(p, 'CLAUDE.md (repo; AGENTS.md fallback)');
+    const rb = repoLegend ? repoLegend.text : '';
+    check(repoLegend && rb.includes('v2.1.277+') && rb.includes('no project CLAUDE.md or CLAUDE.local.md') && rb.includes('working directory or above'), 'P:V47a the repo legend identifies the precise default fallback');
+    check(rb.includes('CLAUDE.md takes precedence') && rb.includes('not combined automatically') && rb.includes('Project instructions in /config can change this choice')
+          && repoLegend.links.some(l => l.href === 'https://code.claude.com/docs/en/memory#agents-md'), 'P:V47b the repo legend states precedence and the configurable choice');
+    check(['Amazon Bedrock', 'Google Vertex AI', 'Microsoft Foundry', 'LLM gateways', 'sessions with telemetry disabled'].every(t => rb.includes(t)) && rb.includes('v2.1.281+')
+          && repoLegend.links.some(l => l.text === 'Claude Code changelog' && l.href === 'https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21281'), 'P:V47c the repo legend covers the provider expansion');
+    const suiteRepo = readDoc('suite/claude-code-all.mermaid');
+    check(suiteRepo.includes('Project notes file — CLAUDE.md') && suiteRepo.includes('or AGENTS.md when no CLAUDE.md') && suiteRepo.includes('Claude Code v2.1.277+'), 'P:V47h the generated static suite repo block includes the fallback and the version');
+    await p.select('#scope', 'both');
+    await setPick(p, 'code_web', true);
+    let s = await syncOf(p);
+    const briefRepo = s.ins.concat(s.sep).find(t => t.startsWith('CLAUDE.md (repo'));
+    await p.click('#labelmode');
+    s = await syncOf(p);
+    const fullRepo = s.ins.concat(s.sep).find(t => t.startsWith('Project notes file'));
+    check(!!briefRepo && briefRepo.startsWith('CLAUDE.md (repo; AGENTS.md fallback)'), 'P:V47e1 the sync summary uses the repo brief label', briefRepo);
+    check(!!fullRepo && fullRepo.startsWith('Project notes file — CLAUDE.md (or AGENTS.md when no CLAUDE.md, Claude Code v2.1.277+), saved in the repo') && s.notes.some(n => /same repo/.test(n)), 'P:V47e2 full labels spell out the fallback and version; the generic same-repo caveat is shown', fullRepo);
+    const readmeRepo = (readme.split('The repo store shows')[1] || '').split('## Repository layout')[0];
+    const specRepo = (spec.split('The repo node shows')[1] || '').split('### Sync semantics')[0];
+    check(readmeRepo.includes('CLAUDE.md (repo; AGENTS.md fallback)') && spec.includes('Project notes file — CLAUDE.md (or AGENTS.md when no CLAUDE.md, Claude Code v2.1.277+)')
+          && [readmeRepo, specRepo].every(doc => doc.includes('CLAUDE.local.md') && doc.includes('working directory or above') && doc.includes('/config')
+            && doc.replace(/\s+/g, ' ').includes('CLAUDE.md` takes precedence') && doc.includes('https://code.claude.com/docs/en/memory#agents-md')
+            && doc.includes('https://code.claude.com/docs/en/memory#when-agents-md-support-is-unavailable')), 'P:V47f README and SPEC describe the fallback, precedence and the choice');
+    check((readme.match(/https:\/\/github.com\/anthropics\/claude-code\/releases\/tag\/v2\.1\.277/g) || []).length === 1
+          && (readme.match(/https:\/\/github.com\/anthropics\/claude-code\/blob\/main\/CHANGELOG\.md#21281/g) || []).length === 1
+          && !readme.includes('releases/tag/v2.1.281') && !spec.includes('github.com/anthropics/claude-code/releases/tag/')
+          && [readmeRepo, specRepo].every(doc => doc.includes('v2.1.281') && ['Amazon Bedrock', 'Google Vertex AI', 'Microsoft Foundry', 'LLM gateways', 'sessions with telemetry disabled'].every(t => doc.includes(t))
+            && doc.includes('https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21281')) && !spec.includes('owner naming'),
+          'P:V47g the v2.1.277 release link and the v2.1.281 changelog attribution are correct');
+    check(spec.replace(/\s+/g, ' ').includes('One-off Cowork sessions **keep nothing afterward** (they still read CLAUDE.md and your Instructions).'), 'P:V47i SPEC preserves the original one-off Cowork behavior');
+    check(['typical short-path example', 'not a guaranteed encoding algorithm', 'session directories for paths over 200 characters', 'does not establish a new auto-memory hash algorithm',
+           'CLAUDE_CODE_PROJECT_DIR_NAME', 'CLAUDE_CONFIG_DIR', 'v2.1.234', 'same config directory and project key', 'Run `/memory` to find the active memory location'].every(t => portable.includes(t)),
+          'P:V48a the portable guide qualifies path examples and documents config and project-key boundaries');
+    check(['permissions.blockReadsOutsideWorkingDirectories', 'project or local settings', 'not loaded into the prompt, recalled, indexed', 'memory extraction, or written to',
+           'even when the chosen directory is inside the repo', 'workspace trust does not override'].every(t => portable.includes(t)), 'P:V48b repository-chosen auto memory is blocked for reads and writes even inside trusted repos');
+    check(['commit the memory files and `.claude/settings.json`', 'setting alone does not track or commit them', 'can read committed memory when the active settings and permissions allow it'].every(t => portable.includes(t)),
+          'P:V48c portable memory requires committed files and permission-aware hosted loading');
+    check(['200 lines or 25KB', 'whichever comes first', 'excludes frontmatter and HTML comments', 'write succeeds in saving the file but returns an explicit error', 'not loaded at the next startup',
+           'topic files', 'reads on demand', 'where the cut starts'].every(t => portable.includes(t)), 'P:V48d the guide documents startup limits, saved over-limit writes and on-demand topic files');
+    const auto = await legendEntry(p, 'Auto memory (Mac / Windows / WSL)');
+    check(auto && ['permissions.blockReadsOutsideWorkingDirectories', 'even inside the repo', '200 lines or 25KB', 'topic files load on demand'].every(t => auto.text.includes(t))
+          && auto.links.some(a => a.href.endsWith('/docs/portable-memory.md')), 'P:V48e the auto-memory legend surfaces the permission and index caveats with the detailed guide');
+    const cloudName = 'Claude Code on the web';
+    const rows = await p.evaluate(() => ['code_web', 'mac_app_web', 'win_app_web'].map(id => document.getElementById(id).closest('label').textContent));
+    check(rows.every(t => t.includes(cloudName) && /cloud sessions/i.test(t)), 'P:V49a every cloud checkbox row shows both session names', rows);
+    await setPick(p, 'ch_standalone', true);
+    s = await syncOf(p);
+    check(s.sepText.includes('Claude Code on the web (cloud sessions)'), 'P:V49c the sync summary uses both cloud session names', s.sep);
+    check([readme, spec].every(doc => doc.includes('Claude Code on the web (cloud sessions)')) && !readme.includes('on the web actually read?') && !spec.includes('on the web sessions'),
+          'P:V49d README and SPEC keep the recognizable web name alongside cloud sessions');
     await p.close();
   }
 

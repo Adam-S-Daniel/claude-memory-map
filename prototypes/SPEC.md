@@ -152,4 +152,4 @@ web/cloud gray `#8A8478` · paper `#FDFBF7` · ink `#3D3A34` · line `#E4DFD4`.
 `prototypes/screenshots/<file>-desktop.png` (1400×900) and
 `<file>-mobile.png` (390×844), loading the page with `?demo`. Requires
 `npm install` to have run (puppeteer-core; auto-detects Chrome under
-`~/.cache/puppeteer`, same resolution as tests/tests_picker.js).
+`~/.cache/puppeteer`, same resolution as tests/tests_map.js).

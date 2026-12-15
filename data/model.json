@@ -613,7 +613,7 @@
   },
   {
    "id": "code_web",
-   "name": "Claude Code on the web",
+   "name": "Claude Code on the web (cloud sessions)",
    "picks": [
     "code_web",
     "mac_app_web",
@@ -972,7 +972,7 @@
      },
      {
       "id": "code_web",
-      "label": "Claude Code on the web",
+      "label": "Claude Code on the web (cloud sessions)",
       "note": "claude.ai/code in any browser",
       "tick": "web",
       "indent": 1
