@@ -290,31 +290,34 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
     due.sort(key=lambda r: r["id"] in empty and empty[r["id"]] == r.get("updated_at"))
     status = "complete"
     failed: collections.Counter[str] = collections.Counter()
-    for row in due[:max_sessions]:
-        try:
-            lines, _source = fetch_transcript(fetch, row["id"], max_wait, sleep)
-        except RateLimited:
-            status = "partial (rate limited)"
-            break
-        except ApiError as err:
-            failed["http " + str(err.status) if err.status else "other error"] += 1
-            continue
-        if not lines:
-            failed["no events"] += 1
-            empty[row["id"]] = row.get("updated_at")
-            write_atomic(empty_path, json.dumps(empty, sort_keys=True))
-            continue
-        write_atomic(state / "transcripts" / (row["id"] + ".jsonl"), "".join(line + "\n" for line in lines))
-        fetched[row["id"]] = row.get("updated_at")
-        write_atomic(fetched_path, json.dumps(fetched, sort_keys=True))
-        if empty.pop(row["id"], None) is not None:
-            write_atomic(empty_path, json.dumps(empty, sort_keys=True))
-    else:
-        if len(due) > max_sessions:
-            status = "partial (more next run)"
-    if failed:
-        report("cloud fetch: not fetched this run: "
-               + ", ".join(k + " " + str(v) for k, v in sorted(failed.items())))
+    # Report even when a login or rate-limit error ends the run early.
+    try:
+        for row in due[:max_sessions]:
+            try:
+                lines, _source = fetch_transcript(fetch, row["id"], max_wait, sleep)
+            except RateLimited:
+                status = "partial (rate limited)"
+                break
+            except ApiError as err:
+                failed["http " + str(err.status) if err.status else "other error"] += 1
+                continue
+            if not lines:
+                failed["no events"] += 1
+                empty[row["id"]] = row.get("updated_at")
+                write_atomic(empty_path, json.dumps(empty, sort_keys=True))
+                continue
+            write_atomic(state / "transcripts" / (row["id"] + ".jsonl"), "".join(line + "\n" for line in lines))
+            fetched[row["id"]] = row.get("updated_at")
+            write_atomic(fetched_path, json.dumps(fetched, sort_keys=True))
+            if empty.pop(row["id"], None) is not None:
+                write_atomic(empty_path, json.dumps(empty, sort_keys=True))
+        else:
+            if len(due) > max_sessions:
+                status = "partial (more next run)"
+    finally:
+        if failed:
+            report("cloud fetch: not fetched this run: "
+                   + ", ".join(k + " " + str(v) for k, v in sorted(failed.items())))
     return status
 
 

@@ -126,6 +126,14 @@ class DuetFallback(unittest.TestCase):
             run(api, state)
         self.assertEqual(sum("teleport-events" in c for c in api.calls), 3)
 
+    def test_the_count_is_reported_when_a_login_error_ends_the_run(self) -> None:
+        api = DuetApi([session("cse_b", "t2"), session("cse_a", "t1")],
+                      teleport={"cse_b": 403, "cse_a": 401}, events={"cse_b": 404})
+        reports: list[str] = []
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(fc.LoginError):
+            fc.refresh(Path(tmp), api, max_sessions=10, max_wait=1, sleep=lambda _s: None, report=reports.append)
+        self.assertEqual(reports, ["cloud fetch: not fetched this run: http 404 1"])
+
     def test_no_events_from_either_is_not_marked_fetched_and_goes_last(self) -> None:
         api = DuetApi([session("cse_new", "t1"), session("cse_none", "t2")],
                       teleport={"cse_new": 403, "cse_none": "empty"}, events={"cse_new": 403, "cse_none": "empty"})
