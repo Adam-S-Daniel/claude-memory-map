@@ -822,8 +822,9 @@ const MM = (window.MM = {});
     if (e.key === 'Escape' && S.open) { e.preventDefault(); closeDossier(); }
   });
   // once something is picked and the reader turns to the map, the picker folds into a rail
-  $('#main').addEventListener('pointerdown', e => {
-    if (S.picks.size && S.pickerOpen && !isPhone() && !e.target.closest('#dossier')) setPickerOpen(false);
+  // on click, after the target's own handler, so the click that folds the picker still lands on what was clicked
+  $('#main').addEventListener('click', e => {
+    if (S.picks.size && S.pickerOpen && !isPhone() && !e.target.closest('#dossier')) setTimeout(() => setPickerOpen(false), 0);
   });
   window.addEventListener('hashchange', () => { const v = S.view; readHash(); if (v !== S.view) { closeDossier(false); applyView(); renderView(); } });
   let rt = null;

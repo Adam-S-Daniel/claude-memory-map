@@ -260,6 +260,13 @@ function truncationCase(){
     const rail = await p.evaluate(() => ({exp: document.getElementById('picker-toggle').getAttribute('aria-expanded'),
       hidden: document.getElementById('picker-body').hidden, w: document.getElementById('picker').getBoundingClientRect().width}));
     check(rail.exp === 'false' && rail.hidden && rail.w < 120, 'B12 with picks, the picker collapses to a rail (aria-expanded=false)', rail);
+    await p.evaluate(() => { if (document.getElementById('picker-body').hidden) document.getElementById('picker-toggle').click(); });
+    const litChip = await p.$('#view-columns .chip[data-lit="1"]');
+    if (litChip) await litChip.click();
+    const b12b = await p.evaluate(() => ({open: !!MM.state.open, folded: document.getElementById('picker-toggle').getAttribute('aria-expanded')}));
+    await p.waitForFunction(() => document.getElementById('picker-toggle').getAttribute('aria-expanded') === 'false', {timeout: 2000}).catch(() => {});
+    check(!!litChip && b12b.open, 'B12b the click that folds the picker still opens the chip it landed on', b12b);
+    await p.keyboard.press('Escape');
     await p.click('#picker-toggle');
     check(await p.evaluate(() => document.getElementById('picker-toggle').getAttribute('aria-expanded') === 'true' && !document.getElementById('picker-body').hidden),
           'B13 the rail button opens the picker again');
@@ -1035,7 +1042,7 @@ function truncationCase(){
     });
     let du3Dossier = '';
     if (du3.repoLit) {
-      await q.evaluate(() => document.querySelector('#view-columns .chip[data-col="proj"][data-chip="repo_claude_md"]').click());
+      await q.click('#view-columns .chip[data-col="proj"][data-chip="repo_claude_md"]');
       du3Dossier = await q.$eval('#dossier', el => el.textContent);
       await q.keyboard.press('Escape');
     }
