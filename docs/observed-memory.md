@@ -41,10 +41,11 @@ marker line, `{"source": "events-fallback", "type": "fetch_source"}`. That
 endpoint carries the conversation and the start-up `init` event but no
 attachment or hook records, so in such a transcript a load seen only through
 an attachment (CLAUDE.md, the skills listing, a SessionStart hook) is missing
-from the record, not shown to be absent. A session that gave no events from
-either endpoint is not marked fetched: the next run tries it again, after
-every session not yet tried. Sessions neither endpoint serves are counted by
-HTTP status on stderr, never in the status line.
+from the record, not shown to be absent. A session that neither endpoint
+serves (no events, or an HTTP error) is not marked fetched: it goes in
+`empty.json` at its `updated_at`, and later runs try it again only after every
+session not yet tried, so one left over does not make a run `partial`. They
+are counted by HTTP status on stderr, never in the status line.
 
 It lists sessions with the four queries ai-usage-dashboard makes (the default
 listing leaves out Projects, Cowork and routine sessions) and keeps the rows of

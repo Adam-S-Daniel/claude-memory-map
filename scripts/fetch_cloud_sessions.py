@@ -26,10 +26,11 @@ It writes, under ``--state DIR`` (keep it outside any repository):
 * ``fetched.json``: the ``updated_at`` each transcript was fetched at, so a
   later run fetches only sessions that changed. A session whose fetch gave no
   events is never in it, so a later run tries it again;
-* ``empty.json``: the ``updated_at`` at which a session last gave no events
-  from either endpoint. Such sessions are fetched after every session not yet
-  tried at that ``updated_at``, so they cannot crowd the others out of
-  ``--max-sessions``.
+* ``empty.json``: the ``updated_at`` at which neither endpoint last served a
+  session (no events, or an HTTP error other than a login or rate-limit one).
+  Such sessions are tried again only after every session not yet tried at its
+  ``updated_at``, so they cannot crowd the others out of ``--max-sessions``,
+  and one left untried does not make the run ``partial``.
 
 At most ``--max-sessions`` transcripts are fetched per run, newest first; the
 rest wait for the next run. On HTTP 429 it waits for Retry-After (at most
@@ -287,7 +288,8 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
     due = [r for r in rows if fetched.get(r["id"]) != r.get("updated_at")]
     due.sort(key=lambda r: str(r.get("updated_at") or ""), reverse=True)
     # Stable: never-tried sessions first, newest first; then the ones that were empty at this updated_at.
-    due.sort(key=lambda r: r["id"] in empty and empty[r["id"]] == r.get("updated_at"))
+    unserved = {r["id"] for r in due if r["id"] in empty and empty[r["id"]] == r.get("updated_at")}
+    due.sort(key=lambda r: r["id"] in unserved)
     status = "complete"
     failed: collections.Counter[str] = collections.Counter()
     # Report even when a login or rate-limit error ends the run early.
@@ -300,6 +302,8 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
                 break
             except ApiError as err:
                 failed["http " + str(err.status) if err.status else "other error"] += 1
+                empty[row["id"]] = row.get("updated_at")
+                write_atomic(empty_path, json.dumps(empty, sort_keys=True))
                 continue
             if not lines:
                 failed["no events"] += 1
@@ -312,7 +316,9 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
             if empty.pop(row["id"], None) is not None:
                 write_atomic(empty_path, json.dumps(empty, sort_keys=True))
         else:
-            if len(due) > max_sessions:
+            # Sessions already unserved at this updated_at do not make the run partial:
+            # some never will be served, and the status would never read complete.
+            if any(r["id"] not in unserved for r in due[max_sessions:]):
                 status = "partial (more next run)"
     finally:
         if failed:

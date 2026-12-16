@@ -391,6 +391,8 @@ class CloudTranscripts(unittest.TestCase):
             "cse_prefix": [init("/home/user"), bash("git clone https://example.com/a.git /home/user2/a")],
             # no init event: the start folder is unknown, so nothing is flagged
             "cse_none": [bash("git clone https://example.com/a.git /home/claude/a")],
+            # a start folder of "/" holds every absolute path
+            "cse_root": [init("/"), bash("git clone https://example.com/a.git /work/a")],
         }
         with tempfile.TemporaryDirectory() as tmp:
             listing = os.path.join(tmp, "sessions_list.jsonl")
@@ -405,6 +407,7 @@ class CloudTranscripts(unittest.TestCase):
             "cse_empty": {"no_start_folder", "repo_clone_outside_start_folder"},
             "cse_out": {"repo_clone_outside_start_folder"},
             "cse_in": set(), "cse_prefix": {"repo_clone_outside_start_folder"}, "cse_none": set(),
+            "cse_root": set(),
         })
 
     def test_clone_targets_parses_the_shell_words(self) -> None:

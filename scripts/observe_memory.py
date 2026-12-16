@@ -421,9 +421,10 @@ def flag_clone_outside_start(rec: Record, command: object) -> None:
     """
     if rec.start_cwd is None or not isinstance(command, str) or "git" not in command:
         return
-    start = rec.start_cwd.rstrip("/")
+    # A start folder of "/" holds every absolute path, so strip to a prefix, not to "".
+    prefix = rec.start_cwd.rstrip("/") + "/"
     for target in clone_targets(command):
-        if not start or (target and target.startswith("/") and not (target + "/").startswith(start + "/")):
+        if not rec.start_cwd or (target and target.startswith("/") and not (target.rstrip("/") + "/").startswith(prefix)):
             rec.flags.add("repo_clone_outside_start_folder")
             return
 

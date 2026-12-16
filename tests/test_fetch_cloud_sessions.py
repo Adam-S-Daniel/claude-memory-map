@@ -148,11 +148,36 @@ class DuetFallback(unittest.TestCase):
             api.calls.clear()
             run(api, state, max_sessions=1)
             self.assertEqual({c.split("/")[3] for c in api.calls if not c.startswith("v1/code/sessions?")}, {"cse_new"})
-            # Once it has events, it is fetched and leaves the empty ledger.
+            # Once it has events, it is fetched and leaves the ledger; the one that
+            # answers 403 on both endpoints stays in it.
             api.teleport["cse_none"] = None
             run(api, state)
-            self.assertEqual(json.loads((state / "empty.json").read_text()), {})
+            self.assertEqual(json.loads((state / "empty.json").read_text()), {"cse_new": "t1"})
             self.assertEqual(json.loads((state / "fetched.json").read_text()), {"cse_none": "t2"})
+
+    def test_unserved_sessions_go_last_and_do_not_keep_the_run_partial(self) -> None:
+        # Two sessions no endpoint serves (no events; 403 then 404) and one that has events.
+        api = DuetApi([session("cse_none", "t3"), session("cse_gone", "t2"), session("cse_ok", "t1")],
+                      teleport={"cse_none": "empty", "cse_gone": 403}, events={"cse_none": "empty", "cse_gone": 404})
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            # First run: newest first, so the session with events waits for the next run.
+            self.assertEqual(run(api, state, max_sessions=2)[0], "partial (more next run)")
+            self.assertEqual(json.loads((state / "empty.json").read_text()), {"cse_none": "t3", "cse_gone": "t2"})
+            # Second run: the never-fetched session comes first, and the unserved one
+            # left over does not make the run partial.
+            api.calls.clear()
+            self.assertEqual(run(api, state, max_sessions=2)[0], "complete")
+            tried = [c.split("/")[3] for c in api.calls if "teleport-events" in c]
+            self.assertEqual(tried[0], "cse_ok")
+            self.assertEqual(json.loads((state / "fetched.json").read_text()), {"cse_ok": "t1"})
+            # A new updated_at makes an unserved session due again, ahead of the rest.
+            api.sessions[0]["updated_at"] = "t4"
+            api.teleport["cse_none"] = None
+            api.calls.clear()
+            self.assertEqual(run(api, state, max_sessions=1)[0], "complete")
+            self.assertEqual(json.loads((state / "fetched.json").read_text()), {"cse_ok": "t1", "cse_none": "t4"})
+            self.assertEqual(json.loads((state / "empty.json").read_text()), {"cse_gone": "t2"})
 
     def test_a_saved_empty_transcript_is_requeued_and_refetched(self) -> None:
         api = DuetApi([session("cse_empty", "t1", environment_kind="ccs"), session("cse_full", "t2")],
