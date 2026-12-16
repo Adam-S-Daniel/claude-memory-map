@@ -81,6 +81,7 @@ const MM = (window.MM = {});
     }
     (r.quote || []).forEach(q => { h += quoteHTML(q); });
     if (r.inferred) h += '<p class="inferred"><b>Inferred.</b> ' + esc(r.inferred) + '</p>';
+    if (r.note) h += '<p class="caveat" data-note>' + esc(r.note) + '</p>';
     return h;
   }
   function quoteHTML(q) {

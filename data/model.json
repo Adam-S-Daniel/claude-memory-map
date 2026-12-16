@@ -395,6 +395,17 @@
     ]
    }
   },
+  "duet_no_claude_md": {
+   "text": "S4 x-. \"✕ NOT LOADED — Duet starts with no working folder and clones repositories outside it, so neither their CLAUDE.md or AGENTS.md nor a user CLAUDE.md loads at start · it reads one only by opening the file (observed)\" .-x DU",
+   "evidence": {
+    "observed": [
+     "observed-memory:duet@cloud-ccs:flag.no_start_folder",
+     "observed-memory:duet@cloud-ccs:flag.repo_clone_outside_start_folder",
+     "observed-memory:duet@cloud-ccs:skills_listing.loaded",
+     "observed-memory:duet@cloud-ccs:project_claude_md.read"
+    ]
+   }
+  },
   "pji_to_proj": {
    "text": "PJI -- \"sent to each new thread and to the project conversation\" --> PROJ",
    "evidence": {
@@ -1602,6 +1613,25 @@
       }
      ],
      "during": [
+      {
+       "chip": "repo_claude_md",
+       "kind": "seen",
+       "reach": [
+        {
+         "card": "proj_duet_own",
+         "observed": [
+          "observed-memory:duet@cloud-ccs:project_claude_md.read",
+          "observed-memory:duet@cloud-sandbox:project_claude_md.read",
+          "observed-memory:duet@cloud-ccs:project_agents_md.read",
+          "observed-memory:duet@cloud-sandbox:project_agents_md.read",
+          "observed-memory:duet@cloud-ccs:flag.no_start_folder",
+          "observed-memory:duet@cloud-ccs:flag.repo_clone_outside_start_folder"
+         ],
+         "note": "Not loaded at start: Duet starts with no working folder and clones repositories outside it, so neither a repository’s CLAUDE.md or AGENTS.md nor a user CLAUDE.md loads at start. It reads one only by opening the file.",
+         "listNote": "opened, not loaded at start"
+        }
+       ]
+      },
       {
        "chip": "memory_mcp_server",
        "kind": "seen",
@@ -3861,7 +3891,7 @@
   "remote_control": "Remote Control adds no memory of its own: the session runs on that computer, with that computer’s memory.",
   "ch_project": "Project chats use the project’s memory alongside your account memory, unless “Use account memory” is off on the project’s page. A chat started with memory off uses neither.",
   "thread_local": "A thread on your computer starts with the project’s instructions, but not with its memory files; it is a Claude Code session there and uses that computer’s Claude Code setup.",
-  "duet": "Claude Duet uses and adds to your memory; its working notes don’t appear in Settings.",
+  "duet": "Claude Duet uses and adds to your memory; its working notes don’t appear in Settings. Observed: Duet starts with no working folder and clones repositories outside it, so neither a repository’s CLAUDE.md or AGENTS.md nor a user CLAUDE.md loads into it at start.",
   "cw_any": "Anthropic: \"Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don’t use memory.\"",
   "cwfi_remote": "Tasks in the cloud reach folder instructions only while the desktop app is open and the folder is connected."
  }

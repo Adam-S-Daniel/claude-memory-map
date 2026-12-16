@@ -9,6 +9,7 @@ Findings from a read-only look at one account in December 2026. Claude Duet is a
 - **Channels name themselves like projects but are not in the Projects list.** One account had four channels holding Duet sessions. The main one is simply named "Claude". The others were named for a topic.
 - **Inside a channel there are two kinds of session:** thread sessions (flagged as threads) and non-thread sessions, probably the channel's own chat or coordinator.
 - **Routines are separate.** About 70% of Duet's sessions had no channel at all and an origin of `scheduled_trigger`. Those are scheduled runs Duet started.
+- **Duet loads no CLAUDE.md or AGENTS.md at start.** On the `ccs` runtime a Duet session starts with an empty working folder and clones repositories to `/home/claude/<repo>`, outside it, so neither a repository's CLAUDE.md or AGENTS.md nor a user CLAUDE.md is loaded; it reads one only by opening the file. (Seen in the sessions' own transcripts; the evidence is in [observed memory](./observed-memory.md#ii-claude-duet).)
 - **Threads carry a task record.** A Duet thread updates a task with a title, priority, next step, state, who is blocking, and timestamped steps, and links to it as `aibo://task/<id>`. Nothing like this exists in an ordinary project thread.
 
 ## Inferred (not confirmed)

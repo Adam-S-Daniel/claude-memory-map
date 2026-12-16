@@ -42,6 +42,159 @@ class FakeApi:
         return 200, {}, json.dumps({"data": events, "next_cursor": None}).encode()
 
 
+class DuetApi(FakeApi):
+    """``teleport`` answers teleport-events per session: an HTTP status, or "empty" for a 200 with no events.
+    ``events`` does the same for the fallback endpoint; a session missing from it gets one event."""
+
+    def __init__(self, sessions: list[dict[str, Any]], teleport: dict[str, Any], events: dict[str, Any]) -> None:
+        super().__init__(sessions)
+        self.teleport = teleport
+        self.events = events
+
+    def __call__(self, path: str) -> tuple[int, dict[str, str], bytes]:
+        if path.startswith("v1/code/sessions?"):
+            return super().__call__(path)
+        self.calls.append(path)
+        sid, endpoint = path.split("/")[3], path.split("/")[4].split("?")[0]
+        answer = (self.teleport if endpoint == "teleport-events" else self.events).get(sid)
+        if answer == "empty":
+            return 200, {}, b'{"data": []}'
+        if isinstance(answer, int):
+            return answer, {}, b""
+        event = {"event_type": "system", "payload": {"type": "system", "subtype": "init", "cwd": "", "from": endpoint}}
+        return 200, {}, json.dumps({"data": [event], "next_cursor": None}).encode()
+
+
+def run(api: Any, state: Path, max_sessions: int = 10) -> tuple[str, list[str]]:
+    reports: list[str] = []
+    status = fc.refresh(state, api, max_sessions=max_sessions, max_wait=1, sleep=lambda _s: None, report=reports.append)
+    return status, reports
+
+
+def transcript(state: Path, sid: str) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in (state / "transcripts" / (sid + ".jsonl")).read_text().splitlines()]
+
+
+class DuetFallback(unittest.TestCase):
+    def test_a_403_falls_back_to_events_and_marks_the_source(self) -> None:
+        api = DuetApi([session("cse_ccs", "t1", environment_kind="ccs")], teleport={"cse_ccs": 403}, events={})
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            self.assertEqual(run(api, state), ("complete", []))
+            rows = transcript(state, "cse_ccs")
+            self.assertEqual(rows[0], {"type": "fetch_source", "source": "events-fallback"})
+            self.assertEqual(rows[1]["from"], "events")
+            self.assertEqual(json.loads((state / "fetched.json").read_text()), {"cse_ccs": "t1"})
+        self.assertTrue(any("/events?" in c for c in api.calls))
+
+    def test_an_empty_200_falls_back_to_events(self) -> None:
+        api = DuetApi([session("cse_ccs", "t1")], teleport={"cse_ccs": "empty"}, events={})
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            self.assertEqual(run(api, state), ("complete", []))
+            self.assertEqual([r.get("source") or r.get("from") for r in transcript(state, "cse_ccs")],
+                             ["events-fallback", "events"])
+
+    def test_teleport_events_with_events_is_used_as_is(self) -> None:
+        api = DuetApi([session("cse_a", "t1")], teleport={}, events={"cse_a": 500})
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            self.assertEqual(run(api, state), ("complete", []))
+            self.assertEqual([r["from"] for r in transcript(state, "cse_a")], ["teleport-events"])
+        self.assertFalse(any("/events?" in c for c in api.calls))
+
+    def test_a_teleport_error_other_than_403_does_not_fall_back(self) -> None:
+        api = DuetApi([session("cse_a", "t1")], teleport={"cse_a": 500}, events={})
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            self.assertEqual(run(api, state), ("complete", ["cloud fetch: not fetched this run: http 500 1"]))
+            self.assertFalse((state / "fetched.json").exists())
+        self.assertFalse(any("/events?" in c for c in api.calls))
+
+    def test_both_failing_is_not_marked_fetched_and_is_counted_by_status(self) -> None:
+        api = DuetApi([session("cse_x", "t1"), session("cse_y", "t2"), session("cse_z", "t3")],
+                      teleport={"cse_x": 403, "cse_y": 403, "cse_z": 403},
+                      events={"cse_x": 403, "cse_y": 404, "cse_z": 403})
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            status, reports = run(api, state)
+            self.assertEqual(status, "complete")
+            self.assertEqual(reports, ["cloud fetch: not fetched this run: http 403 2, http 404 1"])
+            self.assertFalse((state / "fetched.json").exists())
+            self.assertFalse((state / "transcripts").exists())
+            api.calls.clear()
+            run(api, state)
+        self.assertEqual(sum("teleport-events" in c for c in api.calls), 3)
+
+    def test_the_count_is_reported_when_a_login_error_ends_the_run(self) -> None:
+        api = DuetApi([session("cse_b", "t2"), session("cse_a", "t1")],
+                      teleport={"cse_b": 403, "cse_a": 401}, events={"cse_b": 404})
+        reports: list[str] = []
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(fc.LoginError):
+            fc.refresh(Path(tmp), api, max_sessions=10, max_wait=1, sleep=lambda _s: None, report=reports.append)
+        self.assertEqual(reports, ["cloud fetch: not fetched this run: http 404 1"])
+
+    def test_no_events_from_either_is_not_marked_fetched_and_goes_last(self) -> None:
+        api = DuetApi([session("cse_new", "t1"), session("cse_none", "t2")],
+                      teleport={"cse_new": 403, "cse_none": "empty"}, events={"cse_new": 403, "cse_none": "empty"})
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            self.assertEqual(run(api, state, max_sessions=1),
+                             ("partial (more next run)", ["cloud fetch: not fetched this run: no events 1"]))
+            self.assertFalse((state / "transcripts" / "cse_none.jsonl").exists())
+            self.assertFalse((state / "fetched.json").exists())
+            self.assertEqual(json.loads((state / "empty.json").read_text()), {"cse_none": "t2"})
+            # The newer session was empty last run, so the one never tried comes first now.
+            api.calls.clear()
+            run(api, state, max_sessions=1)
+            self.assertEqual({c.split("/")[3] for c in api.calls if not c.startswith("v1/code/sessions?")}, {"cse_new"})
+            # Once it has events, it is fetched and leaves the ledger; the one that
+            # answers 403 on both endpoints stays in it.
+            api.teleport["cse_none"] = None
+            run(api, state)
+            self.assertEqual(json.loads((state / "empty.json").read_text()), {"cse_new": "t1"})
+            self.assertEqual(json.loads((state / "fetched.json").read_text()), {"cse_none": "t2"})
+
+    def test_unserved_sessions_go_last_and_do_not_keep_the_run_partial(self) -> None:
+        # Two sessions no endpoint serves (no events; 403 then 404) and one that has events.
+        api = DuetApi([session("cse_none", "t3"), session("cse_gone", "t2"), session("cse_ok", "t1")],
+                      teleport={"cse_none": "empty", "cse_gone": 403}, events={"cse_none": "empty", "cse_gone": 404})
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            # First run: newest first, so the session with events waits for the next run.
+            self.assertEqual(run(api, state, max_sessions=2)[0], "partial (more next run)")
+            self.assertEqual(json.loads((state / "empty.json").read_text()), {"cse_none": "t3", "cse_gone": "t2"})
+            # Second run: the never-fetched session comes first, and the unserved one
+            # left over does not make the run partial.
+            api.calls.clear()
+            self.assertEqual(run(api, state, max_sessions=2)[0], "complete")
+            tried = [c.split("/")[3] for c in api.calls if "teleport-events" in c]
+            self.assertEqual(tried[0], "cse_ok")
+            self.assertEqual(json.loads((state / "fetched.json").read_text()), {"cse_ok": "t1"})
+            # A new updated_at makes an unserved session due again, ahead of the rest.
+            api.sessions[0]["updated_at"] = "t4"
+            api.teleport["cse_none"] = None
+            api.calls.clear()
+            self.assertEqual(run(api, state, max_sessions=1)[0], "complete")
+            self.assertEqual(json.loads((state / "fetched.json").read_text()), {"cse_ok": "t1", "cse_none": "t4"})
+            self.assertEqual(json.loads((state / "empty.json").read_text()), {"cse_gone": "t2"})
+
+    def test_a_saved_empty_transcript_is_requeued_and_refetched(self) -> None:
+        api = DuetApi([session("cse_empty", "t1", environment_kind="ccs"), session("cse_full", "t2")],
+                      teleport={"cse_empty": "empty"}, events={})
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            (state / "transcripts").mkdir()
+            (state / "transcripts" / "cse_empty.jsonl").write_text("")
+            (state / "transcripts" / "cse_full.jsonl").write_text('{"type": "user"}\n')
+            (state / "fetched.json").write_text(json.dumps({"cse_empty": "t1", "cse_full": "t2"}))
+            self.assertEqual(run(api, state), ("complete", []))
+            self.assertEqual(transcript(state, "cse_empty")[0]["source"], "events-fallback")
+            self.assertEqual(json.loads((state / "fetched.json").read_text()), {"cse_empty": "t1", "cse_full": "t2"})
+        fetched_ids = {c.split("/")[3] for c in api.calls if not c.startswith("v1/code/sessions?")}
+        self.assertEqual(fetched_ids, {"cse_empty"})
+
+
 class Refresh(unittest.TestCase):
     def test_list_pages_transcripts_and_incremental_runs(self) -> None:
         api = FakeApi([session("cse_a", "t1", config={"origin": "ios", "memory_mode": "MEMORY_MODE_ENABLED"},

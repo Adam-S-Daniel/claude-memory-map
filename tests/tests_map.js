@@ -256,6 +256,7 @@ function truncationCase(){
     await p.evaluate(() => { if (document.getElementById('picker-body').hidden) document.getElementById('picker-toggle').click(); });
     const box = await p.evaluate(() => { const r = document.getElementById('main').getBoundingClientRect(); return [r.left + 40, r.top + 40]; });
     await p.mouse.click(box[0], box[1]);
+    await p.waitForFunction(() => document.getElementById('picker-toggle').getAttribute('aria-expanded') === 'false', {timeout: 2000}).catch(() => {});
     const rail = await p.evaluate(() => ({exp: document.getElementById('picker-toggle').getAttribute('aria-expanded'),
       hidden: document.getElementById('picker-body').hidden, w: document.getElementById('picker').getBoundingClientRect().width}));
     check(rail.exp === 'false' && rail.hidden && rail.w < 120, 'B12 with picks, the picker collapses to a rail (aria-expanded=false)', rail);
@@ -1026,6 +1027,22 @@ function truncationCase(){
     check(await cardOn(q, 'proj_duet_chat') && await cardOn(q, 'proj_duet_own') && d.notes.some(n => n.includes('uses and adds to your memory')) && d.sepText.includes('Duet working notes'),
           'P:DU1 Duet shows its chat and its own work, uses and adds to your memory, and keeps working notes', d.notes);
     check(d.insText.includes('Your memory') && d.sepText.includes('Duet working notes'), 'P:DU2 Duet shares account memory with standalone chats; its working notes stay separate');
+    // Ported from main's DU3: Duet starts with no working folder, so no CLAUDE.md or AGENTS.md loads at start
+    const du3 = await q.evaluate(() => {
+      const at = band => [...document.querySelectorAll('#view-columns [data-band="' + band + '"][data-in="proj"] .chip')].map(c => c.textContent);
+      const repo = document.querySelector('#view-columns [data-band="during"][data-in="proj"] .chip[data-chip="repo_claude_md"]');
+      return {start: at('start'), repoLit: !!repo && repo.dataset.lit === '1', writes: !!repo && repo.textContent.includes('✎')};
+    });
+    let du3Dossier = '';
+    if (du3.repoLit) {
+      await q.evaluate(() => document.querySelector('#view-columns .chip[data-col="proj"][data-chip="repo_claude_md"]').click());
+      du3Dossier = await q.$eval('#dossier', el => el.textContent);
+      await q.keyboard.press('Escape');
+    }
+    check(d.notes.some(n => n.includes('starts with no working folder') && n.includes('nor a user CLAUDE.md'))
+          && du3.start.length > 0 && !du3.start.some(s => /CLAUDE\.md|AGENTS\.md/.test(s))
+          && du3.repoLit && !du3.writes && /Not loaded at start/.test(du3Dossier) && /duet@cloud-ccs/.test(du3Dossier),
+          'P:DU3 Duet loads no CLAUDE.md: a sync note always; no CLAUDE.md or AGENTS.md chip at start; the repo CLAUDE.md is read during the session, with "Not loaded at start" and its observed evidence', {du3, dossier: du3Dossier.slice(0, 200)});
     check(d.ins.includes('Past chats (searched when you ask)') && await chipLit(q, 'chat', 'past_chat_search'), 'P:CH1 standalone chat + Duet: past-chat search is a shared store, and the chat column shows it');
     await setPicks(q, ['ch_standalone', 'ch_project']);
     d = await syncOf(q);
