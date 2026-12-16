@@ -599,6 +599,12 @@ function check(cond, name){
   const duOut = await p.$eval('#syncdesk .notsync', el => el.textContent);
   check(duIn.includes('Your memory') && duOut.includes('Duet working notes'),
         'DU2 Duet shares account memory with standalone chats; its working notes stay separate');
+  const duNote = await p.$$eval('#syncdesk .syncnote', els => els.map(e => e.textContent).join(' '));
+  const duAlone = await p.evaluate(() => compose({duet:true}).code);
+  const duRepo = await p.evaluate(() => compose({duet:true, code_web:true}).code);
+  check(duNote.includes('starts with no working folder') && !/\bS4\b/.test(duAlone)
+        && /^S4 x-\. "✕ NOT LOADED — Duet starts with no working folder[^\n]*\(observed\)" \.-x DU$/m.test(duRepo),
+        'DU3 Duet loads no CLAUDE.md: a sync note always, and a no-flow edge from the repo CLAUDE.md when it is on the map');
   await p.close();
 
   console.log('CH: past-chat search node');

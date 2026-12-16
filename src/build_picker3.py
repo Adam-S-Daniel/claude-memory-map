@@ -429,7 +429,7 @@ function updateSync(){
   if ($('pj_thread_local').checked)
     notes.push('A thread on your computer starts with the project’s instructions, but not with its memory files; it is a Claude Code session there and uses that computer’s Claude Code setup.');
   if ($('duet').checked)
-    notes.push('Claude Duet uses and adds to your memory; its working notes don’t appear in Settings.');
+    notes.push('Claude Duet uses and adds to your memory; its working notes don’t appear in Settings. Observed: Duet starts with no working folder and clones repositories outside it, so neither a repository’s CLAUDE.md or AGENTS.md nor a user CLAUDE.md loads into it at start.');
   const cwRemoteSel = $('cw_remote_project').checked || $('cw_remote_noproj').checked;
   if (cover.cwfi && cwRemoteSel)
     notes.push('Tasks in the cloud reach folder instructions only while the desktop app is open and the folder is connected.');
