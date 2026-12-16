@@ -207,6 +207,7 @@ DU <-- "uses and adds to your memory — there from your first message (observed
 DU <-- "keeps some working notes" --> DN
 DU -. "searches your past chats (same toggle)" .-> CH
 DU <-- "runs as a project session: handed the project’s memory, reads and writes its memory folder (observed)" --> PJM
+S4 x-. "✕ NOT LOADED — Duet starts with no working folder and clones repositories outside it, so neither their CLAUDE.md or AGENTS.md nor a user CLAUDE.md loads at start · it reads one only by opening the file (observed)" .-x DU
 PJI -- "sent to each new thread and to the project conversation" --> PROJ
 PJC <-- "works from recent messages, recent threads and project memory · saves what you ask it to remember · handed the memory index, writes the memory folder (observed)" --> PJM
 PTC <-- "reads MEMORY.md at start, other files when needed · saves notes on its own or when asked · handed the memory index, reads and writes the memory folder (observed)" --> PJM
@@ -249,4 +250,4 @@ style WSLFS fill:#FCFEFC,stroke:#A9C2AF,stroke-width:1px,color:#54805C
 style WINFS fill:#FFFBF9,stroke:#D6A893,stroke-width:1px,color:#B06A4F
 style MACFS fill:#FBFCFE,stroke:#9FAEBE,stroke-width:1px,color:#5B6B7F
 style CWLOC fill:#FEFCFE,stroke:#C2A9BB,stroke-width:1px,color:#8F5C82
-linkStyle 31,42 stroke:#B06A4F,color:#B06A4F
+linkStyle 31,36,43 stroke:#B06A4F,color:#B06A4F

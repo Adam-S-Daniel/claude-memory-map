@@ -395,6 +395,17 @@
     ]
    }
   },
+  "duet_no_claude_md": {
+   "text": "S4 x-. \"✕ NOT LOADED — Duet starts with no working folder and clones repositories outside it, so neither their CLAUDE.md or AGENTS.md nor a user CLAUDE.md loads at start · it reads one only by opening the file (observed)\" .-x DU",
+   "evidence": {
+    "observed": [
+     "observed-memory:duet@cloud-ccs:flag.no_start_folder",
+     "observed-memory:duet@cloud-ccs:flag.repo_clone_outside_start_folder",
+     "observed-memory:duet@cloud-ccs:skills_listing.loaded",
+     "observed-memory:duet@cloud-ccs:project_claude_md.read"
+    ]
+   }
+  },
   "pji_to_proj": {
    "text": "PJI -- \"sent to each new thread and to the project conversation\" --> PROJ",
    "evidence": {

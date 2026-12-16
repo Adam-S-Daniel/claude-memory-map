@@ -244,6 +244,8 @@ function compose(sel){
     flows.push(edge('duet_search'));
     // observed on this account: Duet sessions run as project sessions over the project's memory
     if (pjAny) flows.push(edge('duet_project_memory'));
+    // observed: Duet starts with no working folder, so a repository's CLAUDE.md never loads into it
+    if (present.has('S4')) noFlowEdge(edge('duet_no_claude_md'));
   }
   if (pjAny){
     flows.push(edge('pji_to_proj'));
