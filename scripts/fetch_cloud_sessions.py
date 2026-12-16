@@ -15,22 +15,39 @@ It writes, under ``--state DIR`` (keep it outside any repository):
   leaves out Projects, Cowork and routine sessions), plus the rows of earlier
   runs for sessions the service no longer lists;
 * ``transcripts/<id>.jsonl``: a session's transcript rows (the payloads of its
-  ``teleport-events``), which ``observe_memory.py --cloud-transcripts`` reads;
+  ``teleport-events``), which ``observe_memory.py --cloud-transcripts`` reads.
+  Sessions on the ``ccs`` runtime (Claude Duet's threads and routines) answer
+  ``teleport-events`` with 403 or with no events; for those, and for any other
+  session that does, the rows come from ``v1/code/sessions/<id>/events``
+  instead, and the file's first line is the marker
+  ``{"type": "fetch_source", "source": "events-fallback"}``. That endpoint
+  carries no attachment or hook records, so a reader must treat their absence
+  in such a file as missing, not as not having happened;
 * ``fetched.json``: the ``updated_at`` each transcript was fetched at, so a
-  later run fetches only sessions that changed.
+  later run fetches only sessions that changed. A session whose fetch gave no
+  events is never in it, so a later run tries it again;
+* ``empty.json``: the ``updated_at`` at which a session last gave no events
+  from either endpoint. Such sessions are fetched after every session not yet
+  tried at that ``updated_at``, so they cannot crowd the others out of
+  ``--max-sessions``.
 
 At most ``--max-sessions`` transcripts are fetched per run, newest first; the
 rest wait for the next run. On HTTP 429 it waits for Retry-After (at most
 ``--max-wait`` seconds) up to three times, then stops and keeps what it has.
+A session that neither endpoint serves is skipped for this run; the number of
+those, by HTTP status, goes to stderr (never an id or title), not to the
+status line.
 
 It reads the Claude Code login that already exists (``~/.claude/.credentials.json``
 and ``~/.claude.json``) and never refreshes it. Its output is one status line,
-with no count, id, title or path. Exit codes: 0 done or partial, 2 bad usage,
+with no count, id, title or path (the weekly refresh copies it into a public
+pull request). Exit codes: 0 done or partial, 2 bad usage,
 3 login missing or expired, 1 any other failure.
 """
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import sys
 import time
@@ -44,6 +61,9 @@ from typing import Any
 PAGE_LIMIT = 100
 EVENTS_LIMIT = 1000
 MAX_RETRIES = 3
+FALLBACK_SOURCE = "events-fallback"
+# First line of a transcript fetched from the fallback endpoint; observe_memory.py reads it.
+FALLBACK_MARKER = json.dumps({"source": FALLBACK_SOURCE, "type": "fetch_source"}, sort_keys=True)
 
 # (status, headers, body) for one GET of a path under the API base.
 Fetch = Callable[[str], tuple[int, dict[str, str], bytes]]
@@ -58,7 +78,11 @@ class RateLimited(Exception):
 
 
 class ApiError(Exception):
-    """Any other failed request."""
+    """Any other failed request. ``status`` is the HTTP status when there was one."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 def http_fetcher(api_base: str, token: str, org: str, timeout: int = 30) -> Fetch:
@@ -95,7 +119,7 @@ def get_json(fetch: Fetch, path: str, max_wait: int, sleep: Callable[[float], No
         if status == 401:
             raise LoginError("login expired")
         if not 200 <= status < 300:
-            raise ApiError("http " + str(status))
+            raise ApiError("http " + str(status), status)
         try:
             data = json.loads(body)
         except ValueError:
@@ -170,11 +194,10 @@ def previous_rows(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def fetch_transcript(fetch: Fetch, session_id: str, max_wait: int, sleep: Callable[[float], None]) -> list[str]:
+def fetch_events(fetch: Fetch, base: str, max_wait: int, sleep: Callable[[float], None]) -> list[str]:
+    """Every event payload of one paged events endpoint, one JSON line each."""
     lines: list[str] = []
     cursor = ""
-    base = ("v1/code/sessions/" + urllib.parse.quote(session_id, safe="")
-            + "/teleport-events?limit=" + str(EVENTS_LIMIT) + "&from_first_event=true&subagents=true")
     while True:
         path = base + ("&cursor=" + urllib.parse.quote(cursor, safe="") if cursor else "")
         page = get_json(fetch, path, max_wait, sleep)
@@ -187,6 +210,29 @@ def fetch_transcript(fetch: Fetch, session_id: str, max_wait: int, sleep: Callab
             return lines
 
 
+def fetch_transcript(fetch: Fetch, session_id: str, max_wait: int,
+                     sleep: Callable[[float], None]) -> tuple[list[str], str]:
+    """A session's transcript lines and the endpoint they came from.
+
+    ``teleport-events`` first. When it answers 403 or has no events (the ``ccs``
+    runtime does both), ``events`` instead, whose lines start with the
+    fallback marker. Either endpoint's other failures raise ``ApiError``; an
+    empty list means neither had an event.
+    """
+    quoted = "v1/code/sessions/" + urllib.parse.quote(session_id, safe="")
+    try:
+        lines = fetch_events(fetch, quoted + "/teleport-events?limit=" + str(EVENTS_LIMIT)
+                             + "&from_first_event=true&subagents=true", max_wait, sleep)
+    except ApiError as err:
+        if err.status != 403:
+            raise
+        lines = []
+    if lines:
+        return lines, "teleport-events"
+    lines = fetch_events(fetch, quoted + "/events?limit=" + str(EVENTS_LIMIT), max_wait, sleep)
+    return ([FALLBACK_MARKER] + lines if lines else []), FALLBACK_SOURCE
+
+
 def write_atomic(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -194,38 +240,81 @@ def write_atomic(path: Path, text: str) -> None:
     tmp.replace(path)
 
 
+def read_ledger(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def requeue_empty(state: Path, fetched: dict[str, Any]) -> bool:
+    """Drop from ``fetched`` every session whose saved transcript is empty.
+
+    Earlier versions marked a session fetched even when ``teleport-events`` gave
+    no events, so it was never read again. Returns whether anything changed.
+    """
+    changed = False
+    for session_id in list(fetched):
+        try:
+            empty = (state / "transcripts" / (session_id + ".jsonl")).stat().st_size == 0
+        except (OSError, ValueError):
+            empty = False
+        if empty:
+            del fetched[session_id]
+            changed = True
+    return changed
+
+
 def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
-            sleep: Callable[[float], None] = time.sleep) -> str:
-    """Update the list and up to ``max_sessions`` changed transcripts. Returns a status word."""
+            sleep: Callable[[float], None] = time.sleep,
+            report: Callable[[str], None] = lambda line: print(line, file=sys.stderr)) -> str:
+    """Update the list and up to ``max_sessions`` changed transcripts. Returns a status word.
+
+    ``report`` gets one count-only line about sessions it could not fetch.
+    """
     rows = list_sessions(fetch, max_wait, sleep)
     listed = {r["id"] for r in rows}
     kept = [r for r in previous_rows(state / "sessions_list.jsonl") if r["id"] not in listed]
     write_atomic(state / "sessions_list.jsonl",
                  "".join(json.dumps(r, sort_keys=True) + "\n" for r in rows + kept))
     fetched_path = state / "fetched.json"
-    try:
-        fetched = json.loads(fetched_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        fetched = {}
-    if not isinstance(fetched, dict):
-        fetched = {}
+    empty_path = state / "empty.json"
+    fetched = read_ledger(fetched_path)
+    empty = read_ledger(empty_path)
+    if requeue_empty(state, fetched):
+        write_atomic(fetched_path, json.dumps(fetched, sort_keys=True))
     due = [r for r in rows if fetched.get(r["id"]) != r.get("updated_at")]
     due.sort(key=lambda r: str(r.get("updated_at") or ""), reverse=True)
+    # Stable: never-tried sessions first, newest first; then the ones that were empty at this updated_at.
+    due.sort(key=lambda r: r["id"] in empty and empty[r["id"]] == r.get("updated_at"))
     status = "complete"
+    failed: collections.Counter[str] = collections.Counter()
     for row in due[:max_sessions]:
         try:
-            lines = fetch_transcript(fetch, row["id"], max_wait, sleep)
+            lines, _source = fetch_transcript(fetch, row["id"], max_wait, sleep)
         except RateLimited:
             status = "partial (rate limited)"
             break
-        except ApiError:
+        except ApiError as err:
+            failed["http " + str(err.status) if err.status else "other error"] += 1
+            continue
+        if not lines:
+            failed["no events"] += 1
+            empty[row["id"]] = row.get("updated_at")
+            write_atomic(empty_path, json.dumps(empty, sort_keys=True))
             continue
         write_atomic(state / "transcripts" / (row["id"] + ".jsonl"), "".join(line + "\n" for line in lines))
         fetched[row["id"]] = row.get("updated_at")
         write_atomic(fetched_path, json.dumps(fetched, sort_keys=True))
+        if empty.pop(row["id"], None) is not None:
+            write_atomic(empty_path, json.dumps(empty, sort_keys=True))
     else:
         if len(due) > max_sessions:
             status = "partial (more next run)"
+    if failed:
+        report("cloud fetch: not fetched this run: "
+               + ", ".join(k + " " + str(v) for k, v in sorted(failed.items())))
     return status
 
 
