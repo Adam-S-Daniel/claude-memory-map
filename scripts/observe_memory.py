@@ -21,7 +21,10 @@ Five inputs, all optional but at least one required:
   in the Claude Code transcript shape, as ``fetch_cloud_sessions.py`` writes
   them from the sessions API. They are scanned like a local transcript and
   classified by the session list; where the compact extract has the same
-  session, the two are merged.
+  session, the two are merged. A transcript fetched from the fallback
+  endpoint (it starts with an ``events-fallback`` marker) is flagged
+  ``events_fallback``: it has no attachment or hook records, so a load seen
+  only through those is not visible in it.
 * The Claude desktop app's own data folder (``--desktop-app-data``): the
   per-session metadata files of Cowork (``local-agent-mode-sessions``) and of
   desktop Code sessions (``claude-code-sessions``). Cowork's file holds the
@@ -82,13 +85,14 @@ import gzip
 import json
 import os
 import re
+import shlex
 import sys
 from datetime import datetime, timezone, tzinfo
 from multiprocessing import Pool
 from pathlib import Path
 from typing import Any, Iterator
 
-COLLECTOR_VERSION = "0.4.0"
+COLLECTOR_VERSION = "0.5.0"
 SCHEMA_VERSION = 2
 COUNTS_SCHEMA_VERSION = 1
 SUPPRESS_BELOW = 3
@@ -158,7 +162,7 @@ _LINE_NEEDLES = tuple(
     n.encode()
     for n in (
         '"attachment"', "compact", "bridge", "mcp__", "memory", "CLAUDE", "AGENTS.md",
-        "/mnt/project-files", ".claude/rules",
+        "/mnt/project-files", ".claude/rules", '"init"', "git clone",
     )
 ) + tuple(t.encode() for t, _ in TEXT_STORES + TEXT_FLAGS)
 _HEAD_LINES = 40
@@ -190,6 +194,8 @@ class Record:
         self.flags = set()
         self.attachment_types = set()
         self.unmodeled = set()
+        # cwd of the first SDK init event (events-fallback transcripts); None when there is none
+        self.start_cwd = None
 
     def add(self, store: str, mode: str) -> None:
         self.stores[store].add(mode)
@@ -371,6 +377,57 @@ def classify_tool(rec: Record, name: object, tool_input: object) -> None:
             rec.add("project_agents_md" if base == "AGENTS.md" else "project_claude_md", mode)
 
 
+# git clone options that take the next word as their value
+_CLONE_VALUE_OPTIONS = frozenset((
+    "-b", "--branch", "-o", "--origin", "-c", "--config", "--depth", "--reference", "--reference-if-able",
+    "--filter", "-j", "--jobs", "--template", "--separate-git-dir", "-u", "--upload-pack",
+    "--shallow-since", "--shallow-exclude", "--bundle-uri", "--server-option",
+))
+_SHELL_SEPARATORS = frozenset(("&&", "||", ";", "|", "&", "(", ")"))
+
+
+def clone_targets(command: str) -> list[str | None]:
+    """The folder each ``git clone`` in a shell command clones into, as written; None when it names none."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        words = list(lexer)
+    except ValueError:
+        return []
+    targets: list[str | None] = []
+    for i in range(len(words) - 1):
+        if words[i] != "git" or words[i + 1] != "clone":
+            continue
+        positional = []
+        j = i + 2
+        while j < len(words) and words[j] not in _SHELL_SEPARATORS:
+            word = words[j]
+            if word in _CLONE_VALUE_OPTIONS:
+                j += 1
+            elif not word.startswith("-"):
+                positional.append(word)
+            j += 1
+        if positional:
+            targets.append(positional[1] if len(positional) > 1 else None)
+    return targets
+
+
+def flag_clone_outside_start(rec: Record, command: object) -> None:
+    """Flag a repository cloned where the session's start-up load cannot see it.
+
+    Needs the start folder from an init event. With no start folder every clone
+    is outside it; otherwise only an absolute target outside the start folder
+    counts (a relative one may follow a ``cd`` this does not track).
+    """
+    if rec.start_cwd is None or not isinstance(command, str) or "git" not in command:
+        return
+    start = rec.start_cwd.rstrip("/")
+    for target in clone_targets(command):
+        if not start or (target and target.startswith("/") and not (target + "/").startswith(start + "/")):
+            rec.flags.add("repo_clone_outside_start_folder")
+            return
+
+
 def scan_user_text(rec: Record, text: object) -> None:
     if not isinstance(text, str) or "<" not in text:
         return
@@ -421,8 +478,17 @@ def _apply_transcript_line(rec: Record, obj: object) -> None:
             rec.flags.add("compaction")
         elif obj.get("subtype") == "bridge_status":
             rec.flags.add("remote_control")
+        elif obj.get("subtype") == "init" and isinstance(obj.get("cwd"), str):
+            if rec.start_cwd is None:
+                rec.start_cwd = obj["cwd"]
+            if not obj["cwd"]:
+                # Claude Code loads CLAUDE.md and AGENTS.md from the working folder up; with none, nothing.
+                rec.flags.add("no_start_folder")
     elif kind == "bridge-session":
         rec.flags.add("remote_control")
+    elif kind == "fetch_source" and obj.get("source") == "events-fallback":
+        # fetch_cloud_sessions.py's marker: this endpoint has no attachment or hook records.
+        rec.flags.add("events_fallback")
     elif kind == "user":
         if obj.get("isCompactSummary"):
             rec.flags.add("compaction")
@@ -438,6 +504,8 @@ def _apply_transcript_line(rec: Record, obj: object) -> None:
         for block in content if isinstance(content, list) else []:
             if isinstance(block, dict) and block.get("type") == "tool_use":
                 classify_tool(rec, block.get("name"), block.get("input"))
+                if block.get("name") == "Bash" and isinstance(block.get("input"), dict):
+                    flag_clone_outside_start(rec, block["input"].get("command"))
 
 
 def scan_transcript(task: tuple[str, str]) -> Record:

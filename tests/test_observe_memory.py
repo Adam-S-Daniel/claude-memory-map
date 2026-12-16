@@ -19,6 +19,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 import observe_memory as om  # noqa: E402
+import fetch_cloud_sessions  # noqa: E402
 
 SESSION = "11111111-2222-3333-4444-555555555555"
 
@@ -355,6 +356,63 @@ class CloudTranscripts(unittest.TestCase):
         self.assertEqual(by_id["cse_a"]["stores"]["user_claude_md"], ["loaded"])
         self.assertIn("compaction", by_id["cse_a"]["flags"])
         self.assertEqual(by_id["cse_new"]["surface"], "cloud-unlisted")
+
+    def test_a_fallback_transcript_is_flagged_events_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            listing = os.path.join(tmp, "sessions_list.jsonl")
+            write_jsonl(listing, [{"id": "cse_f", "tags": ["hearth-thread"], "origin_kind": "claude-in-hearth",
+                                   "environment_kind": "ccs"}, {"id": "cse_t", "environment_kind": "ccs"}])
+            # The marker the fetch script writes, so the two scripts cannot drift apart.
+            write_jsonl(os.path.join(tmp, "transcripts", "cse_f.jsonl"),
+                        [json.loads(fetch_cloud_sessions.FALLBACK_MARKER)] + transcript_rows())
+            write_jsonl(os.path.join(tmp, "transcripts", "cse_t.jsonl"), transcript_rows())
+            records = om.collect([], None, listing, timezone.utc, cloud_transcripts=os.path.join(tmp, "transcripts"))
+        by_id = {r["session_id"]: r for r in records}
+        self.assertIn("events_fallback", by_id["cse_f"]["flags"])
+        self.assertEqual(by_id["cse_f"]["side"], "cloud-ccs")
+        self.assertNotIn("events_fallback", by_id["cse_t"]["flags"])
+
+    def test_start_folder_and_clones_outside_it_are_flagged(self) -> None:
+        def init(cwd: str) -> dict[str, Any]:
+            return {"type": "system", "subtype": "init", "cwd": cwd}
+
+        def bash(command: str) -> dict[str, Any]:
+            return tool_use("Bash", {"command": command})
+
+        sessions = {
+            # no start folder: any clone is outside it
+            "cse_empty": [init(""), bash("cd /tmp && git clone https://example.com/a.git")],
+            # absolute target outside the start folder
+            "cse_out": [init("/home/user"), bash("git clone --depth 1 -b main https://example.com/a.git /home/claude/a")],
+            # inside the start folder, or a relative target: not flagged
+            "cse_in": [init("/home/user"), bash("git clone https://example.com/a.git /home/user/a && git clone x.git b"),
+                       bash("git clone https://example.com/b.git")],
+            # a prefix of the start folder's name is not inside it
+            "cse_prefix": [init("/home/user"), bash("git clone https://example.com/a.git /home/user2/a")],
+            # no init event: the start folder is unknown, so nothing is flagged
+            "cse_none": [bash("git clone https://example.com/a.git /home/claude/a")],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            listing = os.path.join(tmp, "sessions_list.jsonl")
+            write_jsonl(listing, [{"id": sid, "environment_kind": "ccs"} for sid in sessions])
+            for sid, rows in sessions.items():
+                # past the head lines, so the line filter has to let these through
+                write_jsonl(os.path.join(tmp, "transcripts", sid + ".jsonl"), [{"type": "user"}] * 45 + rows)
+            records = om.collect([], None, listing, timezone.utc, cloud_transcripts=os.path.join(tmp, "transcripts"))
+        flags = {r["session_id"]: {f for f in r["flags"] if f in ("no_start_folder", "repo_clone_outside_start_folder")}
+                 for r in records}
+        self.assertEqual(flags, {
+            "cse_empty": {"no_start_folder", "repo_clone_outside_start_folder"},
+            "cse_out": {"repo_clone_outside_start_folder"},
+            "cse_in": set(), "cse_prefix": {"repo_clone_outside_start_folder"}, "cse_none": set(),
+        })
+
+    def test_clone_targets_parses_the_shell_words(self) -> None:
+        self.assertEqual(om.clone_targets("git clone -q --depth=1 https://example.com/a.git 'my dir'; ls"), ["my dir"])
+        self.assertEqual(om.clone_targets("cd x&&git clone https://example.com/a.git|tee log"), [None])
+        self.assertEqual(om.clone_targets("git clone --branch dev https://example.com/a.git"), [None])
+        self.assertEqual(om.clone_targets("echo 'unbalanced"), [])
+        self.assertEqual(om.clone_targets("git log"), [])
 
     def test_update_doc_rewrites_only_between_the_markers(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
