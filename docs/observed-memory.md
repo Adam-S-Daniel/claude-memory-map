@@ -16,7 +16,7 @@ asks no model and sends nothing anywhere.
 | Claude Code transcripts | `<root>/**/*.jsonl`, one root per side (`wsl`, `windows`, `linux`, `macos`, `desktop-app`) | the `entrypoint`, the version, `instructions` attachments (each file the harness loaded, with its type: User, Project, AutoMem, Local), `nested_memory`, `skill_listing` and hook attachments, tool calls, compaction and Remote Control records |
 | A compact extract of cloud session logs | `<dir>/**/<session id>.jsonl[.gz]`, one event per line with a kind `k`: `u` user text, `t` tool call, `h` hook, `c` compaction | tool calls, hooks and injected blocks of sessions that ran in the cloud |
 | The account's cloud session list | one JSON object per line: `id`, `origin_kind`, `environment_kind`, `tags`, `cc_version`, `created_at`, and when present `f.cfg.memory_mode` and `f.chat_project_id` | the surface and the runtime of each cloud session, and the memory features the product switched on for it (tags such as `config:post-turn-memory`). A listed session with no extract still counts, flagged `no_event_extract` |
-| Cloud session transcripts from the sessions API | `<dir>/<session id>.jsonl`, the session's `teleport-events` payloads, as [`scripts/fetch_cloud_sessions.py`](../scripts/fetch_cloud_sessions.py) writes them | the same records as a local transcript (`instructions` attachments included), classified by the session list; merged with the compact extract's record of the same session |
+| Cloud session transcripts from the sessions API | `<dir>/<session id>.jsonl`, the session's `teleport-events` payloads, as [`scripts/fetch_cloud_sessions.py`](../scripts/fetch_cloud_sessions.py) writes them; for a session that endpoint does not serve, its `events` payloads after an `events-fallback` marker line | the same records as a local transcript (`instructions` attachments included), classified by the session list; merged with the compact extract's record of the same session. A fallback transcript has no attachment or hook records and is flagged `events_fallback`; its start-up `init` event gives the working folder, flagged `no_start_folder` when empty, and a `git clone` outside that folder is flagged `repo_clone_outside_start_folder` |
 | The Claude desktop app's data folder | `local-agent-mode-sessions/**/local_<id>.json` (Cowork) and `claude-code-sessions/**/local_<id>.json` (desktop Code), one metadata file per session | for Cowork, the system prompt the session ran with: whether it carried user preferences, chat memory or a style, the memory rules, and a selected chat Project; for desktop Code, a scheduled task and Remote Control. Each file is folded into the transcript of the same session |
 | An extracted claude.ai data export | the folder holding `conversations.json`, `memories/`, `projects/` and `claude_code_cloud/` (each `claude_code_cloud-NNN.zip` extracted into its own folder, as every part names its file `channel_session_transcripts.json`) | each chat: the blocks injected into it (`injection_source`, such as the chat memory snapshot) and its memory, past-chat search and project-knowledge tool calls; the account's stored memory, chat projects and Projects settings, as flags only; the tool calls of Projects sessions, folded into the cloud session of the same id |
 
@@ -32,6 +32,19 @@ already makes), so it runs no model and uses no tokens or plan allowance. It
 reads the existing Claude Code login and never refreshes it, fetches only
 sessions that changed since its last run (at most `--max-sessions` a run),
 waits out an HTTP 429 and prints one status line with no count or id.
+
+Sessions on the `ccs` runtime (Claude Duet's threads and routines) answer the
+`teleport-events` endpoint with 403, or with no events at all. For those, and
+for any other session that does either, the fetch reads
+`v1/code/sessions/<id>/events` instead and starts the saved transcript with a
+marker line, `{"source": "events-fallback", "type": "fetch_source"}`. That
+endpoint carries the conversation and the start-up `init` event but no
+attachment or hook records, so in such a transcript a load seen only through
+an attachment (CLAUDE.md, the skills listing, a SessionStart hook) is missing
+from the record, not shown to be absent. A session that gave no events from
+either endpoint is not marked fetched: the next run tries it again, after
+every session not yet tried. Sessions neither endpoint serves are counted by
+HTTP status on stderr, never in the status line.
 
 It lists sessions with the four queries ai-usage-dashboard makes (the default
 listing leaves out Projects, Cowork and routine sessions) and keeps the rows of
@@ -165,6 +178,12 @@ shows it. Edges backed this way:
 - `duet_project_memory` (drawn when Duet and a Projects surface are both
   picked): Duet sessions were handed the project's memory block and wrote its
   `/channel_private/` folder.
+- `duet_no_claude_md` (drawn when Duet and a repository's CLAUDE.md are both on
+  the map): Duet on `ccs` started with no working folder
+  (`no_start_folder`) and cloned repositories outside it
+  (`repo_clone_outside_start_folder`). Its start-up records carry a skills
+  listing, so the attachment stream is there, and it read a project CLAUDE.md
+  only with a tool. See the Duet findings below for what this rests on.
 
 ## Findings from the first real run
 
@@ -201,37 +220,37 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | claude-ai-task | claude-ai | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | L | R W | R | · |
 | cli | windows | L | L | L R W | L | R | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cli | wsl | L W | L R W | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
-| cloud-from-cli | cloud-sandbox | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-cli | remote-control-device | · | · | · | · | R | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
-| cloud-from-desktop | cloud-sandbox | · | · | R W | · | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-desktop | remote-control-device | L | · | · | L | · | L | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-cli | cloud-sandbox | · | · | R | · | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-cli | remote-control-device | · | R | R W | · | R W | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
+| cloud-from-desktop | cloud-sandbox | · | R W | R W | · | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-desktop | remote-control-device | L | · | R | L | · | L | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-ios | cloud-sandbox | L | L R W | L R W | · | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-ios | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | cloud-unknown | · | W | R W | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-ios | remote-control-device | L | · | W | L | R | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | cloud-sandbox | · | R W | R W | · | R | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | remote-control-device | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-other | cloud-sandbox | L | L | L R W | · | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-other | remote-control-device | L | · | W | L | R W | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-other | remote-control-device | L W | R W | R W | L | R W | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cowork | desktop-app | L | · | · | · | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| cowork-remote | cloud-sandbox | · | · | R | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cowork-remote | cloud-sandbox | · | · | R | · | · | L | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | desktop-code | windows | L | L | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
 | desktop-code | wsl | L | · | · | L | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| duet | cloud-ccs | R | R | R | · | · | · | · | · | L | L | L | L | · | R W | R W | R W | · | · | · | · | · |
-| duet | cloud-sandbox | · | R | R | · | · | · | L | L | · | L | L | · | R W | R W | · | R W | R | · | · | · | · |
+| duet | cloud-ccs | R | R | R | · | · | · | · | · | L | L | L | L | R | R W | R W | R W | · | · | · | · | · |
+| duet | cloud-sandbox | · | R | R | · | · | · | L | L | · | L | L | · | R W | R W | · | R W | R W | · | · | · | · |
 | duet-own-chat | cloud-ccs | · | · | · | · | · | · | · | · | · | L | L | L | R W | R W | R | R W | · | · | · | · | · |
 | duet-own-chat | cloud-sandbox | · | · | · | · | · | · | L | L | · | L | L | · | R W | · | · | R | · | · | · | · | · |
 | entrypoint:sdk-cli | windows | L | L | L | L | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | entrypoint:sdk-cli | wsl | L | L R | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
 | no-entrypoint | windows | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | no-entrypoint | wsl | L | · | · | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| project-coordinator | cloud-ccs | · | · | · | · | · | · | · | · | L | L | · | L | R W | R W | · | R W | · | · | · | · | · |
-| project-coordinator | cloud-sandbox | · | · | · | · | · | · | L | · | · | L | · | · | R W | · | · | R | R W | · | · | · | · |
+| project-coordinator | cloud-ccs | · | · | · | · | · | · | · | · | L | L | L | L | R W | R W | · | R W | · | · | · | · | · |
+| project-coordinator | cloud-sandbox | · | · | · | · | · | · | L | · | L | L | · | · | R W | · | · | R | R W | · | · | · | · |
 | project-session-on-device | windows | L | · | R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
 | project-session-on-device | wsl | L | · | R W | L | R W | L | L | L | L | · | · | · | · | · | · | R W | R W | · | · | · | · |
-| project-thread | cloud-ccs | R | · | · | · | · | · | · | · | L | L | · | · | · | R W | · | R W | R | · | · | · | · |
+| project-thread | cloud-ccs | R | · | · | · | · | · | · | · | L | L | L | L | · | R W | · | R W | R | · | · | · | · |
 | project-thread | cloud-sandbox | L | L | L R W | · | R W | L | L | L | L | L | L | L | · | R W | · | R W | R W | · | · | · | · |
-| routine | cloud-sandbox | L | L | L | · | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| routine | cloud-sandbox | L | L | L R | · | · | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | desktop-app | · | · | · | · | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | windows | L | L R W | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
 | subagent | wsl | L | L R | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
@@ -334,6 +353,19 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   team memory folder.
 - Inferred: Duet and Projects are one system seen from two apps. The map should
   draw Duet as a surface onto the same project stores, not as a separate set.
+- **No CLAUDE.md or AGENTS.md at start.** Observed on `ccs`: Duet sessions start
+  with an empty working folder (the `init` event's `cwd` is `""`) and clone
+  repositories outside it, under `/home/claude/<repo>`. Claude Code loads a
+  project's CLAUDE.md and AGENTS.md from the working folder and the folders
+  above it, and a nested one only under the working folder, so none reaches a
+  Duet session; it reads one only by opening the file. Observed in the Duet
+  `ccs` sessions whose records include attachments (they carry a skills listing
+  and a session-context block): no `instructions` attachment, the record of
+  each CLAUDE.md the harness loaded, user CLAUDE.md included. Not observed: a
+  SessionStart hook on `ccs`, the hook that writes a user CLAUDE.md in other
+  cloud sessions. Most of Duet's `ccs` transcripts come from the `events`
+  fallback, which has no attachments, so the user CLAUDE.md finding rests on
+  the few that have them.
 
 ### (iii) The unified Claude app
 
@@ -406,6 +438,9 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   "not observed" for a load can mean the record did not exist yet.
 - The cloud extract covers only part of the cloud sessions in the session list and
   keeps a short form of each event, so a cloud group can miss a store it used.
+- A cloud transcript flagged `events_fallback` has no attachment or hook
+  records, so in a group made mostly of them a load seen only through an
+  attachment can be missing.
 - A Bash command is counted as a write only when it redirects, tees, copies or
   moves into the path; other mentions count as reads. A path named but not opened
   is over-counted as a read.
