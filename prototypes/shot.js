@@ -14,7 +14,7 @@ const os = require('os');
 
 const SCREENSHOT_DIR = path.resolve(__dirname, 'screenshots');
 
-// Browser launch resolution (mirrors tests/tests_picker.js).
+// Browser launch resolution (mirrors tests/tests_map.js).
 //   CI / serverless: CHROMIUM_PATH unset (or /tmp/chromium) -> @sparticuz/chromium args, headless shell.
 //   Local: auto-detect a Chrome-for-Testing under ~/.cache/puppeteer (or CHROMIUM_PATH) -> desktop args.
 function detectLocalChrome(){

@@ -3,16 +3,16 @@
   "version": "1.0.0",
   "description": "What Claude remembers — an interactive map of Claude's memory stores across chat, Claude Code, and Cowork contexts",
   "scripts": {
-    "build": "python3 src/build_picker3.py",
-    "test": "node tests/tests_picker.js",
+    "build": "python3 src/build_map.py",
+    "test": "node tests/tests_map.js",
     "test:suite": "node --test tests/tests_suite.js",
     "test:workflows": "node --test tests/tests_workflow_lockfile.js",
     "test:observe": "python3 -m unittest discover -s tests -p 'test_*.py' -v",
     "observe": "python3 scripts/observe_memory.py",
     "test:sources": "node --test tests/tests_sources.js tests/tests_source_issue.js tests/tests_model.js",
     "check:sources": "node scripts/check_sources.js",
-    "test:headed": "HEADED=1 node tests/tests_picker.js",
-    "test:debug": "HEADED=1 DEVTOOLS=1 SLOWMO=150 node tests/tests_picker.js",
+    "test:headed": "HEADED=1 node tests/tests_map.js",
+    "test:debug": "HEADED=1 DEVTOOLS=1 SLOWMO=150 node tests/tests_map.js",
     "setup:browser": "npx --yes @puppeteer/browsers install chrome@stable --path \"$HOME/.cache/puppeteer\"",
     "serve": "node scripts/dev-server.js",
     "dev": "npm run build && node scripts/dev-server.js"
@@ -20,7 +20,6 @@
   "devDependencies": {
     "@sparticuz/chromium": "^153.0.0",
     "puppeteer-core": "^25.19.0",
-    "mermaid": "11.17.2",
     "yaml": "2.9.1"
   },
   "license": "Apache-2.0"

@@ -201,7 +201,11 @@ chat, which is `duet-own-chat` (the session list tags it
 `claude-ai-account` on side `export` is the account's stored data, as flags.
 `projects-unlisted` is a Projects session from the export that is not in the
 session list. `project-session-on-device` is a local transcript whose records
-carry `projectsSession: true`. `entrypoint:sdk-cli` is the CLI run by a script.
+carry `projectsSession: true`. That covers a session started on the computer from a project
+over Remote Control (its system prompt says so, and the first messages are relay
+and wake envelopes). The prompt says "project conversation" generically, so the
+transcript does not say whether the project's conversation or one of its threads
+started it; the surface stands for both. `entrypoint:sdk-cli` is the CLI run by a script.
 
 ### Surface by store
 

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Claude Memory Map — Adam Daniel</title>
+<style>
+/*@@FONTS@@*/
+/*@@CSS@@*/
+</style>
+</head>
+<body data-view="columns" data-setup="off" data-picker="open">
+<a class="skip" href="#main">Skip to the map</a>
+<header class="top">
+  <div class="brand">
+    <div class="eyebrow">Claude Memory Map</div>
+    <h1>What Claude remembers, and where</h1>
+  </div>
+  <div class="controls">
+    <div class="seg" id="view-switch" role="radiogroup" aria-label="View">
+      <button type="button" role="radio" data-view="columns" aria-checked="true">Columns</button>
+      <button type="button" role="radio" data-view="constellation" aria-checked="false">Constellation</button>
+    </div>
+    <div class="seg setupseg" id="setup-toggle" role="radiogroup" aria-label="Which Claude to show">
+      <button type="button" role="radio" data-setup="0" aria-checked="true"><span class="ph-hide">Claude as shipped</span><span class="ph-only">As shipped</span></button>
+      <button type="button" role="radio" data-setup="1" aria-checked="false"><span class="g" aria-hidden="true">⚙</span> <span class="ph-hide">With my setup</span><span class="ph-only">My setup</span></button>
+    </div>
+    <label class="scopewrap"><span class="scopelbl">I’m interested in</span>
+      <select id="scope">
+        <option value="across" selected>remembered across projects and repos</option>
+        <option value="within">remembered within one project or repo</option>
+        <option value="both">both</option>
+      </select>
+    </label>
+    <button type="button" class="smallbtn" id="labelmode" aria-pressed="false">Full labels</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside id="picker" aria-labelledby="picker-h">
+    <div class="picker-head">
+      <h2 id="picker-h">Which ways do you use Claude?</h2>
+      <span id="picker-summary" class="count">nothing picked yet</span>
+      <button type="button" id="picker-toggle" class="railbtn" aria-expanded="true" aria-controls="picker-body"><span class="g" aria-hidden="true">▸</span> <span id="picker-toggle-label">Hide the list</span></button>
+    </div>
+    <div id="picker-body">
+      <p class="lede">/*@@LEDE@@*/</p>
+      <div class="pickbar"><span id="selcount" class="count">0 picked</span><button type="button" class="linkbtn" id="clearall" hidden>Clear all</button></div>
+      <div id="picker-groups"></div>
+      <button type="button" class="donebtn" id="picker-done" hidden>Show the map</button>
+    </div>
+  </aside>
+
+  <main id="main" tabindex="-1">
+    <section id="sync" aria-label="Sync summary" hidden>
+      <button type="button" id="sync-toggle" aria-expanded="true" aria-controls="sync-body"><span id="sync-count"></span><span class="chev" aria-hidden="true">▸</span></button>
+      <div id="sync-body"></div>
+    </section>
+    <div id="hints" role="status"></div>
+    <section id="setuprow" aria-label="Your setup" hidden></section>
+    <div id="empty">
+      <div class="ghost" aria-hidden="true"><div class="gs">Runs in Anthropic’s cloud</div><div class="gs">Runs on your computer</div>
+        <div class="gb">At start · before your first message</div><div class="gb">During the session · when needed</div><div class="gb">After each turn</div></div>
+      <h2>Nothing picked yet</h2>
+      <p>Check each way you use Claude. Each one adds its column, and the chips in it show what that kind of session reads before your first message, looks up while it works, and saves after each turn. The Constellation view shows the same picks as a graph of what is shared and what is kept separate.</p>
+      <div class="starts"><span>Or start from a common setup:</span>
+        <button type="button" class="startbtn" data-preset="ch_standalone ch_project cw_remote_project cw_remote_noproj">I chat on claude.ai</button>
+        <button type="button" class="startbtn" data-preset="mac_cli mac_vscode code_web">I code on a Mac</button>
+        <button type="button" class="startbtn" data-preset="win_cli_wsl win_vscode_wsl win_app_local remote_control pj_coord pj_thread_local_wsl">I code on Windows with WSL</button>
+      </div>
+    </div>
+    <div id="view-columns" role="region" aria-label="Columns view"></div>
+    <div id="view-constellation" role="region" aria-label="Constellation view" hidden>
+      <div class="graphbar">
+        <button type="button" class="smallbtn" id="graph-list-toggle" aria-expanded="false" aria-controls="graph-list">Show as a list</button>
+        <span class="zoom" role="group" aria-label="Zoom">
+          <button type="button" class="smallbtn" id="zoom-out" aria-label="Zoom out">−</button>
+          <button type="button" class="smallbtn" id="zoom-reset">Reset view</button>
+          <button type="button" class="smallbtn" id="zoom-in" aria-label="Zoom in">+</button>
+        </span>
+      </div>
+      <div id="graph-wrap">
+        <canvas id="graph" tabindex="0" role="application" aria-roledescription="graph" aria-label="Constellation of your sessions and the stores they reach" aria-describedby="graph-help"></canvas>
+      </div>
+      <p id="graph-help" class="help">Arrow keys move between nodes; Enter opens a node’s details; Escape closes them. On a touch screen, drag to pan, pinch to zoom, tap a node. The same graph is in the list below.</p>
+      <p id="graph-live" class="sr-only" aria-live="polite"></p>
+      <div class="glegend" aria-label="Legend">
+        <span class="li"><span class="dot session" aria-hidden="true"></span>a session you picked</span>
+        <span class="li"><span class="dot seen" aria-hidden="true"></span>a store seen in a real session</span>
+        <span class="li"><span class="dot doc" aria-hidden="true"></span>documented, not seen yet</span>
+        <span class="li setup-only"><span class="dot setup" aria-hidden="true"></span>⚙ only because of your setup</span>
+        <span class="li"><span class="ln solid" aria-hidden="true"></span>observed or documented link</span>
+        <span class="li"><span class="ln dotted" aria-hidden="true"></span>inferred link</span>
+      </div>
+      <section id="graph-list" class="sr-only" aria-label="The constellation as a list">
+        <h2>Your sessions and the stores they reach</h2>
+        <div id="graph-list-body"></div>
+      </section>
+    </div>
+    <section id="notes" aria-label="Notes">
+/*@@NOTES@@*/
+    </section>
+  </main>
+</div>
+
+<div id="scrim" hidden></div>
+<div id="dossier" role="dialog" aria-labelledby="dossier-title" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <button type="button" class="closebtn" data-close>Close</button>
+  <div id="dossier-body"></div>
+</div>
+
+<script>
+/*@@DATA@@*/
+</script>
+<script>
+/*@@JS@@*/
+MM.boot();
+</script>
+</body>
+</html>
