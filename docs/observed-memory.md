@@ -227,7 +227,7 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | cloud-from-desktop | remote-control-device | L | · | R | L | · | L | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-ios | cloud-sandbox | L | L R W | L R W | · | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-ios | cloud-unknown | · | W | R W | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-ios | remote-control-device | L | · | W | L | R | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | remote-control-device | L R | · | W | L | R | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | cloud-sandbox | · | R W | R W | · | R | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | remote-control-device | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
@@ -235,7 +235,7 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | cloud-other | remote-control-device | L W | R W | R W | L | R W | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cowork | desktop-app | L | · | · | · | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | cowork-remote | cloud-sandbox | · | · | R | · | · | L | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| desktop-code | windows | L | L | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
+| desktop-code | windows | L R | L | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
 | desktop-code | wsl | L | · | · | L | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | duet | cloud-ccs | R | R | R | · | · | · | · | · | L | L | L | L | R | R W | R W | R W | · | · | · | · | · |
 | duet | cloud-sandbox | · | R | R | · | · | · | L | L | · | L | L | · | R W | R W | · | R W | R W | · | · | · | · |
@@ -254,7 +254,7 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | routine | cloud-sandbox | L | L | L R | · | · | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | desktop-app | · | · | · | · | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | windows | L | L R W | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
-| subagent | wsl | L | L R | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
+| subagent | wsl | L | L R | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R W | · | · | · | · | · |
 <!-- observed-table:end -->
 
 ### Where the data contradicts or extends the documented model

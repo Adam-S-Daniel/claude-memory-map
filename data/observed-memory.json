@@ -675,7 +675,7 @@
     },
     "user_claude_md": {
      "loaded": true,
-     "read": false,
+     "read": true,
      "wrote": false
     }
    },
@@ -1096,7 +1096,7 @@
     },
     "user_claude_md": {
      "loaded": true,
-     "read": false,
+     "read": true,
      "wrote": false
     }
    },
@@ -1354,6 +1354,7 @@
     "peer_message": true,
     "post_turn_memory": true,
     "project_wake_envelope": true,
+    "repo_clone_outside_start_folder": true,
     "system_note": true
    },
    "side": "cloud-ccs",
@@ -1999,6 +2000,7 @@
     "compaction": true,
     "coordinator_relay": true,
     "project_wake_envelope": true,
+    "remote_control": true,
     "system_note": true
    },
    "side": "wsl",
@@ -2313,6 +2315,7 @@
     "total_tokens_reminder": true
    },
    "flags": {
+    "compaction": true,
     "events_fallback": true,
     "repo_clone_outside_start_folder": true,
     "routine_fire_payload": true
@@ -2388,6 +2391,7 @@
    "attachment_types": {
     "agent_listing_delta": true,
     "auto_mode": true,
+    "command_permissions": true,
     "compact_file_reference": true,
     "credential_org": true,
     "date": true,
@@ -2396,6 +2400,7 @@
     "edited_text_file": true,
     "environment": true,
     "instructions": true,
+    "invoked_skills": true,
     "mcp_instructions_delta": true,
     "model": true,
     "nested_memory": true,
@@ -2525,7 +2530,7 @@
     "project_files": {
      "loaded": false,
      "read": true,
-     "wrote": false
+     "wrote": true
     },
     "skills_listing": {
      "loaded": true,
