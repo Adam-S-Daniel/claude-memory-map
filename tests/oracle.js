@@ -169,6 +169,8 @@ module.exports = function makeOracle(MODEL, REACH) {
   // What a reader can pick there: every chip is one source by itself unless a merged source of
   // data/reach-sources.json holds it; a merged source stands where its first chip stands in model.chips,
   // and says what its chips say: their full texts, joined.
+  // a write is the reach entry's own where it says; else the placement's
+  const wr = (p, r) => (r.writes !== undefined ? Boolean(r.writes) : Boolean(p.writes));
   function sourceTable() {
     const owner = new Map();
     for (const m of REACH.merged) for (const c of m.chips) owner.set(c, m);
@@ -212,7 +214,7 @@ module.exports = function makeOracle(MODEL, REACH) {
           source: sourceOf.get(p.chip), kind: p.kind === 'setup' ? 'setup' : r.observed ? 'seen' : 'doc',
           ev: r.observed ? 'observed' : r.quote ? 'quote' : 'inferred',
           // a write is a reach entry's own; it is 'seen' when a real session wrote there, 'doc' when only a quote or a reason says so
-          writes: Boolean(r.writes), wk: !r.writes ? '' : (r.observed || []).some(k => /\.wrote$/.test(k)) ? 'seen' : 'doc',
+          writes: wr(p, r), wk: !wr(p, r) ? '' : (r.observed || []).some(k => /\.wrote$/.test(k)) ? 'seen' : 'doc',
           rows: (r.rows || []).filter(rowOffered), allRows: cardById.get(r.card).auto ? [] : cardById.get(r.card).picks.filter(rowOffered),
           store: storeOf(col, p.chip), scope: sc, setupOnly: p.view === 'setup',
           thisSide: !(setup ? p.view === 'stock' : p.view === 'setup'), shown: scope === 'both' || sc === scope,

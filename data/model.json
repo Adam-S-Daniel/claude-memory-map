@@ -3121,7 +3121,7 @@
          "quote": [
           "memory-help/cowork-cloud-shared-memory"
          ],
-         "note": "Seen: every recorded prompt of a task on this computer holds your memory, in all but one with wording that the task cannot write it, and a tool read it. Anthropic’s page says tasks that run on your computer don’t use memory.",
+         "note": "Seen: every recorded prompt of a task on this computer holds your memory, nearly always with wording that the task cannot write it, and a tool read it. Anthropic’s page says tasks that run on your computer don’t use memory.",
          "listNote": "read only"
         }
        ]
@@ -3528,7 +3528,7 @@
          "quote": [
           "memory-help/cowork-cloud-shared-memory"
          ],
-         "note": "Seen: every recorded prompt of a task on this computer holds your memory, in all but one with wording that the task cannot write it, and a tool read it. Anthropic’s page says tasks that run on your computer don’t use memory.",
+         "note": "Seen: every recorded prompt of a task on this computer holds your memory, nearly always with wording that the task cannot write it, and a tool read it. Anthropic’s page says tasks that run on your computer don’t use memory.",
          "listNote": "read only"
         }
        ]

@@ -98,8 +98,8 @@ attachment. *By hand:* yes.
 ## Q2. Account memory per surface
 
 **Confirmed, with omissions.** An account memory section (`<user_memory>`) is
-in the recorded prompt of Tasks on your computer (in all but one session with
-wording that the session cannot write it), tasks in the cloud, Duet's own chat
+in the recorded prompt of Tasks on your computer (nearly always with wording
+that the session cannot write it), tasks in the cloud, Duet's own chat
 and a few of Duet's other sessions. Project threads and the project
 conversation have a project memory section in its place. Account memory was
 read with a tool in Tasks on your computer, read and written in tasks in the
@@ -149,8 +149,8 @@ transcripts, all three sections. *By hand:* yes.
 ## Q6. The desktop app in WSL
 
 **Contradicted (the label).** The card reads "the desktop app's Code tab
-steering a session in WSL through Remote Control". Its evidence is one session
-that the desktop app ran inside WSL; the app's own file for it says it was not
+steering a session in WSL through Remote Control". Its evidence is the desktop
+app running a session inside WSL; the app's own file for it says it was not
 steered from another client. What it loaded (user CLAUDE.md, auto memory
 index, skills listing) holds. *Record:* the desktop app's session file and the
 transcript. *By hand:* yes.

@@ -7,12 +7,16 @@ const MM = (window.MM = {});
 (function () {
   const D = MM_DATA;
   MM.data = D;
+  // Ids arrive from the address (use=, src=, open=), so every table that is looked up by id has no prototype:
+  // a name every object inherits, such as "constructor", then finds nothing instead of a function.
+  const table = o => Object.assign(Object.create(null), o);
+  ['chips', 'stores', 'homes', 'topStores'].forEach(k => { D[k] = table(D[k]); });
   const $ = (s, el) => (el || document).querySelector(s);
   const $$ = (s, el) => [...(el || document).querySelectorAll(s)];
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   // the symbol glyphs come from the small Glyphs font
   const GL = s => s.replace(/([✎⚙↳✓])/g, '<span class="g" aria-hidden="true">$1</span>');
-  Object.assign(MM, {$, $$, esc, GL});
+  Object.assign(MM, {$, $$, esc, GL, table});
 
   // ---------- state: ONE state for both views; the URL hash is its written form ----------
   const VIEWS = ['columns', 'constellation'];
@@ -22,12 +26,12 @@ const MM = (window.MM = {});
 
   // ---------- model lookups ----------
   const COLS = D.columns.list;
-  const COL = Object.fromEntries(COLS.map(c => [c.id, c]));
-  const CARD = {};
+  const COL = table(Object.fromEntries(COLS.map(c => [c.id, c])));
+  const CARD = table({});
   COLS.forEach(c => c.cards.forEach(k => { CARD[k.id] = {col: c, card: k}; }));
   const ROWS = D.picker.groups.flatMap(g => g.rows.filter(r => r.id));
-  const ROW = Object.fromEntries(ROWS.map(r => [r.id, r]));
-  const BAND = Object.fromEntries(D.columns.bands.map(b => [b.id, b]));
+  const ROW = table(Object.fromEntries(ROWS.map(r => [r.id, r])));
+  const BAND = table(Object.fromEntries(D.columns.bands.map(b => [b.id, b])));
   Object.assign(MM, {COLS, COL, CARD, ROWS, ROW, BAND});
 
   // ---------- what is on offer: classic projects are an option, off by default ----------
@@ -860,7 +864,11 @@ const MM = (window.MM = {});
     if (S.picks.size && S.pickerOpen && !isPhone() && !e.target.closest('#dossier')) setTimeout(() => setPickerOpen(false), 0);
   });
   let rt = null;
-  window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (S.view === 'columns') MM.columns.render(); else MM.graph.resize(); }, 120); });
+  window.addEventListener('resize', () => {
+    // a turned phone or a resized window: the open details are a modal sheet only while the screen is phone-sized
+    if (S.open) sheetMode(isPhone());
+    clearTimeout(rt); rt = setTimeout(() => { if (S.view === 'columns') MM.columns.render(); else MM.graph.resize(); }, 120);
+  });
 
   // ---------- boot ----------
   MM.boot = function () {

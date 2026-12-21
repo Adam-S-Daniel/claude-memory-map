@@ -2079,6 +2079,47 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
   }
   // ===== UX2 end =====
 
+  // ===== REV: the independent pre-merge review =====
+  {
+    // an id in the address that names something every object inherits finds nothing, and the page still starts
+    const NAMES = /constructor|toString|__proto__|hasOwnProperty|valueOf/;
+    for (const hash of ['#use=mac_cli&open=card:constructor', '#use=mac_cli&open=chip:toString:toString', '#use=mac_cli&open=chip:mac:constructor',
+      '#use=mac_cli&open=node:constructor@toString', '#use=mac_cli&open=top:__proto__', '#use=__proto__.constructor.mac_cli',
+      '#mode=sources&open=card:constructor', '#mode=sources&src=constructor.agents_md&open=source:hasOwnProperty', '#mode=sources&src=agents_md&open=chip:constructor:valueOf']) {
+      const before = pageErrors.length;
+      let st = null;
+      try {
+        const p = await open({width: 1920, height: 1080, hash});
+        st = await p.evaluate(() => ({ready: document.body.dataset.ready, open: !document.querySelector('#dossier').hidden, hash: location.hash}));
+        await p.close();
+      } catch (e) {
+        st = {error: String(e.message || e)};
+      }
+      check(st.ready === '1' && !st.open && pageErrors.length === before && !NAMES.test(st.hash),
+        'REV-1 ' + hash + ': the page starts, opens nothing and drops the name from its address', {st, errors: pageErrors.slice(before)});
+    }
+  }
+  {
+    // details opened on a phone-sized screen stop being a modal sheet when the screen widens, and become one again when it narrows
+    const p = await open({width: 393, height: 852, hash: '#use=mac_cli'});
+    await p.evaluate(() => document.querySelector('#view-columns [data-target^="chip|"]').click());
+    const sheet = () => p.evaluate(() => ({open: !document.querySelector('#dossier').hidden, modal: document.querySelector('#dossier').getAttribute('aria-modal'),
+      scrim: !document.querySelector('#scrim').hidden, inert: document.querySelector('body > .layout').inert,
+      lock: document.documentElement.classList.contains('sheet-lock')}));
+    const a = await sheet();
+    await p.setViewport({width: 1300, height: 852, deviceScaleFactor: 1});
+    await p.waitForFunction(() => !document.querySelector('body > .layout').inert, {timeout: 3000}).catch(e => failures.push('REV-2 wait (wide): ' + e.message));
+    const b = await sheet();
+    await p.setViewport({width: 393, height: 852, deviceScaleFactor: 1});
+    await p.waitForFunction(() => document.querySelector('body > .layout').inert, {timeout: 3000}).catch(e => failures.push('REV-2 wait (narrow): ' + e.message));
+    const c = await sheet();
+    check(a.open && a.modal === 'true' && a.scrim && a.inert && a.lock, 'REV-2a 393: the details open as a modal sheet', a);
+    check(b.open && b.modal === null && !b.scrim && !b.inert && !b.lock, 'REV-2b widened to 1300: the panel docks and no longer blocks the page behind it', b);
+    check(c.open && c.modal === 'true' && c.scrim && c.inert && c.lock, 'REV-2c narrowed again: the details are a modal sheet again', c);
+    await p.close();
+  }
+  // ===== REV end =====
+
   const EXPECTED_NOISE = /clipboard write refused/;
   const noise = consoleNoise.filter(t => !EXPECTED_NOISE.test(t));
   check(external.length === 0, 'Z1 no request left the page (only file:, data: and this test’s own local server)', external.slice(0, 5));

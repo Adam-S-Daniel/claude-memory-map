@@ -19,8 +19,8 @@
   const D = MM.data, S = MM.state;
   const SM = D.sourceMode;
   const SOURCES = D.sources;
-  const SRC = Object.fromEntries(SOURCES.map(s => [s.id, s]));
-  const SRC_OF = {};
+  const SRC = MM.table(Object.fromEntries(SOURCES.map(s => [s.id, s])));
+  const SRC_OF = MM.table({});
   SOURCES.forEach(s => s.chips.forEach(c => { SRC_OF[c] = s; }));
   const HOMES = Object.keys(D.homes);
   const BANDS = D.columns.bands;
@@ -78,7 +78,7 @@
     const kept = storesAt(links);
     // the places are separate stores only when the model names a shared store at every place and no two places name the same
     const separate = places.length > 1 && places.every(pl => pl.stores.length > 0)
-      && new Set(places.map(pl => pl.stores.join(' '))).size === places.length;
+      && new Set(places.map(pl => pl.stores.slice().sort().join(' '))).size === places.length;
     return {source: s, mine, links, scoped, reached, filtered, places, kept, separate,
       unreached: cards.filter(c => !reached.has(c.card.id) && !filtered.has(c.card.id)),
       otherView: !links.length && !scoped.length && mine.length > 0, scopeOnly: !links.length && scoped.length > 0};

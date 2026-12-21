@@ -1114,7 +1114,7 @@ class PublicAggregate(unittest.TestCase):
                 self.assertIn("secret-id", handle.read())
 
     def test_public_file_holds_no_number_and_no_month(self) -> None:
-        month = re.compile(r"\b(19|20)\d\d[-/](0[1-9]|1[0-2])\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", re.I)
+        month = re.compile(r"\b(19|20)\d\d[-/](0[1-9]|1[0-2])\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", re.IGNORECASE)
         allowed = {"schema_version", "collector_version"}
         problems: list[str] = []
 

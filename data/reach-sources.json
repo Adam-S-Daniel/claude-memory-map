@@ -48,7 +48,7 @@
     }
   ],
   "sourceMode": {
-    "lede": "Check the memory sources you want to follow. The map then shows every kind of session each one reaches, whichever ways of using Claude you checked before.",
+    "lede": "Check the memory sources you want to follow. The map then shows every kind of session each one reaches, whichever ways of using Claude you checked before. Ways in that the map draws together, such as the CLI and the VS Code extension on one computer, count as one kind of session here.",
     "perPlace": "Kept separately in each place below. The map treats each as its own store, and shows it reaching only the sessions listed under it.",
     "notShared": "Not a shared store: each session gets its own.",
     "absence": "The map draws only what a real session showed or what Anthropic documents. A kind of session listed here may still be reached: the map has no evidence either way.",
