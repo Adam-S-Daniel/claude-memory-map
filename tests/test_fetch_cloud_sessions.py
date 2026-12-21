@@ -134,9 +134,15 @@ class Streams(unittest.TestCase):
             with self.subTest(stream=stream), tempfile.TemporaryDirectory() as tmp:
                 api = StreamApi([session("cse_a", "t1")], **{stream: {"cse_a": 500}})
                 state = Path(tmp)
-                self.assertEqual(run(api, state), ("complete", ["cloud fetch: not fetched this run: http 500 1"]))
+                self.assertEqual(run(api, state), ("partial (errors)", ["cloud fetch: not fetched this run: http 500 1"]))
                 self.assertFalse((state / "fetched.json").exists())
                 self.assertFalse((state / "transcripts").exists())
+                # Not marked unserved: the next run tries it again, whatever the retry spacing.
+                self.assertFalse((state / "empty.json").exists())
+                api.tables = {k: {} for k in api.tables}
+                api.calls.clear()
+                self.assertEqual(run(api, state, retry_unserved_every=4)[0], "complete")
+                self.assertTrue((state / "transcripts" / "cse_a.jsonl").exists())
 
     def test_every_stream_unserved_is_not_marked_fetched_and_is_counted_by_status(self) -> None:
         ids = ("cse_x", "cse_y", "cse_z")
@@ -482,6 +488,31 @@ class Main(unittest.TestCase):
         self.assertEqual(codes, [0] * (fc.PARTIAL_ALERT_RUNS - 1) + [4])
         rc, out = self.main()
         self.assertEqual((rc, out), (0, "cloud fetch: complete\n"))
+
+    def test_a_login_that_keeps_failing_counts_toward_exit_4(self) -> None:
+        self.api.sessions = []
+        (self.tmp / "c.json").write_text("{}")
+        codes = []
+        for week in range(fc.PARTIAL_ALERT_RUNS):
+            self.day = "2026-12-1%d" % week
+            codes.append(self.main()[0])
+        self.assertEqual(codes, [3] * (fc.PARTIAL_ALERT_RUNS - 1) + [4])
+
+    def test_main_applies_the_time_budget(self) -> None:
+        rc, out = self.main("--time-budget", "0")
+        self.assertEqual((rc, out), (0, "cloud fetch: partial (time budget)\n"))
+
+    def test_main_spaces_out_unserved_retries_by_default(self) -> None:
+        unserved = StreamApi([session("cse_x", "t1")], main={"cse_x": 404}, subagents={"cse_x": 404},
+                             events={"cse_x": 404})
+        self.api = unserved
+        tried = []
+        for week in range(fc.DEFAULT_RETRY_UNSERVED_EVERY + 1):
+            self.day = "2026-12-1%d" % week
+            unserved.calls.clear()
+            self.main()
+            tried.append("cse_x" in fetched_ids(unserved))
+        self.assertEqual(tried, [True] + [False] * (fc.DEFAULT_RETRY_UNSERVED_EVERY - 1) + [True])
 
 
 if __name__ == "__main__":

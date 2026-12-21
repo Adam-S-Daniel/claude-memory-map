@@ -39,7 +39,8 @@ It writes, under ``--state DIR`` (keep it outside any repository):
   later run fetches only sessions that changed. A session whose fetch gave no
   events is never in it, so a later run tries it again;
 * ``empty.json``: the ``updated_at`` at which no endpoint last served a
-  session (no events, or an HTTP error other than a login or rate-limit one).
+  session (every stream answered 403, 404 or no events). A network, server or
+  bad-response failure leaves the session due and makes the run ``partial``.
   Such sessions are tried again only after every session not yet tried at its
   ``updated_at``, so they cannot crowd the others out of a run's time, and
   one left untried does not make the run ``partial``. With no session cap,
@@ -66,7 +67,8 @@ It reads the Claude Code login that already exists (``~/.claude/.credentials.jso
 and ``~/.claude.json``) and never refreshes it. Its output is one status line,
 with no count, id, title or path (the weekly refresh copies it into a public
 pull request); a partial run that follows other partial runs says for how many
-runs in a row. Exit codes: 0 done or partial, 4 partial for
+runs in a row. A run that a login, rate-limit or other error ends counts as
+partial too. Exit codes: 0 done or partial, 4 partial for
 ``PARTIAL_ALERT_RUNS`` or more runs in a row (the work is still saved; the code
 is there so the task-health check flags a fetch that cannot keep up), 2 bad
 usage, 3 login missing or expired, 1 any other failure.
@@ -422,6 +424,7 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
     status = "complete"
     failed: collections.Counter[str] = collections.Counter()
     done = 0
+    errors = False
     # Report even when a login or rate-limit error ends the run early.
     try:
         for row in due:
@@ -439,9 +442,10 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
                 status = "partial (rate limited)"
                 break
             except ApiError as err:
+                # A network, server or bad-response failure says nothing about whether the
+                # session is served: it stays due (not in empty.json) and the run is partial.
                 failed["http " + str(err.status) if err.status else "other error"] += 1
-                empty[row["id"]] = row.get("updated_at")
-                write_atomic(empty_path, json.dumps(empty, sort_keys=True))
+                errors = True
                 continue
             if not lines:
                 failed[reason] += 1
@@ -457,6 +461,8 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
         if failed:
             report("cloud fetch: not fetched this run: "
                    + ", ".join(k + " " + str(v) for k, v in sorted(failed.items())))
+    if errors and status == "complete":
+        status = "partial (errors)"
     streak = record_run(state, status != "complete", (day or utc_day)())
     if streak > 1:
         status += ", " + str(streak) + " runs in a row"
@@ -498,21 +504,28 @@ def main(argv: list[str] | None = None) -> int:
     if not args.api_base.startswith("https://"):
         print("cloud fetch: --api-base must be https")
         return 2
+    state = Path(args.state)
+
+    def failed_run(line: str, code: int) -> int:
+        """A run that ended on an error fetched nothing more: it counts as partial, so a
+        login that keeps expiring reaches exit 4 like any other fetch that falls behind."""
+        state.mkdir(parents=True, exist_ok=True)
+        streak = record_run(state, True, utc_day())
+        print("cloud fetch: " + line + (", " + str(streak) + " runs in a row" if streak > 1 else ""))
+        return 4 if streak >= PARTIAL_ALERT_RUNS else code
+
     try:
         token, org = read_login(Path(args.credentials), Path(args.claude_json), int(time.time() * 1000))
-        status = refresh(Path(args.state), http_fetcher(args.api_base, token, org), args.max_sessions, args.max_wait,
+        status = refresh(state, http_fetcher(args.api_base, token, org), args.max_sessions, args.max_wait,
                          time_budget=args.time_budget, retry_unserved_every=args.retry_unserved_every)
     except LoginError as err:
-        print("cloud fetch: " + str(err))
-        return 3
+        return failed_run(str(err), 3)
     except RateLimited:
-        print("cloud fetch: rate limited while listing sessions")
-        return 1
+        return failed_run("rate limited while listing sessions", 1)
     except ApiError as err:
-        print("cloud fetch: " + str(err))
-        return 1
+        return failed_run(str(err), 1)
     print("cloud fetch: " + status)
-    return 4 if partial_streak(Path(args.state)) >= PARTIAL_ALERT_RUNS else 0
+    return 4 if partial_streak(state) >= PARTIAL_ALERT_RUNS else 0
 
 
 if __name__ == "__main__":
