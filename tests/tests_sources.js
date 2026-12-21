@@ -84,3 +84,21 @@ test('a quote is marked shown exactly when the built page carries it', () => {
       if (built.includes(normalize(q.text)) !== q.shown) wrong.push(`${src.id}/${q.id} is ${q.shown ? '' : 'not '}marked shown`);
   assert.deepStrictEqual(wrong, []);
 });
+
+test('no link in the built page reads as a page of the site that hosts it', () => {
+  // adamdaniel.ai checks every built file for links to pages it never wrote, and it reads each file as text, scripts
+  // included (cms-platform, e2e/site-link-crawler.spec.js: the pattern below is its own). A tag that a script puts
+  // together around a variable reads to it as a link to a missing page, and the site then refuses the update.
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const anchor = /<a\b[^>]*?\bhref\s*=\s*("([^"]*)"|'([^']*)')/gi;
+  const elsewhere = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+  const local = [];
+  let found = 0;
+  for (let m = anchor.exec(html); m !== null; m = anchor.exec(html)) {
+    const href = m[2] !== undefined ? m[2] : m[3];
+    found += 1;
+    if (href && !href.startsWith('#') && !elsewhere.test(href)) local.push(href);
+  }
+  assert.ok(found > 0, 'the built page holds no links at all, so this check read nothing');
+  assert.deepStrictEqual(local, []);
+});
