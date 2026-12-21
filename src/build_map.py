@@ -38,7 +38,7 @@ FACES = [
     ('MM Mono', 'JetBrainsMono-Regular.woff2', 'normal', 'normal'),
     ('MM Glyphs', 'Glyphs.woff2', 'normal', 'normal'),
 ]
-# the model keys the page reads; the Mermaid-only keys (nodes, edges, ...) stay out
+# the model keys the page reads; any other key stays out of the page
 PAGE_KEYS = ['picker', 'sessions', 'stores', 'columns', 'chips', 'homes', 'setup',
              'remoteControl', 'topStores', 'footnotes', 'pageHints', 'syncNotes', 'observedLabels']
 
