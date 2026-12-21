@@ -422,3 +422,120 @@ body.dossier-open .tocontrols{display:none}
   #dossier dl{grid-template-columns:1fr;gap:2px}
   #dossier dt{margin-top:10px}
 }
+
+/* ==================== source mode: "start from a memory source" (src/page/sources.js) ====================
+   Everything this mode adds is in this one block. It reuses the page's tints, chips and type; no new colors. */
+.modewrap{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--muted);min-width:0}
+.modelbl{white-space:nowrap}
+/* each mode shows its own parts */
+body[data-mode=sources] :is(#sync,#hints,#setuprow,#empty){display:none !important}
+/* of the session picker, only the classic-projects option stays: it decides what is on the map in both modes */
+body[data-mode=sources] #picker-body>:not(#src-picker,#classic-row,#src-done){display:none}
+
+/* the source list */
+.srcfilter{display:block;font-size:13px;color:var(--muted);margin:0 2px 3px}
+#src-filter{display:block;width:100%;font-size:14.5px;color:var(--ink);background:#FFF;border:1px solid var(--line2);border-radius:5px;padding:7px 9px;min-height:44px}
+#src-filter-status{margin:4px 2px 0;min-height:0}
+#src-filter-status:empty,#src-scopenote:empty{display:none}
+#src-scopenote{display:block;margin:0 2px 6px}
+.shownote{font-size:13px;color:var(--muted)}
+.srow.showdim [data-src-label]{color:var(--muted)}
+.srow .tick.multi{display:flex;flex-direction:column;gap:2px;background:none}
+.srow .tick.multi i{flex:1;width:3px;border-radius:2px;background:var(--acc)}
+.srow .rn.setuponly{color:var(--setup-ink)}
+
+/* the reach summary, in the sync summary's place */
+#reach{border-top:2px solid var(--ink);border-bottom:1px solid var(--line);padding:6px 2px 6px;margin-bottom:14px;font-size:14px;background:var(--paper)}
+#reach-toggle{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;font-weight:bold;font-size:14px;min-height:34px;padding:2px 0}
+#reach-toggle .rk-label{font-size:13px;letter-spacing:.06em;text-transform:uppercase;margin-right:6px}
+#reach-toggle .chev{margin-left:auto;font-family:'MM Glyphs';transition:transform .12s;color:var(--muted)}
+#reach-toggle[aria-expanded=true] .chev{transform:rotate(90deg)}
+#reach.collapsed #reach-body{display:none}
+.rsrc{border-top:1px solid var(--line)}
+.rsrc>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;padding:8px 2px;min-height:40px}
+.rsrc>summary::-webkit-details-marker{display:none}
+.rsrc>summary::before{content:'▸';font-family:'MM Glyphs';color:var(--muted);transition:transform .12s}
+.rsrc[open]>summary::before{transform:rotate(90deg)}
+.rname{font-family:var(--serif);font-size:18px;line-height:1.2}
+.rnum{color:var(--muted)}
+.rnum b{color:var(--ink)}
+#reach .scopetag,.kind .scopetag{font-style:normal;border:1px solid var(--line2);border-radius:7px;padding:1px 8px;font-size:13px;color:var(--muted)}
+.rbody{padding:0 2px 12px 16px}
+.rfull{color:var(--muted);max-width:900px;margin-bottom:6px}
+.rnote{font-size:13.5px;font-style:italic;color:var(--muted);max-width:900px;margin:4px 0 8px}
+.rnote .smallbtn{font-style:normal;color:var(--ink);margin-left:4px}
+.rnote .relfull{display:block;margin-top:3px}
+.rnote b{font-style:normal;color:var(--ink)}
+.rgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:8px 30px;align-items:start}
+.rlabel{font-size:12.5px;letter-spacing:.07em;text-transform:uppercase;color:#4F4B44;margin:6px 0 4px}
+.rplace{border-left:3px solid var(--acc);padding:1px 0 2px 11px;margin:6px 0 12px}
+.rplace h4{font-weight:normal;font-size:14px}
+.rplace .pn{font-family:var(--serif);font-size:16.5px}
+.rplace .who,.rnone .who{color:var(--muted);font-size:13px}
+.pstore{font-size:13px;color:var(--muted);margin:2px 0 0}
+.pstore b{color:var(--ink);font-weight:normal}
+.rnote .linkbtn{font-style:normal;padding:0 2px;min-height:0}
+.rcols{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:4px 26px}
+.rcol{margin-top:7px;min-width:0}
+.rcol h5,.rnonelist .colname{font-size:13.5px;font-weight:bold}
+.rgroup{margin:4px 0 8px}
+.rcards{list-style:none;display:flex;flex-wrap:wrap;gap:5px 6px}
+.rcards>li{min-width:0}
+.rlinks{list-style:none;margin:5px 0 0 3px;border-left:2px solid var(--line2);padding-left:9px}
+.rlinks li{padding:1px 0;font-size:13px;line-height:1.55}
+.rlinks .each{color:var(--muted);font-style:italic}
+.rnonelist{list-style:none}
+.rnonelist li{padding:3px 0}
+.absence{font-size:13px;font-style:italic;color:var(--muted);margin-top:6px}
+.rnone .none{color:var(--muted)}
+.rmore{margin-top:2px}
+
+/* empty state and the note when a view has nothing to draw */
+#src-empty{border:1px dashed var(--line2);border-radius:4px;padding:26px 26px 28px;background:#FFFDF9}
+#src-empty h2{font-family:var(--serif);font-weight:normal;font-size:22px;margin-bottom:6px}
+#src-empty p{font-size:15px;color:var(--muted);max-width:640px}
+#src-viewnote .smallbtn{margin-left:6px;color:var(--ink)}
+
+/* Columns view: a session card says whether a picked source reaches it */
+.rk{display:inline-block;width:10px;height:10px;border-radius:50%;border:1.5px dashed var(--doc);flex:0 0 auto;align-self:center}
+.rk.on{border:0;background:var(--acc,var(--ink))}
+.scard.src{align-items:center}
+
+/* the list under the Constellation, and the dossiers */
+.gsrc{font-family:var(--serif);font-weight:normal;font-size:17px;margin:12px 0 2px}
+#dossier h3.evplace{display:flex;align-items:center;font-family:var(--serif);font-weight:normal;font-size:16px;margin:10px 0 5px}
+#dossier .rnote{margin:6px 0 8px}
+#dossier .bridge{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+#dossier dd.bridge{margin-top:0;border-top:0;padding-top:0}
+#dossier .rnonelist li{margin-bottom:2px}
+#dossier .absence{margin-top:4px}
+
+@media (prefers-reduced-motion: reduce){
+  #reach-toggle .chev,.rsrc>summary::before{transition:none}
+}
+@media (max-width: 760px){
+  .rgrid{grid-template-columns:minmax(0,1fr)}
+}
+/* A wide screen: the reach summary stands beside the map instead of above it, so the map is in sight
+   as soon as a source is picked. */
+@media (min-width: 1400px){
+  body[data-mode=sources][data-reach=on] #main{display:grid;grid-template-columns:minmax(360px,30%) minmax(0,1fr);column-gap:28px;align-items:start;align-content:start}
+  body[data-mode=sources][data-reach=on] #main>*{grid-column:2}
+  body[data-mode=sources][data-reach=on] #main>#reach{grid-column:1;grid-row:1/span 12;margin-bottom:0}
+  body[data-mode=sources][data-reach=on] .rgrid{grid-template-columns:minmax(0,1fr)}
+  body[data-mode=sources][data-reach=on] .rcols{grid-template-columns:minmax(0,1fr)}
+  body[data-mode=sources][data-reach=on] .rbody{padding-left:4px}
+}
+@media (max-width: 640px){
+  /* the mode switch gets the first row of controls to itself */
+  .modewrap{grid-column:1/-1}
+  #src-filter{font-size:16px}
+  #reach{padding:4px 2px 4px;margin-bottom:10px}
+  #reach-toggle{min-height:44px}
+  .rsrc>summary{min-height:44px;align-items:center}
+  .rbody{padding-left:2px}
+  .rcols{grid-template-columns:minmax(0,1fr)}
+  #src-empty{padding:16px}
+  /* a button inside a note is still a full-size target under a thumb */
+  .rnote .linkbtn{min-height:44px;padding:6px 4px}
+}

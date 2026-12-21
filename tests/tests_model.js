@@ -513,3 +513,165 @@ test('a thread on your computer is one session per machine, observed, and its ca
 test('the summary notes name only rules the page still applies', () => {
   assert.deepEqual(Object.keys(model.syncNotes).sort(), ['ch_project', 'cw_any', 'duet', 'remote_control', 'thread_local']);
 });
+
+// ---------- "start from a memory source": data/reach-sources.json and the sources the build makes ----------
+const reachSpec = JSON.parse(fs.readFileSync(path.join(root, 'data', 'reach-sources.json'), 'utf8'));
+const oracle = require('./oracle.js')(model, reachSpec);
+// the sources the built page offers: MM_DATA.sources in index.html, as src/build_map.py wrote them
+function builtPageData() {
+  const m = /const MM_DATA = (\{.*\});\n/.exec(fs.readFileSync(path.join(root, 'index.html'), 'utf8'));
+  assert.ok(m, 'index.html holds no MM_DATA');
+  return JSON.parse(m[1]);
+}
+const placedChips = [...new Set(placements.map(x => x.p.chip))];
+
+test('source mode: nothing hand-written about it lives in the model', () => {
+  assert.equal(model.sources, undefined, 'data/model.json has a sources table again: it belongs in data/reach-sources.json');
+  assert.equal(model.sourceMode, undefined, 'data/model.json has sourceMode again: it belongs in data/reach-sources.json');
+});
+
+test('source mode: a merged source names only chips the model has, and no chip twice', () => {
+  const owner = new Map();
+  const seen = new Set();
+  for (const m of reachSpec.merged) {
+    assert.match(m.id, /^[a-z0-9_]+$/, `the merged source id '${m.id}' cannot travel in the address`);
+    assert.ok(!seen.has(m.id), `two merged sources are called '${m.id}'`);
+    seen.add(m.id);
+    assert.ok(m.label, `the merged source '${m.id}' needs a label`);
+    assert.equal(m.full, undefined, `the merged source '${m.id}' has a hand-written full text again: the build joins its chips' own`);
+    assert.ok(m.chips.length > 1, `the merged source '${m.id}' merges nothing: it names ${m.chips.length} chip`);
+    for (const c of m.chips) {
+      assert.ok(model.chips[c], `the merged source '${m.id}' names the chip '${c}', which data/model.json does not have`);
+      assert.ok(!owner.has(c), `the chip '${c}' is in two merged sources, '${owner.get(c)}' and '${m.id}'`);
+      owner.set(c, m.id);
+    }
+  }
+  for (const id of seen) assert.ok(!model.chips[id] || owner.get(id) === id, `the merged source '${id}' has the id of a chip it does not hold`);
+});
+
+test('source mode: every chip on the map belongs to exactly one source, and every source has a chip on the map', () => {
+  const built = builtPageData().sources;
+  for (const [name, table] of [['the built page (index.html)', built], ['the model read afresh', oracle.sourceTable()]]) {
+    for (const chip of placedChips) {
+      const holders = table.filter(s => s.chips.includes(chip)).map(s => s.id);
+      assert.equal(holders.length, 1, `in ${name} the chip '${chip}' belongs to ${holders.length} sources (${holders.join(', ') || 'none'}): `
+        + 'a reader cannot follow it in "start from a memory source". Run npm run build, or fix data/reach-sources.json');
+    }
+    for (const s of table) {
+      assert.match(s.id, /^[a-z0-9_]+$/, `the source id '${s.id}' cannot travel in the address`);
+      for (const chip of s.chips) assert.ok(model.chips[chip], `in ${name} the source '${s.id}' names the chip '${chip}', which data/model.json does not have`);
+      assert.ok(s.chips.some(c => placedChips.includes(c)), `in ${name} the source '${s.id}' has no chip on the map, so it has no reach to show`);
+    }
+    assert.equal(new Set(table.map(s => s.id)).size, table.length, `in ${name} two sources share an id`);
+  }
+  // the build and this file's own reading of the two data files agree, source by source
+  assert.deepEqual(built, oracle.sourceTable(), 'index.html does not hold the sources data/model.json and data/reach-sources.json give: run npm run build');
+});
+
+test('source mode: a chip that is one source by itself keeps the chip\'s own id and texts', () => {
+  const merged = new Set(reachSpec.merged.flatMap(m => m.chips));
+  for (const s of builtPageData().sources) {
+    if (s.chips.length !== 1 || merged.has(s.chips[0])) continue;
+    const chip = model.chips[s.chips[0]];
+    assert.deepEqual({id: s.id, label: s.label, full: s.full}, {id: s.chips[0], label: chip.label, full: chip.full});
+  }
+});
+
+test('source mode: a merged source says what its chips say, and nothing else', () => {
+  for (const s of builtPageData().sources) {
+    if (s.chips.length < 2) continue;
+    assert.equal(s.full, s.chips.map(c => model.chips[c].full).join('; '), `the full text of the merged source '${s.id}' is not its chips' full texts`);
+    assert.equal(s.label, reachSpec.merged.find(m => m.id === s.id).label);
+  }
+});
+
+test('source mode: a write belongs to a reach entry, never to a placement', () => {
+  for (const col of model.columns.list) for (const [band, ps] of Object.entries(col.chips)) for (const p of ps) {
+    assert.equal(p.writes, undefined, `${col.id}/${band}/${p.chip} carries writes on the placement: source mode reads it from each reach entry`);
+    for (const r of p.reach) assert.ok(r.writes === undefined || r.writes === true, `${col.id}/${band}/${p.chip} > ${r.card}: writes is true or absent`);
+  }
+});
+
+test('source mode: a source points only to other sources that exist, and the sentence for it is there', () => {
+  const sm = reachSpec.sourceMode;
+  const ids = oracle.sourceTable().map(s => s.id);
+  for (const [id, others] of Object.entries(sm.relatedSources)) {
+    assert.ok(ids.includes(id), `sourceMode.relatedSources names '${id}', which is not a source`);
+    assert.ok(others.length > 0, `sourceMode.relatedSources.${id} points nowhere`);
+    for (const o of others) assert.ok(ids.includes(o) && o !== id, `sourceMode.relatedSources.${id} points to '${o}', which is not another source`);
+  }
+  // a chip that stands for more than one file of a repo is its own source; every source that shares its store points to it
+  const pointed = new Set(Object.values(sm.relatedSources).flat());
+  for (const t of pointed) {
+    const got = oracle.reach({sources: [t], classic: true, setup: true}).sources[0];
+    assert.ok(got && got.links.length, `the related source '${t}' has no reach on the map`);
+  }
+});
+
+test('source mode: the build refuses to write the page when a merged source names a chip the model does not have', () => {
+  const code = [
+    'import json, pathlib, tempfile, build_map as b',
+    'real = b.read_json',
+    'def fake(p):',
+    '    d = real(p)',
+    "    if pathlib.Path(p).name == 'reach-sources.json':",
+    "        d['merged'][0]['chips'].append('a_chip_the_model_lacks')",
+    '    return d',
+    'b.read_json = fake',
+    "out = pathlib.Path(tempfile.mkdtemp()) / 'index.html'",
+    'b.OUT = out',
+    'code = b.main()',
+    "print(json.dumps({'code': code, 'written': out.exists()}))",
+  ].join('\n');
+  const r = spawnSync('python3', ['-c', code], {cwd: path.join(root, 'src'), encoding: 'utf8'});
+  assert.equal(r.status, 0, `python failed: ${r.stderr}`);
+  const got = JSON.parse(r.stdout);
+  assert.deepEqual(got, {code: 1, written: false}, 'the build went on with a merged source that names a missing chip');
+  assert.match(r.stderr, /index\.html not written/);
+  assert.ok(r.stderr.includes("'a_chip_the_model_lacks'") && r.stderr.includes(`'${reachSpec.merged[0].id}'`),
+    `the message does not name the chip and the source: ${r.stderr}`);
+});
+
+test('source mode: its sentences are there, and they use the page\'s own words', () => {
+  const sm = reachSpec.sourceMode;
+  for (const key of ['lede', 'perPlace', 'notShared', 'absence', 'setupOnly', 'stockOnly', 'related'])
+    assert.ok(typeof sm[key] === 'string' && sm[key].length > 20, `sourceMode.${key} is missing`);
+  const template = fs.readFileSync(path.join(root, 'src', 'page', 'index.html'), 'utf8');
+  const toggle = /id="setup-toggle"[\s\S]*?<\/div>/.exec(template)[0];
+  const names = [...toggle.matchAll(/<span class="ph-hide">([^<]+)<\/span>/g)].map(m => m[1]);
+  assert.equal(names.length, 2, 'the setup switch no longer has two named sides');
+  // a sentence that names a side of the setup switch names it as the header does
+  for (const key of ['setupOnly', 'stockOnly']) {
+    const quoted = [...sm[key].matchAll(/“([^”]+)”/g)].map(m => m[1]);
+    assert.ok(quoted.length > 0, `sourceMode.${key} names no side of the setup switch`);
+    for (const q of quoted) assert.ok(names.includes(q), `sourceMode.${key} says “${q}”, which the setup switch does not: it says ${names.join(' / ')}`);
+  }
+  // the page says one thing about a chip with no shared store, in both modes
+  const dossier = fs.readFileSync(path.join(root, 'src', 'page', 'dossier.js'), 'utf8');
+  assert.ok(dossier.includes(sm.notShared), 'sourceMode.notShared is not the sentence the session dossiers use for a chip with no store');
+  // absence is never stated as a fact
+  for (const key of ['absence', 'perPlace', 'setupOnly', 'stockOnly'])
+    assert.doesNotMatch(sm[key], /does not reach|doesn.t reach|never reaches/i, `sourceMode.${key} states an absence as a fact`);
+});
+
+test('source mode: the sources offered on the empty state exist and have reach with classic projects off, and footnotes name real chips', () => {
+  const sm = reachSpec.sourceMode;
+  const listed = oracle.reach({classic: false}).listed;
+  for (const id of sm.starts) assert.ok(listed.includes(id), `sourceMode.starts names '${id}', which is not a source with reach on the default map`);
+  for (const [note, chips] of Object.entries(sm.footnoteChips)) {
+    assert.ok(model.footnotes[note], `sourceMode.footnoteChips names the footnote '${note}', which the model does not have`);
+    for (const c of chips) assert.ok(model.chips[c], `sourceMode.footnoteChips.${note} names the chip '${c}', which the model does not have`);
+  }
+});
+
+test('source mode: a place is called a store of its own only where the model names a different shared store at each place', () => {
+  for (const classic of [false, true]) for (const setup of [false, true]) {
+    const r = oracle.reach({sources: oracle.sourceTable().map(s => s.id), classic, setup});
+    for (const s of r.sources) {
+      if (!s.separate) continue;
+      const named = s.places.map(pl => pl.stores);
+      assert.ok(named.every(st => st.length > 0 && st.every(id => model.stores[id])), `'${s.id}' is called separate stores, but a place of it names no store of the model`);
+      assert.equal(new Set(named.map(st => st.join(' '))).size, s.places.length, `'${s.id}' is called separate stores, but two of its places name the same store`);
+    }
+  }
+});

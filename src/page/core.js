@@ -632,6 +632,7 @@ const MM = (window.MM = {});
     changed();
   }
   MM.setPick = onPickChange;
+  MM.changed = changed; // source mode (sources.js) reports its own changes through this
   function setClassic(on) {
     S.classic = !!on;
     if (!S.classic) [...S.picks].forEach(id => { if (!rowOffered(id)) dropRow(id); });

@@ -2,7 +2,9 @@
 // An independent reading of data/model.json: what the page must show for a selection.
 // It is written from the model's own description (model.about), not from the page code, so a test can
 // hold the page to it: the chips, the summary, the boxes at the top, the graph and the address.
-module.exports = function makeOracle(MODEL) {
+// The second argument is data/reach-sources.json (the merged sources of "start from a memory source");
+// only reach() needs it.
+module.exports = function makeOracle(MODEL, REACH) {
   const rows = MODEL.picker.groups.flatMap(g => g.rows.filter(r => r.id));
   const rowById = new Map(rows.map(r => [r.id, r]));
   const order = rows.map(r => r.id);
@@ -153,6 +155,117 @@ module.exports = function makeOracle(MODEL) {
       rc: rc.map(r => r.cols.join(' ')), hash: hashParts.join('&')};
   }
 
-  return {read, settle, rows, order, homeOf, storeOf, scopeOf,
+  // ---------- the second way in: start from a memory source ----------
+  // What a reader can pick there: every chip is one source by itself unless a merged source of
+  // data/reach-sources.json holds it; a merged source stands where its first chip stands in model.chips,
+  // and says what its chips say: their full texts, joined.
+  function sourceTable() {
+    const owner = new Map();
+    for (const m of REACH.merged) for (const c of m.chips) owner.set(c, m);
+    const out = [];
+    const placed = new Set();
+    for (const [id, chip] of Object.entries(MODEL.chips)) {
+      const m = owner.get(id);
+      if (!m) out.push({id, label: chip.label, full: chip.full, chips: [id]});
+      else if (!placed.has(m.id)) { placed.add(m.id); out.push({id: m.id, label: m.label, full: m.chips.map(c => MODEL.chips[c].full).join('; '), chips: m.chips.slice()}); }
+    }
+    return out;
+  }
+  const uniq = a => [...new Set(a)];
+  // the kind a chip or a store node shows for the edges it stands for
+  function kindOfEdges(ls) {
+    if (ls.every(l => l.kind === 'setup')) return 'setup';
+    const rest = ls.filter(l => l.kind !== 'setup');
+    const seen = rest.filter(l => l.kind === 'seen').length;
+    return seen === rest.length ? 'seen' : seen ? 'mixed' : 'doc';
+  }
+
+  // The reach of the picked sources. A source's reach is the reach entries of its chips and nothing else:
+  // one edge per (column, band, placement, reach entry) that the classic option offers. An edge is on the
+  // map when its placement belongs to this side of the setup switch and the Show filter lets its scope
+  // through; the reader's session picks play no part. `picks` only travels in the address.
+  function reach({sources: picked = [], classic = false, setup = false, scope = 'both', view = 'columns', full = false,
+    picks = [], mode = 'sources'} = {}) {
+    const table = sourceTable();
+    const sourceOf = new Map(table.flatMap(s => s.chips.map(c => [c, s.id])));
+    const rowOffered = id => classic || !rowById.get(id).classic;
+    const cardOffered = k => Boolean(k.auto) || k.picks.some(rowOffered);
+    const reachOffered = r => cardOffered(cardById.get(r.card)) && (!r.rows || r.rows.some(rowOffered));
+    const all = [];
+    for (const col of cols) for (const band of bands) for (const p of col.chips[band] || []) {
+      if (MODEL.chips[p.chip].classic && !classic) continue;
+      const home = homeOf(col, p.chip);
+      for (const r of p.reach) {
+        if (!reachOffered(r)) continue;
+        const sc = scopeOf(col, p.chip);
+        all.push({id: r.card + '>' + p.chip + '@' + home, card: r.card, col: col.id, chip: p.chip, home, node: p.chip + '@' + home, band,
+          source: sourceOf.get(p.chip), kind: p.kind === 'setup' ? 'setup' : r.observed ? 'seen' : 'doc',
+          ev: r.observed ? 'observed' : r.quote ? 'quote' : 'inferred',
+          // a write is a reach entry's own; it is 'seen' when a real session wrote there, 'doc' when only a quote or a reason says so
+          writes: Boolean(r.writes), wk: !r.writes ? '' : (r.observed || []).some(k => /\.wrote$/.test(k)) ? 'seen' : 'doc',
+          rows: (r.rows || []).filter(rowOffered), allRows: cardById.get(r.card).auto ? [] : cardById.get(r.card).picks.filter(rowOffered),
+          store: storeOf(col, p.chip), scope: sc, setupOnly: p.view === 'setup',
+          thisSide: !(setup ? p.view === 'stock' : p.view === 'setup'), shown: scope === 'both' || sc === scope,
+          quote: r.quote || [], observed: r.observed || [], inferred: r.inferred || null, note: r.note || null, listNote: r.listNote || null});
+      }
+    }
+    const cards = cols.flatMap(c => c.cards.filter(cardOffered).map(k => ({col: c.id, id: k.id})));
+    const homes = Object.keys(MODEL.homes);
+    const listed = table.filter(s => all.some(l => l.source === s.id));
+    const per = listed.filter(s => picked.includes(s.id)).map(s => {
+      const mine = all.filter(l => l.source === s.id);
+      const links = mine.filter(l => l.thisSide && l.shown);
+      const hidden = mine.filter(l => l.thisSide && !l.shown); // only the Show filter keeps these off the map
+      const reached = uniq(links.map(l => l.card));
+      const filtered = uniq(hidden.map(l => l.card)).filter(c => !reached.includes(c));
+      const places = homes.filter(h => links.some(l => l.home === h)).map(h => {
+        const ls = links.filter(l => l.home === h);
+        return {home: h, cards: cards.filter(c => ls.some(l => l.card === c.id)).map(c => c.id),
+          stores: uniq(ls.filter(l => l.store).map(l => l.store)), loose: uniq(ls.filter(l => !l.store).map(l => l.chip))};
+      });
+      return {id: s.id, label: s.label, full: s.full, chips: s.chips, links, hidden, reached, filtered,
+        unreached: cards.filter(c => !reached.includes(c.id) && !filtered.includes(c.id)).map(c => c.id),
+        places,
+        // some of its edges end in a shared store; and each of its places is a store of its own: the model
+        // names a shared store at every one, and no two places name the same
+        shared: links.some(l => l.store),
+        separate: places.length > 1 && places.every(pl => pl.stores.length > 0)
+          && new Set(places.map(pl => pl.stores.slice().sort().join(' '))).size === places.length,
+        other: !links.length && !hidden.length, // on the map only on the other side of the setup switch
+        scopeOnly: !links.length && hidden.length > 0,
+        setupOnly: mine.every(l => l.setupOnly), homes: homes.filter(h => mine.some(l => l.home === h)),
+        // the sources its summary points to: kept apart by the model, offered beside it
+        related: (REACH.sourceMode.relatedSources[s.id] || []).filter(id => listed.some(x => x.id === id)),
+        scopes: ['across', 'within'].filter(x => mine.some(l => l.scope === x))};
+    });
+    const links = per.flatMap(s => s.links);
+    const columns = cols.filter(c => links.some(l => l.col === c.id)).map(c => c.id);
+    const chipKeys = uniq(links.map(l => l.col + '|' + l.band + '|' + l.chip));
+    const chips = chipKeys.map(key => {
+      const ls = links.filter(l => l.col + '|' + l.band + '|' + l.chip === key);
+      return {col: ls[0].col, band: ls[0].band, chip: ls[0].chip, kind: kindOfEdges(ls), writes: ls.some(l => l.writes),
+        source: ls[0].source, scope: ls[0].scope};
+    });
+    const nodes = uniq(links.map(l => l.node)).map(n => {
+      const ls = links.filter(l => l.node === n);
+      return {id: n, chip: ls[0].chip, home: ls[0].home, kind: kindOfEdges(ls), source: ls[0].source};
+    });
+    const on = settle(picks, classic);
+    const hashParts = [];
+    if (on.length) hashParts.push('use=' + on.join('.'));
+    if (view !== 'columns') hashParts.push('view=' + view);
+    if (scope !== 'both') hashParts.push('scope=' + scope);
+    if (setup) hashParts.push('setup=1');
+    if (full) hashParts.push('labels=full');
+    if (classic) hashParts.push('classic=1');
+    // the two keys of this mode, after the page's own: mode only in source mode, the sources in table order
+    if (mode === 'sources') hashParts.push('mode=sources');
+    if (per.length) hashParts.push('src=' + per.map(s => s.id).join('.'));
+    return {table, listed: listed.map(s => s.id), all, cards, total: cards.length, sources: per, links, columns,
+      shownCards: cols.filter(c => columns.includes(c.id)).flatMap(c => c.cards.filter(cardOffered).map(k => ({col: c.id, id: k.id, reached: links.some(l => l.card === k.id)}))),
+      chips, nodes, union: uniq(links.map(l => l.card)).length, hash: hashParts.join('&')};
+  }
+
+  return {read, reach, sourceTable, settle, rows, order, homeOf, storeOf, scopeOf,
     classicRows: rows.filter(r => r.classic).map(r => r.id)};
 };

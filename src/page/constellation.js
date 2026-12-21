@@ -19,7 +19,7 @@
   let W = 800, H = 400, DPR = 1, LW = 0; // LW: the width the current layout was made for
   const view = {k: 1, x: 0, y: 0};
   let dock = 0; // how far the view slides left to clear the docked details panel (desktop)
-  let M = {nodes: new Map(), lane: [], groups: [], links: [], key: ''}; // what is drawn, laid out
+  let M = {nodes: new Map(), lane: [], groups: [], links: [], key: '', words: {}}; // what is drawn, laid out
   let graphData = null, focusId = null, activeId = null, hoverId = null, laidFor = '', running = false;
   const LANE = '@lane';
 
@@ -43,6 +43,8 @@
   // A node: {id, kind, shape: ring|seen|doc|mixed|setup, tint, label, live (screen-reader words), weight, target, store}.
   // Another source of nodes (a "start from a memory source" mode) can draw through the same layout,
   // key and list with MM.graph.setModel(fn), where fn returns {lane, groups, links} in this shape.
+  // Such a model may also carry data (what links() and the list read) and words (its own wording for
+  // the lane caption, the ring and size lines of the key, and the empty graph).
   function sessionModel() {
     graphData = MM.links();
     const degree = new Map();
@@ -65,6 +67,7 @@
 
   function rebuild() {
     const m = modelOf();
+    if (m.data) graphData = m.data;
     const old = M.nodes;
     const nodes = new Map();
     const add = (n, group) => {
@@ -74,7 +77,7 @@
     m.lane.forEach(n => add(n, LANE));
     m.groups.forEach(gr => gr.nodes.forEach(n => add(n, gr.id)));
     m.links.forEach(l => { const was = M.links.find(o => o.id === l.id); l.alpha = was || reduceMotion ? 1 : 0; });
-    M = {nodes, lane: m.lane, groups: m.groups, links: m.links.filter(l => nodes.has(l.a) && nodes.has(l.b))};
+    M = {nodes, lane: m.lane, groups: m.groups, links: m.links.filter(l => nodes.has(l.a) && nodes.has(l.b)), words: m.words || {}};
     if (focusId && !nodes.has(focusId)) focusId = null;
     if (hoverId && !nodes.has(hoverId)) hoverId = null;
     laidFor = '';
@@ -263,7 +266,7 @@
       const b = rectToScreen(M.laneBox);
       g.fillStyle = hexA(C.paper2, 0.7); roundRect(b.x, b.y, b.w, b.h, 6); g.fill();
       g.fillStyle = C.muted; g.font = FONT(11, true); g.textAlign = 'left'; g.textBaseline = 'top';
-      g.fillText('THE SESSIONS YOU PICKED', b.x + 10, b.y + 6);
+      g.fillText(M.words.lane || 'THE SESSIONS YOU PICKED', b.x + 10, b.y + 6);
     }
     M.groups.forEach(gr => {
       const b = rectToScreen(gr), col = tint(gr.tint);
@@ -497,7 +500,7 @@
     else if (e.key === '-') zoomTo(view.k / 1.3, zoomAnchor());
   });
   cv.addEventListener('focus', () => {
-    if (!focusId || !M.nodes.get(focusId)) { const o = ordered(); if (o.length) setFocus(o[0]); else $('#graph-live').textContent = 'The graph is empty. Pick a way you use Claude first.'; }
+    if (!focusId || !M.nodes.get(focusId)) { const o = ordered(); if (o.length) setFocus(o[0]); else $('#graph-live').textContent = M.words.empty || 'The graph is empty. Pick a way you use Claude first.'; }
     else setFocus(M.nodes.get(focusId));
   });
   cv.addEventListener('blur', () => draw());
@@ -539,8 +542,8 @@
     const tints = nodes.filter(n => n.shape !== 'setup').map(n => n.tint);
     const shapeTint = s => { const n = nodes.find(x => x.shape === s); return n ? n.tint : 'muted'; };
     el.innerHTML = '<div class="krow"><span class="kh">Dots</span>' + ['ring', 'seen', 'doc', 'mixed', 'setup'].filter(s => shapes.includes(s))
-      .map(s => '<span class="li" data-key="' + s + '">' + shapeSVG[s](shapeTint(s)) + SHAPE_WORDS[s] + '</span>').join('')
-      + (nodes.some(n => n.kind === 'store') ? '<span class="li" data-key="size">' + sizeSVG + 'bigger dot: more of your sessions use it</span>' : '') + '</div>'
+      .map(s => '<span class="li" data-key="' + s + '">' + shapeSVG[s](shapeTint(s)) + (M.words[s] || SHAPE_WORDS[s]) + '</span>').join('')
+      + (nodes.some(n => n.kind === 'store') ? '<span class="li" data-key="size">' + sizeSVG + (M.words.size || 'bigger dot: more of your sessions use it') + '</span>' : '') + '</div>'
       + (lines.size ? '<div class="krow"><span class="kh">Lines</span>' + LINE_WORDS.filter(([s]) => lines.has(s))
         .map(([s, c, d, w]) => '<span class="li" data-key="line-' + s + '">' + lineSVG(c, d) + w + '</span>').join('') + '</div>' : '')
       + (tints.length ? '<div class="krow"><span class="kh">Color and box: where it is kept or runs</span>' + homeEntries(homes).join('') + '</div>' : '');
@@ -555,6 +558,7 @@
   // ---------- the DOM equivalent: the same graph as a list ----------
   function renderList() {
     const el = $('#graph-list-body');
+    if (S.mode === 'sources') { MM.sources.renderList(el, graphData); return; } // source mode lists by source (sources.js)
     if (!graphData || !graphData.sessions.length) { el.innerHTML = '<p>No sessions picked yet.</p>'; return; }
     el.innerHTML = '<ul class="glist">' + graphData.sessions.map(s => {
       const ls = graphData.links.filter(l => l.card === s.id);

@@ -191,6 +191,7 @@
   MM.columns = {
     render() {
       const el = $('#view-columns');
+      if (S.mode === 'sources') { MM.sources.renderColumns(el); return; } // source mode draws its own columns (sources.js)
       if (!S.picks.size) { el.innerHTML = ''; delete el.dataset.layout; return; }
       const cols = MM.activeCols();
       const narrow = window.matchMedia('(max-width: 760px)').matches;

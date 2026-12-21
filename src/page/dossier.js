@@ -257,10 +257,13 @@
   // '' when the target is not on the map as it stands (a stale link, a filter, a pick that is gone)
   MM.dossierHTML = function (target) {
     if (!target) return '';
+    // source mode has its own dossiers (sources.js), and adds the target type source|<id>
+    if (S.mode === 'sources') return MM.sources.dossierHTML(target);
     const [type, a, b] = target.split('|');
-    if (type === 'chip') return chipDossier(a, b);
+    // a chip or a store ends with the way into source mode: "see everything this source reaches"
+    if (type === 'chip') return MM.sources.withBridge(chipDossier(a, b), b);
     if (type === 'card') return CARD[a] ? cardDossier(a) : '';
-    if (type === 'node') return nodeDossier(a);
+    if (type === 'node') return MM.sources.withBridge(nodeDossier(a), a.split('@')[0]);
     if (type === 'setup') return setupDossier(a);
     if (type === 'rc') return rcDossier();
     if (type === 'top') return topDossier(a);
