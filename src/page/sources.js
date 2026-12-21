@@ -113,6 +113,16 @@
   const linkWords = l => MM.rwWords(l.p, l.r, false) + ' · ' + bandWord(l.band) + ' · ' + MM.EV_WORDS[l.ev] + rowsNote(l)
     + (l.r.listNote ? ' · ' + l.r.listNote : '') + (l.kind === 'setup' ? ' · example setup' : '');
   const kinds = n => n + (n === 1 ? ' kind of session' : ' kinds of session');
+  // A count of kinds of session reached says nothing of how well each is backed, and a source can reach many on
+  // paper and none in practice. So every such count is followed by how many were seen in a real session.
+  const seenIn = links => new Set(links.filter(l => l.ev === 'observed').map(l => l.card)).size;
+  const backing = (seen, n) => (!n ? '' : seen === n ? (n === 1 ? 'seen in a real session' : 'all seen in real sessions')
+    : !seen ? (n === 1 ? 'not seen in a real session yet' : 'none seen in a real session yet')
+      : seen + ' seen in real sessions, ' + (n - seen) + ' not seen yet');
+  const backed = (links, n) => (n ? ' · ' + backing(seenIn(links), n) : '');
+  // what a source is, in words: a source made of several chips says each on a line of its own
+  const fullHTML = (s, cls) => (s.chips.length > 1 ? '<ul class="' + cls + ' parts">' + s.chips.map(c => '<li>' + esc(D.chips[c].full) + '</li>').join('') + '</ul>'
+    : '<p class="' + cls + '">' + esc(s.full) + '</p>');
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   const SCOPE_WORDS = {across: 'Carries across projects and repos', within: 'Stays in one project or repo'};
   const scopesOf = mine => ['across', 'within'].filter(x => mine.some(l => l.scope === x));
@@ -336,8 +346,8 @@
     const num = r.otherView ? 'in “' + esc(VIEW_NAME[S.setup ? 1 : 0]) + '” the map shows it reaching <b>' + n + ' of ' + M.total + '</b> kinds of session'
       : r.scopeOnly ? 'with “' + esc(showName()) + '” the map shows it reaching <b>' + n + ' of ' + M.total + '</b> kinds of session'
         : (multi ? 'kept in ' + r.places.length + ' places · between them they reach ' : 'reaches ')
-          + '<b>' + n + ' of ' + M.total + '</b> kinds of session on this map';
-    let body = '<p class="rfull">' + esc(s.full) + '</p>';
+          + '<b>' + n + ' of ' + M.total + '</b> kinds of session on this map' + esc(backed(r.links, n));
+    let body = fullHTML(s, 'rfull');
     if (r.otherView) body += '<p class="rnote">' + esc(otherViewText()) + ' ' + viewOffer() + '</p>';
     else if (r.scopeOnly) body += scopeNote(r);
     else {
@@ -362,8 +372,8 @@
     const one = M.per[0];
     $('#reach-count').innerHTML = '<span class="rk-label">Reach</span> ' + (M.per.length === 1
       ? esc(one.source.label + ': ' + one.reached.size + ' of ' + M.total + ' kinds of session'
-        + (one.otherView ? ' in “' + VIEW_NAME[S.setup ? 1 : 0] + '”' : one.scopeOnly ? ' with “' + showName() + '”' : ''))
-      : esc(M.per.length + ' memory sources · ' + union + ' of ' + M.total + ' kinds of session reached by at least one'));
+        + (one.otherView ? ' in “' + VIEW_NAME[S.setup ? 1 : 0] + '”' : one.scopeOnly ? ' with “' + showName() + '”' : '') + backed(one.links, one.reached.size))
+      : esc(M.per.length + ' memory sources · ' + union + ' of ' + M.total + ' kinds of session reached by at least one' + backed(M.links, union)));
     // one picked source starts open; several start folded so the map stays in sight. What the reader folds or opens is kept
     const active = document.activeElement;
     const keep = active && active.closest && active.closest('#reach-body') ? (active.dataset.target ? 't:' + active.dataset.target
@@ -639,7 +649,7 @@
     const r = M.per.find(x => x.source.id === id);
     if (!r) return '';
     const s = r.source, multi = r.places.length > 1;
-    let h = head(esc(s.label), 'A memory source ' + scopeTag(r.mine)) + '<p class="full">' + esc(s.full) + '</p>';
+    let h = head(esc(s.label), 'A memory source ' + scopeTag(r.mine)) + fullHTML(s, 'full');
     if (r.otherView) return h + '<p class="rnote">' + esc(otherViewText()) + '</p><p>' + viewOffer() + '</p>';
     if (r.scopeOnly) return h + scopeNote(r);
     const ev = r.places.map(pl => (multi ? '<h3 class="evplace"><span class="sw t-' + D.homes[pl.home].tint + '" aria-hidden="true"></span>' + esc(D.homes[pl.home].label) + '</h3>' : '')
@@ -647,7 +657,7 @@
     h += scopeNote(r) + '<dl><dt>Kept in</dt><dd>' + r.places.map(pl => placeLine(pl.home) + (r.kept.stores.length ? '<p class="pstore">' + storeLine(pl) + '</p>' : '')).join('')
       + (r.separate ? '<p class="caveat" data-separate>' + esc(SM.perPlace) + '</p>' : '')
       + (!r.kept.stores.length ? '<p class="caveat" data-notshared>' + esc(SM.notShared) + '</p>' : '') + '</dd>'
-      + '<dt>Reaches</dt><dd><p>' + r.reached.size + ' of ' + M.total + ' kinds of session on this map.</p>' + ev + '</dd>'
+      + '<dt>Reaches</dt><dd><p>' + r.reached.size + ' of ' + M.total + ' kinds of session on this map' + esc(backed(r.links, r.reached.size)) + '.</p>' + ev + '</dd>'
       + '<dt>Not shown</dt><dd><p>Nothing on this map shows it reaching:</p>' + noneHTML(r, 'data-none-card') + '</dd>'
       + docsHTML(s.chips, ev) + '</dl>';
     return h + footHTML(r.links.map(l => l.chip));

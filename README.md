@@ -16,13 +16,14 @@
 
 ## Features
 
+- **Two ways in.** *How I use Claude*: tick the ways you use Claude and see what each kind of session reads and writes. *A memory source*: pick one or more sources (the repo's `AGENTS.md`, your memory, auto memory, …) and see their reach: which kinds of session each one reaches, when, from which place, and which kinds nothing on the map shows it reaching. Every count of kinds of session reached says how many of them were seen in a real session.
 - **Two views of one selection.** *Columns* (the default) lays your sessions out cloud | computer, one column per kind of session, with chips banded by when they reach the session (at start, during, after). *Constellation* draws the same links as a graph: your sessions in one lane, and each store in a captioned box for the place it is kept.
 - **Evidence on every chip and link.** Teal chips were seen in a real session (`data/observed-memory.json`, presence only), dashed chips are documented but not yet seen, and anything neither seen nor quoted says "Inferred" and why. Select a chip, a session or a node for its details: the groups of real sessions it was seen in, named in plain words, and the sentence from Anthropic's page with its link.
 - **Reads and writes told apart.** A pencil marks a write. The details say whether a real session was seen making that write or only Anthropic's page describes it, and a chip with no pencil says "no write seen or documented", not "read only".
 - **"Claude as shipped" / "With an example setup".** Off by default. Turning it on adds the pink ⚙ chips and nodes that exist only because of one person's setup (git hooks, shared rules, synced skills, startup hooks).
 - **Classic projects are an option, off by default.** Tick "Include classic projects" in the picker to add the earlier kind of project (no coordinator, no threads) to the picker and the map.
-- **A summary above both views.** Which stores all of your picked kinds of session share, which only some share, and which only one uses.
-- **A filter.** "Show: everything", "only what carries across projects" or "only what stays in one project or repo". Picker rows that remember nothing under the filter turn themselves off and say why.
+- **A summary above both views.** Which stores all of your picked kinds of session share, which only some share, and which only one uses. It opens as one line of counts, so the map itself is on the first screen.
+- **A filter.** "Show: everything", "only what carries across projects" or "only what stays in one project or repo". Picker rows that remember nothing under the filter turn themselves off and say why, a band the filter emptied says so, and the counts say they are counts under the filter.
 - **Full labels.** Short names with a key, or names that explain themselves.
 - **Every selection is a link.** The page keeps its state in the address, so Back and Forward step through what you looked at and "Copy link" gives someone else the same map. See [Link format](#link-format).
 - **Accessible.** Every chip is a button; the graph takes keyboard focus (arrows move between nodes, Enter opens, Escape closes) and "Show as a list" gives the same graph as text; reduced motion is honored; text meets WCAG AA; the home colors pass a color-vision check and never carry meaning alone.
@@ -42,7 +43,9 @@ Everything after `#` is the selection. Each part is optional, and an address wit
 | `scope=across` or `scope=within` | the Show filter (everything when absent) |
 | `setup=1` | "With an example setup" |
 | `labels=full` | Full labels |
-| `open=chip:wsl:user_claude_md` | the details that are open: `chip:<column>:<chip>`, `card:<session>`, `node:<chip>@<home>`, `top:<home>`, `setup:<item>` or `rc` (Remote Control) |
+| `mode=sources` | the second way in, "A memory source" ("How I use Claude" when absent) |
+| `src=agents_md.your_memory` | the memory sources that are picked, by id, joined by dots |
+| `open=chip:wsl:user_claude_md` | the details that are open: `chip:<column>:<chip>`, `card:<session>`, `node:<chip>@<home>`, `top:<home>`, `setup:<item>`, `source:<source>` or `rc` (Remote Control) |
 
 `?demo` before the `#` ticks a representative selection, and `?demo=setup` also turns the example setup on. An id the page does not know is dropped, so an old link still opens.
 
@@ -62,17 +65,36 @@ data/
                       inlined into index.html as MM_DATA
   sources.json        the Anthropic sentences the map quotes (see below)
   observed-memory.json  presence-only observations the teal chips point at
+  reach-sources.json  the second way in: which chips fold into one memory source,
+                      and that mode's own sentences (no facts about reach: a
+                      source's reach is the reach entries of its chips in model.json)
 src/
   build_map.py        builds index.html from src/page/ + data/ + src/fonts/
   page/               the page: index.html template, map.css, core.js (state,
-                      picker, sync summary, dossier), columns.js, dossier.js,
-                      constellation.js, notes.html (fine print)
+                      picker, sync summary, the address), columns.js, dossier.js,
+                      constellation.js, sources.js (start from a memory source),
+                      notes.html (fine print)
   fonts/              self-hosted WOFF2 fonts and their licenses
 tests/
-  tests_map.js        puppeteer e2e suite for the map (npm test)
-  tests_model.js      checks model.json: evidence on every chip and edge, no dead data
+  run_e2e.js          what npm test runs: the three browser suites below, in a row
+  tests_map.js        the map: views, picker, summary, details, keyboard, phones
+  tests_reach.js      the second way in, held to the same model
+  tests_permutations.js  hundreds of selections, typed and clicked as a reader
+                      might, each compared with the oracle (--deep for more)
+  oracle.js           what the page should show for a selection, worked out from
+                      model.json alone, with no code shared with the page
+  harness.js, reach_harness.js  read the page and compare it with the oracle
+  tests_model.js      checks model.json: evidence on every chip and link
+  tests_sources.js, tests_source_issue.js  the quoted sentences and the source check
+  test_*.py           the scripts that record what real sessions were seen with
 scripts/
   dev-server.js       zero-dep dev server: serve + live-reload + auto-rebuild
+  observe_memory.py   reads local session records and writes presence-only facts
+  fetch_cloud_sessions.py, weekly_refresh.py  the weekly refresh of those facts
+  check_sources.js    confirms each quoted sentence is still on Anthropic's page
+docs/
+  observed-memory.md  how the observations are made and what stays private
+  audits/             dated audits of the map against real sessions and the docs
 ```
 
 ## Build & test
@@ -80,7 +102,10 @@ scripts/
 ```bash
 npm run build                    # python3 src/build_map.py: writes index.html
 npm install                      # puppeteer-core + chromium for tests
-npm test                         # puppeteer e2e (tests/tests_map.js): views, picker, keyboard, evidence, phones
+npm test                         # the three browser suites: the map, the second way in, and the permutations
+npm run test:permutations:deep   # a longer walk through more selections
+npm run test:sources             # the quoted sentences and model.json, offline, no browser
+npm run test:observe             # the scripts that record what real sessions were seen with
 ```
 
 `index.html` is committed: after changing anything in `src/` or `data/`, rebuild and commit it with the change (CI fails on drift). The page loads nothing from the network. `?demo` preselects a representative selection and `?demo=setup` also turns on "With an example setup" (the screenshot and test harnesses use them).
@@ -93,7 +118,6 @@ CI runs serverless Chromium (`@sparticuz/chromium` at `/tmp/chromium`). Locally 
 npm install
 npm run setup:browser    # Chrome-for-Testing into ~/.cache/puppeteer (Linux/WSL)
 npm test
-npm run test:config      # validates .github/dependabot.yml — no browser needed
 npm run test:sources     # cited-sentence registry, offline — no browser needed
 npm run check:sources    # fetches Anthropic's pages and confirms each cited sentence is still there
 ```

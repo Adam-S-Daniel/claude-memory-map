@@ -96,6 +96,9 @@ module.exports = function makeHarness(MODEL, OBSERVED){
         q('.sl', e).map(l => ({stores: q('[data-store]', l).map(x => x.dataset.store), who: l.querySelector('.ss').textContent}))])),
       topTitles: Object.fromEntries(q('.tops .store', cols).map(e => [e.id.replace('store-', ''), e.querySelector('.st').textContent])),
       layout: cols.dataset.layout,
+      // a band (on the phone, a whole column) left empty says whether the Show filter emptied it: [column, band or '', count or '']
+      empties: q('[data-in] .nochips', cols).map(e => [e.closest('[data-in]').dataset.in, e.closest('[data-in]').dataset.band || '', e.dataset.filtered || '', e.textContent]),
+      repo: q('.repoband', cols).length,
       rc: q('.rcwrap', cols).map(w => w.dataset.rcSpan),
       boxes: [...document.querySelectorAll('input[data-pick]')].filter(i => i.checked).map(i => i.id),
     };
@@ -117,6 +120,18 @@ module.exports = function makeHarness(MODEL, OBSERVED){
     // within one cell (a column's band) the chips keep the model's order; the grid lays cells out band by band
     const cells = list => { const m = {}; list.forEach(c => { (m[c.col + '/' + c.band] = m[c.col + '/' + c.band] || []).push(c.chip); }); return m; };
     if (drawn && !out.length && !same(Object.entries(cells(got.chips)).sort(), Object.entries(cells(want.chips)).sort())) out.push('chip order differs inside a cell');
+    if (drawn) {
+      // an empty band says why it is empty: the model has nothing there, or the Show filter hides what it has
+      const bandIds = MODEL.columns.bands.map(b => b.id), wantEmpty = [];
+      const has = (col, band) => want.chips.some(c => c.col === col && (!band || c.band === band));
+      const word = n => [n ? String(n) : '', n ? 'hidden by the Show filter' : 'nothing on this map'];
+      for (const col of want.columns) {
+        if (got.layout === 'stack') { if (!has(col)) wantEmpty.push([col, '', ...word(bandIds.reduce((t, b) => t + (want.filtered[col + '/' + b] || 0), 0))]); }
+        else for (const b of bandIds) if (!has(col, b)) wantEmpty.push([col, b, ...word(want.filtered[col + '/' + b] || 0)]);
+      }
+      if (!same(got.empties.map(String).sort(), wantEmpty.map(String).sort())) out.push('empty bands ' + JSON.stringify(got.empties) + ' vs ' + JSON.stringify(wantEmpty));
+      if (Boolean(got.repo) !== want.repo || got.repo > 1) out.push('repo box ' + got.repo + ' vs ' + want.repo);
+    }
     if (!want.sessions.length) { if (got.sync) out.push('summary shown with nothing picked'); }
     else if (!got.sync) out.push('summary hidden');
     else {
@@ -132,7 +147,12 @@ module.exports = function makeHarness(MODEL, OBSERVED){
         if (!same(gs, ws)) out.push('shared by some ' + JSON.stringify(gs) + ' vs ' + JSON.stringify(ws));
         const go = got.sync.one.map(o => o.who.join(' ') + ' => ' + o.stores), wo = groups(S.one);
         if (!same(go, wo)) out.push('used by one ' + JSON.stringify(go) + ' vs ' + JSON.stringify(wo));
-        const count = n + ' kinds of session · shared by all: ' + S.all.length + ' · by some: ' + S.some.length + ' · by one only: ' + S.one.length;
+        const count = n + ' kinds of session · stores shared by all: ' + S.all.length + ' · by some: ' + S.some.length + ' · by one only: ' + S.one.length
+          + (want.scope === 'both' ? '' : ' · under this filter');
+        if (got.sync.count !== count) out.push('count line "' + got.sync.count + '" vs "' + count + '"');
+      }
+      if (n === 1) {
+        const count = 'You picked 1 kind of session · it uses ' + S.one.length + (S.one.length === 1 ? ' store' : ' stores') + (want.scope === 'both' ? '' : ' under this filter');
         if (got.sync.count !== count) out.push('count line "' + got.sync.count + '" vs "' + count + '"');
       }
       const dashed = [...S.all, ...S.some, ...S.one].filter(i => !i.seen).map(i => i.id).sort();

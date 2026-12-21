@@ -53,6 +53,13 @@
       return '<div data-store="' + esc(id) + '">' + esc(D.stores[id].short) + (writes ? ' <span class="g" aria-hidden="true">✎</span>' : '') + '</div>';
     }).join('');
   }
+  // the box under the columns is the repo store drawn large, so the Show filter hides it when it hides that store
+  const repoShown = () => S.scope === 'both' || S.scope === D.stores[D.columns.repo.store].scope;
+  // an empty place on the map: empty because the model has nothing there, or because the Show filter hides what it has
+  function emptyHTML(col, bandIds) {
+    const n = bandIds.reduce((t, b) => t + MM.hiddenIn(col, b), 0);
+    return n ? '<p class="nochips" data-filtered="' + n + '">hidden by the Show filter</p>' : '<p class="nochips">nothing on this map</p>';
+  }
   function repoHTML() {
     const r = D.columns.repo;
     return '<div class="rt">' + esc(r.title) + ': ' + r.items.map(x => esc(x.label) + (x.writes ? ' <span class="g" aria-hidden="true">✎</span>' : '')).join(' · ')
@@ -108,7 +115,7 @@
     D.columns.bands.forEach((b, bi) => {
       h += '<div class="bandlabel" style="grid-row:' + (5 + bi * 2) + ';grid-column:1/-1" aria-hidden="true">' + esc(b.label) + (b.sub ? ' <i>· ' + esc(b.sub) + '</i>' : '') + '</div>';
     });
-    const repoCols = cols.filter(c => D.columns.repo.columns.includes(c.id));
+    const repoCols = repoShown() ? cols.filter(c => D.columns.repo.columns.includes(c.id)) : [];
     cols.forEach((c, ci) => {
       const i = idx(c), bands = bandsFor(c);
       rcRuns.filter(r => r.start === ci).forEach(r => {
@@ -124,7 +131,7 @@
         h += '<div class="cell" style="grid-column:' + i + ';grid-row:' + (6 + bi * 2) + '" data-band="' + b.id + '" data-in="' + c.id + '">'
           + '<h4 class="sr-only">' + esc(b.label + (b.sub ? ' · ' + b.sub : '')) + '</h4>'
           + (items.length ? '<div class="chips">' + items.map((p, k) => chipHTML(c, p, k + bi * 6, b.id)).join('') + '</div>'
-            : '<p class="nochips">nothing on this map</p>') + '</div>';
+            : emptyHTML(c, [b.id])) + '</div>';
       });
       if (c.dotbox || repoCols.includes(c)) {
         h += '<div class="cell under t-' + c.tint + '" style="grid-column:' + i + ';grid-row:11" aria-hidden="' + (c.dotbox ? 'false' : 'true') + '">'
@@ -151,6 +158,8 @@
         + '<h3 class="ct" id="sh-' + c.id + '">' + esc(c.title) + ' <span class="cs">' + esc(c.subs.join(' · ')) + '</span></h3>'
         + '<div class="cards">' + cardsHTML(c) + '</div>'
         + (rc.includes(c) ? '<div class="rcwrap" data-rc-span="' + c.id + '">' + RC_HTML() + '</div>' : '');
+      // a column the filter (or the map) leaves with nothing still says which of the two it is
+      if (D.columns.bands.every(b => !bands[b.id].length)) h += '<div data-in="' + c.id + '">' + emptyHTML(c, D.columns.bands.map(b => b.id)) + '</div>';
       D.columns.bands.forEach((b, bi) => {
         const items = bands[b.id];
         if (!items.length) return;
@@ -160,7 +169,7 @@
       h += '</section>';
       if (c.dotbox) h += '<div class="dotbox t-' + c.tint + '">' + dotHTML(c) + '</div>';
     });
-    if (cols.some(c => D.columns.repo.columns.includes(c.id))) h += '<div class="repoband">' + repoHTML() + '</div>';
+    if (repoShown() && cols.some(c => D.columns.repo.columns.includes(c.id))) h += '<div class="repoband">' + repoHTML() + '</div>';
     return h + '</div>';
   }
 
@@ -170,7 +179,7 @@
   function keyHTML(cols) {
     const kindsShown = new Set(cols.flatMap(c => MM.placements(c).map(x => MM.chipKind(c, x.p))));
     const open = keyOpen === null ? !MM.isPhone() : keyOpen;
-    return '<details class="keybox" id="mapkey"' + (open ? ' open' : '') + '><summary>Key</summary><div class="legend" aria-label="Legend">'
+    return '<details class="keybox" id="mapkey"' + (open ? ' open' : '') + '><summary>Key<span class="keyhint">' + sw('seen') + 'seen' + sw('doc') + 'documented, not seen yet</span></summary><div class="legend" aria-label="Legend">'
       + '<span class="li">' + sw('seen') + 'seen in a real session</span>'
       + '<span class="li">' + sw('doc') + 'documented, not seen yet</span>'
       + (kindsShown.has('mixed') ? '<span class="li">' + sw('mixed') + 'seen in some of these sessions, documented for the rest</span>' : '')
@@ -181,10 +190,11 @@
       + '<span class="li"><span class="addpill" aria-hidden="true">Add</span> not picked yet: select it to add it</span>'
       + '<span class="li"><span class="newtag">NEW</span> new on the map in December 2026</span>' + (MM.homeKeyHTML ? MM.homeKeyHTML(cols) : '') + '</div></details>';
   }
-  function footHTML() {
+  // star: an asterisk is on the map (AGENTS.md, as a chip or in the repo box), so the footnote it points to is too
+  function footHTML(star) {
     const f = D.footnotes.agents;
     return '<div class="foot"><p>Select a chip to see which of your sessions it reaches and what backs it. “Seen” means seen in the author’s own sessions; the Notes below say how.</p>'
-      + '<p id="agents-footnote">* ' + esc(f.text) + (S.setup ? ' ' + esc(f.setupText) : '') + '</p></div>';
+      + (star ? '<p id="agents-footnote">* ' + esc(f.text) + (S.setup ? ' ' + esc(f.setupText) : '') + '</p>' : '') + '</div>';
   }
   document.addEventListener('toggle', e => { if (e.target.id === 'mapkey') keyOpen = e.target.open; }, true);
 
@@ -197,9 +207,8 @@
       const narrow = window.matchMedia('(max-width: 760px)').matches;
       const focusKey = document.activeElement && document.activeElement.closest && document.activeElement.closest('#view-columns [data-target],#view-columns [data-addpick]');
       const keep = focusKey ? (focusKey.dataset.target || 'add:' + focusKey.dataset.card) : null;
-      el.innerHTML = topStoresHTML() + keyHTML(cols)
-        + (cols.length ? (narrow ? stackHTML(cols) : gridHTML(cols)) : '<p class="nochips">None of your picks has a column of its own yet.</p>')
-        + footHTML();
+      const map = cols.length ? (narrow ? stackHTML(cols) : gridHTML(cols)) : '<p class="nochips">None of your picks has a column of its own yet.</p>';
+      el.innerHTML = topStoresHTML() + keyHTML(cols) + map + footHTML(/AGENTS\.md \*/.test(map));
       el.dataset.layout = narrow ? 'stack' : 'grid';
       if (keep) {
         const again = keep.startsWith('add:') ? el.querySelector('[data-card="' + CSS.escape(keep.slice(4)) + '"]')

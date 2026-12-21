@@ -75,7 +75,7 @@ function snapPage(){
   out.sources = A('#reach-body .rsrc').map(el => ({
     id: el.dataset.source, reached: el.dataset.reached, total: el.dataset.total, hidden: el.dataset.hidden,
     name: T(el.querySelector('.rname')), num: T(el.querySelector('.rnum')), tag: T(el.querySelector('summary .scopetag')),
-    full: T(el.querySelector('.rfull')), text: T(el.querySelector('.rbody')),
+    full: T(el.querySelector('.rfull')), parts: el.querySelectorAll('.rfull.parts > li').length, text: T(el.querySelector('.rbody')),
     offer: D(el.querySelector('[data-src-view]'), 'srcView') || null,
     scopeHidden: D(el.querySelector('.rbody > [data-scope-hidden]'), 'scopeHidden') || null,
     scopeReset: !!el.querySelector('.rbody > [data-scope-hidden] [data-scope-reset]'),
@@ -154,14 +154,31 @@ function diffState(st, snap){
   same(snap.emptyShown, exp.sources.length === 0, 'empty state shown');
   // ---- the reach summary ----
   same(snap.sources.map(s => s.id).join(','), exp.sources.map(s => s.id).join(','), 'summary sources in table order');
-  if (exp.sources.length === 1) has(snap.count, exp.sources[0].reached.length + ' of ' + exp.total + ' kinds of session', 'headline');
-  if (exp.sources.length > 1){ has(snap.count, exp.sources.length + ' memory sources', 'headline source count'); has(snap.count, exp.union + ' of ' + exp.total + ' kinds of session', 'headline union'); }
+  // every count of kinds of session reached says how many of them were seen in a real session
+  const backing = (seen, n) => (!n ? '' : seen === n ? (n === 1 ? 'seen in a real session' : 'all seen in real sessions')
+    : !seen ? (n === 1 ? 'not seen in a real session yet' : 'none seen in a real session yet') : seen + ' seen in real sessions, ' + (n - seen) + ' not seen yet');
+  const unionSeen = uniq(exp.links.filter(l => l.ev === 'observed').map(l => l.card)).length;
+  if (exp.sources.length === 1){
+    const e0 = exp.sources[0], tail = backing(e0.seen, e0.reached.length);
+    has(snap.count, e0.reached.length + ' of ' + exp.total + ' kinds of session', 'headline');
+    if (tail && !snap.count.endsWith(' · ' + tail)) bad.push('headline backing: "' + snap.count + '" does not end with "' + tail + '"');
+    if (!tail && /seen/.test(snap.count)) bad.push('headline says seen with nothing reached: "' + snap.count + '"');
+  }
+  if (exp.sources.length > 1){
+    has(snap.count, exp.sources.length + ' memory sources', 'headline source count'); has(snap.count, exp.union + ' of ' + exp.total + ' kinds of session', 'headline union');
+    const tail = backing(unionSeen, exp.union);
+    if (tail && !snap.count.endsWith(' · ' + tail)) bad.push('headline backing: "' + snap.count + '" does not end with "' + tail + '"');
+  }
   exp.sources.forEach(es => {
     const ss = snap.sources.find(x => x.id === es.id);
     if (!ss) return;
     const w = 'summary ' + es.id;
     has(ss.name, norm(es.label), w + ' name');
-    has(ss.full, norm(es.full), w + ' full text');
+    es.chips.forEach(c => has(ss.full, norm(MODEL.chips[c].full), w + ' full text of ' + c));
+    same(ss.parts, es.chips.length > 1 ? es.chips.length : 0, w + ' lines of its description');
+    { const tail = backing(es.seen, es.reached.length);
+      if (tail && !ss.num.endsWith(' · ' + tail)) bad.push(w + ' backing: "' + ss.num + '" does not end with "' + tail + '"');
+      if (!tail && /seen/.test(ss.num)) bad.push(w + ' says seen with nothing reached'); }
     same(ss.reached, es.reached.length, w + ' reached number');
     same(ss.total, exp.total, w + ' total number');
     same(ss.hidden, es.hidden.length, w + ' links the Show filter hides');

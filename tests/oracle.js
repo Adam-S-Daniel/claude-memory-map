@@ -55,6 +55,8 @@ module.exports = function makeOracle(MODEL, REACH) {
       if (scope !== 'both' && scopeOf(col, p.chip) !== scope) return false;
       return p.reach.some(reachOffered);
     };
+    // the same test with the Show filter left out
+    const shownBut = (p, col) => !(setup ? p.view === 'stock' : p.view === 'setup') && !(MODEL.chips[p.chip].classic && !classic) && p.reach.some(reachOffered);
     const writesOf = (p, r) => (r.writes !== undefined ? Boolean(r.writes) : Boolean(p.writes));
     // how a write is backed: 'seen' when a real session was recorded writing it, 'doc' when only a page or a reason says so
     const wkOf = (p, r) => (!writesOf(p, r) ? '' : (r.observed || []).some(k => /\.wrote$/.test(k)) ? 'seen' : 'doc');
@@ -151,7 +153,15 @@ module.exports = function makeOracle(MODEL, REACH) {
     if (setup) hashParts.push('setup=1');
     if (full) hashParts.push('labels=full');
     if (classic) hashParts.push('classic=1');
-    return {picks: picked, columns: active.map(c => c.id), cards, chips, links, sessions, summary, top,
+    // what the Show filter alone keeps off the map, per column band: the page says so where a band is left empty
+    const filtered = {};
+    for (const col of active) for (const band of bands) {
+      const n = scope === 'both' ? 0 : (col.chips[band] || []).filter(p => !shown(p, col) && shownBut(p, col)).length;
+      if (n) filtered[col.id + '/' + band] = n;
+    }
+    // the box for the repo's files is the repo store drawn large: it follows the filter as that store does
+    const repo = active.some(c => MODEL.columns.repo.columns.includes(c.id)) && (scope === 'both' || MODEL.stores[MODEL.columns.repo.store].scope === scope);
+    return {picks: picked, columns: active.map(c => c.id), cards, chips, links, sessions, summary, top, scope, filtered, repo,
       rc: rc.map(r => r.cols.join(' ')), hash: hashParts.join('&')};
   }
 
@@ -224,6 +234,8 @@ module.exports = function makeOracle(MODEL, REACH) {
           stores: uniq(ls.filter(l => l.store).map(l => l.store)), loose: uniq(ls.filter(l => !l.store).map(l => l.chip))};
       });
       return {id: s.id, label: s.label, full: s.full, chips: s.chips, links, hidden, reached, filtered,
+        // of the kinds of session it reaches, those some link of it was seen reaching in a real session
+        seen: uniq(links.filter(l => l.ev === 'observed').map(l => l.card)).length,
         unreached: cards.filter(c => !reached.includes(c.id) && !filtered.includes(c.id)).map(c => c.id),
         places,
         // some of its edges end in a shared store; and each of its places is a store of its own: the model

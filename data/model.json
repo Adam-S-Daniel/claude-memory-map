@@ -615,9 +615,9 @@
    "short": "auto memory"
   },
   "cwmem": {
-   "brief": "Memory kept with tasks on that computer",
+   "brief": "Memory kept with tasks on your computer",
    "scope": "within",
-   "full": "Memory kept with tasks on that computer: memory from tasks that ran only on your computer stays with those tasks"
+   "full": "Memory kept with tasks on your computer: memory from tasks that ran only on your computer stays with those tasks"
   },
   "cwfi": {
    "brief": "Folder instructions",
@@ -734,7 +734,7 @@
    ]
   },
   {
-   "term": "Memory kept with tasks on that computer",
+   "term": "Memory kept with tasks on your computer",
    "html": "Tasks that ran only on your computer keep their memory with those tasks; it is not shared with chat. When Claude Desktop moved a project made from a local folder to your account, a copy of its memory went with it, and from then on the project keeps one memory there.",
    "stores": [
     "cwmem"
@@ -842,8 +842,8 @@
    ]
   },
   "cwloc": {
-   "label": "With tasks on that computer",
-   "short": "tasks on that computer",
+   "label": "With tasks on your computer",
+   "short": "tasks on your computer",
    "sub": "kept by the desktop app",
    "tint": "win",
    "glyph": "monitor",
@@ -904,7 +904,8 @@
     "wsl",
     "win",
     "mac"
-   ]
+   ],
+   "store": "repo"
   },
   "list": [
    {
@@ -4322,7 +4323,7 @@
  },
  "setup": {
   "title": "An example setup: the author’s self-improvement system",
-  "sub": "One person’s hooks, shared rules and synced skills, shown as an example of what a setup can add. A separate system measures each piece and keeps, edits or removes it.",
+  "sub": "One person’s hooks, shared rules and synced skills, shown as an example of what a setup can add. The author tests each piece and keeps, changes or removes it by the result.",
   "items": [
    {
     "id": "git_hooks",
@@ -4340,7 +4341,7 @@
     "chips": [
      "your_skills"
     ],
-    "names": "adam-agentskills, skills.lock"
+    "names": "a repo of skills (adam-agentskills), and a lock file (skills.lock) that says which of them install"
    },
    {
     "id": "fleet_guidance",
@@ -4349,7 +4350,7 @@
     "chips": [
      "fleet_guidance"
     ],
-    "names": "_agent-guidance base.md"
+    "names": "one file of rules (base.md in the repo _agent-guidance), written into every session"
    },
    {
     "id": "repo_stub",
@@ -4358,7 +4359,7 @@
     "chips": [
      "agents_md_imported"
     ],
-    "names": "AGENTS.md + @AGENTS.md import"
+    "names": "an AGENTS.md file in each repo, and a CLAUDE.md there that imports it with the line @AGENTS.md"
    },
    {
     "id": "startup_hooks",
@@ -4371,7 +4372,7 @@
     "inferred": {
      "stop_hook_checks": "Listing the Stop hook checks under startup hooks is inferred: the data shows startup hook output, but not which hook installs the Stop hook."
     },
-    "names": "SessionStart and Stop hooks"
+    "names": "Claude Code’s SessionStart and Stop hooks"
    }
   ]
  },

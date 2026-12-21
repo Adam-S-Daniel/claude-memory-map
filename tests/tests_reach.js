@@ -423,7 +423,7 @@ function mulberry32(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = M
           if (!ds.open || !ds.offer || ds.ev.length || !ds.text.includes(norm(over.setup ? SM.stockOnly : SM.setupOnly))) bad.push(id + ': other-view source dossier');
           continue;
         }
-        if (!ds.open || ds.role !== 'dialog' || !ds.title.includes(norm(es.label)) || !ds.text.includes(norm(es.full))) bad.push(id + ': source dossier title or text');
+        if (!ds.open || ds.role !== 'dialog' || !ds.title.includes(norm(es.label)) || !es.chips.every(c => ds.text.includes(norm(MODEL.chips[c].full)))) bad.push(id + ': source dossier title or text');
         evDiff(ds.ev, es.links, id + ' source dossier', !!over.classic).forEach(b => bad.push(b));
         if (ds.none.slice().sort().join() !== es.unreached.slice().sort().join()) bad.push(id + ': source dossier "not shown" list');
         if (ds.separate !== es.separate || ds.notShared !== !es.shared) bad.push(id + ': source dossier store sentences');

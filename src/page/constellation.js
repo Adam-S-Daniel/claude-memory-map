@@ -2,8 +2,10 @@
 // The sessions you picked sit in one lane across the middle. Each store sits in a box for its home
 // (your account, a project, the cloud sandbox, the repo, each computer's ~/.claude), above the lane or
 // below it, near the sessions that reach it. A store several sessions share is a bigger dot with
-// lines from each of them. The layout is fixed for a given set of picks and canvas width: opening a
-// node's details or the list never moves a node (the docked details panel only slides the view).
+// lines from each of them. The layout is fixed for a given set of picks and canvas width. On a wide
+// screen the docked details panel narrows the page, so the graph lays out again beside it (the same
+// boxes in the same order, nothing under the panel); on a narrower one the panel sits over the right
+// of the graph and the view slides so the open node stays clear. Showing the list moves no node.
 // Every node is labelled, and the key above the canvas names every shape, line and color in use.
 // Keyboard: Tab to the graph, arrows move between nodes, Enter or Space opens the details, Escape
 // closes them, + and - zoom. Touch: a swipe scrolls the page, a tap opens a node; when zoomed in, a
@@ -11,7 +13,7 @@
 // #graph-list is the same graph as a DOM list for screen readers (and the "Show as a list" toggle).
 'use strict';
 (function () {
-  const {$, esc, GL, COL} = MM;
+  const {$, $$, esc, GL, COL} = MM;
   const D = MM.data, S = MM.state;
   const cv = $('#graph');
   const g = cv.getContext('2d');
@@ -380,7 +382,8 @@
     reserve();
     draw();
   }
-  // the desktop details panel docks over the right of the page: slide the view so the open node stays clear of it
+  // where the docked details panel still sits over the right of the graph (a screen too narrow to make room
+  // beside it): slide the view so the open node stays clear of it
   function reserve() {
     const d = $('#dossier');
     let shift = 0;
@@ -556,7 +559,16 @@
   };
 
   // ---------- the DOM equivalent: the same graph as a list ----------
+  // While the list is folded away it is still read out by a screen reader (it is the graph's text equivalent),
+  // but its buttons leave the Tab order: a sighted keyboard user would otherwise step through dozens of stops they cannot see.
+  function listTabs() {
+    $$('#graph-list button').forEach(b => { if (S.listShown) b.removeAttribute('tabindex'); else b.tabIndex = -1; });
+  }
   function renderList() {
+    drawList();
+    listTabs();
+  }
+  function drawList() {
     const el = $('#graph-list-body');
     if (S.mode === 'sources') { MM.sources.renderList(el, graphData); return; } // source mode lists by source (sources.js)
     if (!graphData || !graphData.sessions.length) { el.innerHTML = '<p>No sessions picked yet.</p>'; return; }
@@ -577,6 +589,7 @@
     t.setAttribute('aria-expanded', String(!!S.listShown));
     t.textContent = S.listShown ? 'Show as a graph' : 'Show as a list';
     $('#graph-list').classList.toggle('sr-only', !S.listShown);
+    listTabs();
   }
   $('#graph-list-toggle').addEventListener('click', () => {
     S.listShown = !S.listShown;
@@ -600,7 +613,8 @@
     resize() { resize(); kick(); },
     onDossier(target) {
       activeId = target && /^(card|node)\|/.test(target) ? target.split('|')[1] : null;
-      if (!$('#view-constellation').hidden && $('#graph-wrap').offsetParent) { reserve(); draw(); }
+      // the panel may have just taken, or given back, its share of the page's width
+      if (!$('#view-constellation').hidden && $('#graph-wrap').offsetParent) { resize(); reserve(); draw(); }
     },
     // for tests and the screenshot harness: node positions and label boxes in CSS pixels relative to the canvas
     nodes() {

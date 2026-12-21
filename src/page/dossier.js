@@ -177,7 +177,8 @@
     }).join('');
     const sub = '<span class="sw t-' + col.tint + '" aria-hidden="true"></span>' + esc(col.title + ' ' + col.subs.join(' · '));
     const yours = D.sessions.filter(s => s.card === cardId && s.picks.some(MM.picked)).map(s => (!S.classic && s.solo) || s.name);
-    const evid = (card.observed ? '<p>Seen in real sessions of this kind: ' + card.observed.map(x => '<code>' + esc(x) + '</code>').join(', ') + '.</p>' : '')
+    // the groups of real sessions by their plain names, each ahead of its id in the data, as the evidence lists give them
+    const evid = (card.observed ? '<p>Seen in real sessions of this kind:</p><ul class="ev" data-card-groups>' + card.observed.map(x => '<li>' + MM.groupName(x) + '<code>' + esc(x) + '</code></li>').join('') + '</ul>' : '')
       + (card.quote || []).map(MM.quoteHTML).join('')
       + (card.inferred ? '<p class="inferred"><b>Inferred.</b> ' + esc(card.inferred) + '</p>' : '')
       + (card.caveat ? '<p class="caveat"><b>Caveat.</b> ' + esc(card.caveat) + '</p>' : '');

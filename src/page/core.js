@@ -148,7 +148,7 @@ const MM = (window.MM = {});
     return '<blockquote data-quote="' + esc(q) + '">“' + esc(Q.text) + '”<a href="' + esc(Q.url) + '" rel="noopener">'
       + esc(Q.url.replace(/^https:\/\//, '')) + '</a></blockquote>';
   }
-  Object.assign(MM, {parseKey, evidenceHTML, evidenceKind, quoteHTML, MODEW, EV_WORDS, rwWords});
+  Object.assign(MM, {parseKey, evidenceHTML, evidenceKind, groupName, quoteHTML, MODEW, EV_WORDS, rwWords});
 
   // ---------- the summary: which stores your picked kinds of session share ----------
   // One context per kind of session the reader picked. What it reaches is read from the chips'
@@ -214,14 +214,16 @@ const MM = (window.MM = {});
     if (picked('duet')) notes.push(N.duet);
     if (['cw_remote_project', 'cw_remote_noproj', 'cw_local_project', 'cw_local_noproj'].some(picked)) notes.push(N.cw_any);
     const list = items => items.map(storeSpan).join('<span class="sepdot" aria-hidden="true"> · </span>');
+    // with the Show filter on, the counts are of what the filter lets through, and say so
+    const filtered = S.scope === 'both' ? '' : ' under this filter';
     let h;
     if (n === 1) {
-      $('#sync-count').textContent = 'You picked ' + kinds(1) + ' · it uses ' + one.length + (one.length === 1 ? ' store' : ' stores');
+      $('#sync-count').textContent = 'You picked ' + kinds(1) + ' · it uses ' + one.length + (one.length === 1 ? ' store' : ' stores') + filtered;
       h = '<div class="sg one"><h3>Used by ' + esc(ctxs[0].name) + '</h3>'
-        + (one.length ? '<p class="svs">' + list(one) + '</p>' : '<p class="none">No shared store on this map.</p>')
+        + (one.length ? '<p class="svs">' + list(one) + '</p>' : '<p class="none">No shared store on this map' + filtered + '.</p>')
         + '<p class="sgnote">Pick a second way you use Claude to see what the two share.</p></div>';
     } else {
-      $('#sync-count').textContent = kinds(n) + ' · shared by all: ' + all.length + ' · by some: ' + some.length + ' · by one only: ' + one.length;
+      $('#sync-count').textContent = kinds(n) + ' · stores shared by all: ' + all.length + ' · by some: ' + some.length + ' · by one only: ' + one.length + (filtered ? ' ·' + filtered : '');
       h = '<div class="sg all"><h3>Shared by all ' + n + '</h3>'
         + (all.length ? '<p class="svs">' + list(all) + '</p>' : '<p class="none">No store reaches all ' + n + ' kinds of session you picked.</p>') + '</div>';
       if (some.length) h += '<div class="sg some"><h3>Shared by some</h3><ul>' + byWho(some).map(g => '<li data-who="' + esc(g.who.map(c => c.id).join(' '))
@@ -325,6 +327,17 @@ const MM = (window.MM = {});
     S.scope = was;
     return all - activeCols().reduce((n, c) => n + placements(c).length, 0);
   }
+  // in one band of one column: how many items only the Show filter keeps off the map
+  function hiddenIn(col, bandId) {
+    if (S.scope === 'both') return 0;
+    const shown = (col.chips[bandId] || []).filter(p => viewOk(p, col)).length;
+    const was = S.scope;
+    S.scope = 'both';
+    const all = (col.chips[bandId] || []).filter(p => viewOk(p, col)).length;
+    S.scope = was;
+    return all - shown;
+  }
+  MM.hiddenIn = hiddenIn;
   // the rows a starting point picked, while the picks are still exactly those
   let presetNote = null;
   const sameSet = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
@@ -685,6 +698,9 @@ const MM = (window.MM = {});
     if (t.dataset.jump) { jumpTo(t.dataset.jump); return; }
     if (t.id === 'toast-undo') { const was = undoPicks; hideToast(); if (was) MM.setPicks(was); return; }
     if (t.id === 'tocontrols') {
+      // a second tap takes the reader back to the place the first one took them from
+      if (t.dataset.back === '1') { MM.toControls.back(); return; }
+      MM.toControls.leave();
       $('header.top').scrollIntoView({block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth'});
       const first = $$('header.top .controls button, header.top .controls select').find(el => el.getClientRects().length && (el.tabIndex >= 0));
       if (first) first.focus({preventScroll: true});
@@ -800,13 +816,43 @@ const MM = (window.MM = {});
     const later = () => { toastTimer = setTimeout(() => { if (el.contains(document.activeElement) || el.matches(':hover')) later(); else hideToast(); }, 8000); };
     later();
   }
-  // on a phone, a button that brings back the view options once the header has scrolled away
+  // On a phone, a button that brings back the view options once the header has scrolled away. It floats over the
+  // map, so it stays out of the way while the reader scrolls on down and comes back when they scroll up. Once it has
+  // taken the reader to the options it becomes the way back to the place they left.
+  MM.toControls = {leave() {}, back() {}};
   if ('IntersectionObserver' in window) {
-    let headerOut = false, pickerIn = false;
-    const show = () => { $('#tocontrols').hidden = !(isPhone() && headerOut && !pickerIn); };
-    new IntersectionObserver(es => { es.forEach(x => { headerOut = !x.isIntersecting; }); show(); }).observe($('header.top'));
+    let headerOut = false, pickerIn = false, up = false, lastY = window.scrollY, leaving = null, backTo = null;
+    const btn = $('#tocontrols');
+    const show = () => {
+      const back = backTo !== null && !headerOut;
+      btn.hidden = !(isPhone() && (back || (headerOut && !pickerIn && up)));
+      btn.textContent = back ? 'Back to the map' : 'View options';
+      btn.dataset.back = back ? '1' : '0';
+    };
+    new IntersectionObserver(es => {
+      es.forEach(x => { headerOut = !x.isIntersecting; });
+      if (!headerOut && leaving !== null) { backTo = leaving; leaving = null; } // arrived at the options
+      else if (headerOut && leaving === null) backTo = null; // the reader scrolled on by themselves
+      show();
+    }).observe($('header.top'));
     new IntersectionObserver(es => { es.forEach(x => { pickerIn = x.isIntersecting && !$('#picker-body').hidden; }); show(); }).observe($('#picker-body'));
+    window.addEventListener('scroll', () => {
+      const y = window.scrollY;
+      if (Math.abs(y - lastY) < 6) return;
+      up = y < lastY;
+      lastY = y;
+      show();
+    }, {passive: true});
     window.addEventListener('resize', show);
+    MM.toControls = {
+      leave() { leaving = window.scrollY; },
+      back() {
+        const y = backTo;
+        backTo = null;
+        window.scrollTo({top: y, behavior: reduceMotion() ? 'auto' : 'smooth'});
+        show();
+      },
+    };
   }
   // once something is picked and the reader turns to the map, the picker folds into a rail
   // on click, after the target's own handler, so the click that folds the picker still lands on what was clicked
@@ -836,10 +882,9 @@ const MM = (window.MM = {});
     // write the address in its plain form, so an old or hand-typed link is normalized (a bare ?demo address stays as it is)
     if ((h0 || DEMO === null) && encode() !== curHash()) history.replaceState(history.state, '', urlFor(encode()));
     mirror();
-    if (window.matchMedia('(max-width: 640px)').matches) {
-      $('#sync-toggle').setAttribute('aria-expanded', 'false');
-      $('#sync').classList.add('collapsed');
-    }
+    // the summary opens folded to its one line of counts, so the map itself is on the first screen
+    $('#sync-toggle').setAttribute('aria-expanded', 'false');
+    $('#sync').classList.add('collapsed');
     document.body.dataset.ready = '1';
   };
 })();

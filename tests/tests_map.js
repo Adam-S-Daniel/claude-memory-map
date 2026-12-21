@@ -662,10 +662,22 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
         && (el.compareDocumentPosition(document.getElementById('view-constellation')) & Node.DOCUMENT_POSITION_FOLLOWING) > 0;
     });
     check(above, 'H17 the summary sits above both views');
+    const syncNow = () => p.evaluate(() => ({exp: document.getElementById('sync-toggle').getAttribute('aria-expanded'), h: document.getElementById('sync-body').getBoundingClientRect().height}));
+    const fresh = await open({width: 1920, height: 1080, hash: '#use=code_web.routines'});
+    const first = await fresh.evaluate(() => ({exp: document.getElementById('sync-toggle').getAttribute('aria-expanded'), h: document.getElementById('sync-body').getBoundingClientRect().height,
+      count: document.getElementById('sync-count').textContent, mapTop: Math.round(document.getElementById('view-columns').getBoundingClientRect().top), vh: innerHeight}));
+    await fresh.close();
+    check(first.exp === 'false' && first.h === 0 && /kinds of session/.test(first.count) && first.mapTop < first.vh * 0.6,
+          'H18a a page that has just loaded shows the summary as its one line of counts, so the map starts on the first screen', first);
+    if ((await syncNow()).exp === 'true') await p.click('#sync-toggle');
     await p.click('#sync-toggle');
-    const folded = await p.evaluate(() => ({exp: document.getElementById('sync-toggle').getAttribute('aria-expanded'), h: document.getElementById('sync-body').getBoundingClientRect().height}));
+    const opened = await syncNow();
+    await setState(p, {picks: ['code_web', 'routines', 'ch_standalone']});
+    const kept = await syncNow();
     await p.click('#sync-toggle');
-    check(folded.exp === 'false' && folded.h === 0, 'H18 the summary folds to its one-line count and opens again', folded);
+    const folded = await syncNow();
+    check(opened.exp === 'true' && opened.h > 0 && kept.exp === 'true' && folded.exp === 'false' && folded.h === 0,
+          'H18 the summary opens from its one-line count, stays open while the picks change, and folds again', {opened, kept, folded});
 
     // no state leaves a blank or broken word on the page
     let broken = [];
@@ -966,7 +978,7 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     check(ins && ins.text.includes('keep these in mind') && !lg.includes('call you'), 'P:E1 the legend quotes the official description of Instructions for Claude');
     const one = await legendEntry(p, 'One memory across chat, Duet and tasks in the cloud');
     check(one && one.text.includes('Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud') && !one.text.includes('chat-only'), 'P:CW5 the legend explains the one shared memory in Anthropic’s words');
-    const tl = await legendEntry(p, 'Memory kept with tasks on that computer');
+    const tl = await legendEntry(p, 'Memory kept with tasks on your computer');
     check(tl && /not shared with chat/.test(tl.text), 'P:CW6a the legend says the memory of tasks on your computer is not shared with chat');
     const files = await legendEntry(p, 'Tasks & delivered files');
     check(files && /files Claude delivers/.test(files.text) && /not memory Claude recalls/.test(files.text), 'P:CW2a the legend says delivered files are saved to your account, and are not memory');
@@ -1352,10 +1364,28 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     // a column left with nothing still shows, and says so
     await setState(p, {picks: ['routines'], scope: 'across'});
     const emptyCol = await p.evaluate(() => ({cols: [...document.querySelectorAll('#view-columns [data-column]')].map(e => e.dataset.column),
-      nothing: [...document.querySelectorAll('#view-columns .nochips')].length, sync: document.getElementById('sync').textContent}));
+      nothing: [...document.querySelectorAll('#view-columns .nochips')].map(e => e.textContent), repo: document.querySelectorAll('#view-columns .repoband').length,
+      count: document.getElementById('sync-count').textContent, sync: document.getElementById('sync').textContent}));
     const wantEmpty = ORACLE.read({picks: ['routines'], scope: 'across'});
-    check(emptyCol.cols.join() === 'cloud' && wantEmpty.sessions[0] && Object.keys(wantEmpty.sessions[0].stores).length === 0 && /No shared store on this map\./.test(emptyCol.sync),
-          'N7 a cloud scheduled task under "across" keeps its column and says it has no shared store there', emptyCol.cols);
+    check(emptyCol.cols.join() === 'cloud' && wantEmpty.sessions[0] && Object.keys(wantEmpty.sessions[0].stores).length === 0 && /No shared store on this map under this filter\./.test(emptyCol.sync)
+          && emptyCol.count === 'You picked 1 kind of session · it uses 0 stores under this filter',
+          'N7 a cloud scheduled task under "across" keeps its column, and the summary says the count of none is under this filter', emptyCol);
+    const byFilter = Object.keys(wantEmpty.filtered).filter(k => !wantEmpty.chips.some(c => c.col + '/' + c.band === k)).length;
+    check(byFilter > 0 && emptyCol.nothing.filter(t => t === 'hidden by the Show filter').length === byFilter && emptyCol.nothing.every(t => /^(hidden by the Show filter|nothing on this map)$/.test(t))
+          && emptyCol.repo === 0 && differences(await readPage(p), wantEmpty).length === 0,
+          'N7a every band the filter emptied says "hidden by the Show filter", a band the model leaves empty still says "nothing on this map", and the box for the repo’s files (they stay in one project) is hidden with them', emptyCol);
+    await setState(p, {picks: ['routines'], scope: 'within'});
+    const withinRepo = await p.evaluate(() => document.querySelectorAll('#view-columns .repoband').length);
+    await setState(p, {picks: ['routines']});
+    const bothRepo = await p.evaluate(() => ({repo: document.querySelectorAll('#view-columns .repoband').length, filtered: document.querySelectorAll('#view-columns .nochips[data-filtered]').length}));
+    check(withinRepo === 1 && bothRepo.repo === 1 && bothRepo.filtered === 0, 'N7a2 the repo box is back under "one project or folder" and with the filter off, where no band blames the filter', {withinRepo, bothRepo});
+    // the AGENTS.md footnote shows exactly when its asterisk is on the map
+    const stars = [];
+    for (const st of [{picks: ['routines']}, {picks: ['routines'], scope: 'across'}, {picks: ['ch_standalone']}, {picks: ['duet']}, {picks: ['win_cli_wsl'], full: true}, {picks: MODEL.picker.demo, scope: 'within'}]){
+      await setState(p, st);
+      stars.push(await p.evaluate(() => ({star: /AGENTS\.md \*/.test(document.getElementById('colmap') ? document.getElementById('colmap').textContent : ''), foot: !!document.getElementById('agents-footnote')})));
+    }
+    check(stars.every(s => s.star === s.foot) && stars.some(s => s.foot) && stars.some(s => !s.foot), 'N7a3 the footnote about AGENTS.md is under the map exactly when an asterisk on the map points to it', stars);
     // a thing that is no shared store is never called one, also where the same kind of thing exists in another place
     await setState(p, {picks: ['win_cli_wsl', 'win_cli_native'], view: 'constellation'});
     const seeAlso = await p.evaluate(() => {
@@ -1569,7 +1599,8 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
       await p.click('#sync-toggle');
       const t2 = await tg();
       await p.click('#sync-toggle');
-      check(t1.gap >= 0 && t1.gap < 40 && t1.word === 'Hide details' && t2.word === 'Show details', 'UXL d-F24 1920: the summary toggle sits next to its count and reads Hide details / Show details', {t1, t2});
+      const words = [t1.word, t2.word].sort().join('|');
+      check(t1.gap >= 0 && t1.gap < 40 && words === 'Hide details|Show details', 'UXL d-F24 1920: the summary toggle sits next to its count and reads Show details / Hide details', {t1, t2});
       // d-F25: folded, the picker is a horizontal bar above the map
       const bar = await p.evaluate(() => { const b = document.getElementById('picker-toggle'), r = b.getBoundingClientRect(), pk = document.getElementById('picker').getBoundingClientRect();
         return {mode: getComputedStyle(b).writingMode, w: r.width, h: r.height, pickerH: pk.height, above: pk.bottom <= document.getElementById('main').getBoundingClientRect().top}; });
@@ -1655,12 +1686,26 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
       // p-F25: deep in the map a button brings back the view options
       await p.evaluate(() => window.scrollTo(0, 2500));
       await pause(150);
+      const down = await visible(p, '#tocontrols');
+      await p.evaluate(() => window.scrollBy(0, -60));
+      await pause(150);
       const tc = await rectOf(p, '#tocontrols');
       const shown = await visible(p, '#tocontrols');
+      const left = await p.evaluate(() => scrollY);
       await p.touchscreen.tap(tc.l + tc.w / 2, tc.t + tc.h / 2);
-      await pause(200);
-      const back = await p.evaluate(() => ({header: document.querySelector('header.top').getBoundingClientRect().bottom > 0, focus: !!document.activeElement.closest('header.top .controls')}));
-      check(shown && tc.b <= 852 && tc.h >= 44 && back.header && back.focus, 'UXL p-F25 393: deep in the map a 44px "View options" button brings the header controls back and focuses them', {tc, back});
+      await pause(250);
+      const back = await p.evaluate(() => ({header: document.querySelector('header.top').getBoundingClientRect().bottom > 0, focus: !!document.activeElement.closest('header.top .controls'),
+        word: document.getElementById('tocontrols').textContent, shown: !document.getElementById('tocontrols').hidden}));
+      check(!down && shown && tc.b <= 852 && tc.h >= 44 && back.header && back.focus, 'UXL p-F25 393: the "View options" button stays away while the reader scrolls down, comes back on a scroll up, is 44px tall, and brings the header controls back with focus on them', {down, tc, back});
+      const tb = await rectOf(p, '#tocontrols');
+      await p.touchscreen.tap(tb.l + tb.w / 2, tb.t + tb.h / 2);
+      await pause(250);
+      const ret = await p.evaluate(() => ({y: scrollY, shown: !document.getElementById('tocontrols').hidden}));
+      check(back.shown && back.word === 'Back to the map' && Math.abs(ret.y - left) <= 2 && !ret.shown, 'UXL p-F25b 393: at the options the same button reads "Back to the map", and a tap returns the reader to the place they left', {back, left, ret});
+      await p.evaluate(() => window.scrollBy(0, -60));
+      await pause(150);
+      const again = await p.evaluate(() => ({word: document.getElementById('tocontrols').textContent, shown: !document.getElementById('tocontrols').hidden}));
+      check(again.shown && again.word === 'View options', 'UXL p-F25c 393: back in the map, a scroll up offers "View options" again', again);
       // p-F04, p-F05, p-F18: the sheet holds the page still, keeps Close at hand, traps Tab, and closes with a swipe down
       await tap(p, '#view-columns .chip[data-chip^="agents_md"], #view-columns .chip[data-chip="repo_agents_md"]');
       const ys = await p.evaluate(() => scrollY);
@@ -1755,7 +1800,8 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
       await a.close(); await b.close();
     }
 
-    // F04: details and the list never move a node; the docked panel only slides the view, and closing it slides it back
+    // F04: on a wide screen the docked panel takes its share of the width and the graph lays out beside it, nothing under
+    // the panel; closing it puts every node back. Below 1400px the panel sits over the graph and the view slides instead.
     {
       const p = await open({...DESK, query: '?demo', hash: '#view=constellation'});
       await p.evaluate(() => document.getElementById('graph').scrollIntoView({block: 'center'}));
@@ -1767,9 +1813,14 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
       const mid = await graphNodes(p);
       const d = await p.evaluate(id => { const n = MM.graph.nodes().find(x => x.id === id), cv = document.getElementById('graph').getBoundingClientRect(),
         dr = document.getElementById('dossier').getBoundingClientRect(); return {open: MM.state.open, hitRight: cv.left + n.hit.x + n.hit.w, dossierLeft: dr.left}; }, right.id);
-      const shifts = mid.map(n => { const m = before.find(x => x.id === n.id); return [Math.round((n.x - m.x) * 10) / 10, Math.round((n.y - m.y) * 10) / 10]; });
-      const one = new Set(shifts.map(s => s.join())).size === 1 && shifts[0][1] === 0;
-      check(d.open === 'node|' + right.id && one && d.hitRight <= d.dossierLeft, 'UXC-F04a 1920x1080: opening details for a node under the docked panel slides the whole graph, every node by the same amount, and clears it', {d, shift: shifts[0], same: one});
+      const beside = await p.evaluate(() => { const cv = document.getElementById('graph').getBoundingClientRect(), dr = document.getElementById('dossier').getBoundingClientRect();
+        return {canvasRight: Math.round(cv.right), dossierLeft: Math.round(dr.left), dock: MM.graph.view().dock,
+          under: MM.graph.nodes().filter(n => cv.left + Math.max(n.hit.x + n.hit.w, n.box.x + n.box.w) > dr.left).map(n => n.id)}; });
+      const order = list => list.filter(n => n.kind !== 'store').sort((a, b) => a.x - b.x).map(n => n.id).join();
+      const groups = list => list.filter(n => n.kind === 'store').map(n => n.id + '@' + n.group).sort().join();
+      check(d.open === 'node|' + right.id && d.hitRight <= d.dossierLeft && beside.canvasRight <= beside.dossierLeft && beside.under.length === 0 && beside.dock === 0
+            && order(mid) === order(before) && groups(mid) === groups(before) && mid.length === before.length,
+            'UXC-F04a 1920x1080: with details open the graph lays out beside the docked panel: no node or label under it, the sessions in the same order and every store in the same box', {d, beside});
       await p.keyboard.press('Escape');
       await pause(150);
       const after = await graphNodes(p);
@@ -1783,8 +1834,28 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
       await p.click('#graph-list-toggle'); await settle(p);
       const again = await graphNodes(p);
       const moved2 = Math.max(...before.map(n => { const m = again.find(x => x.id === n.id); return m ? Math.hypot(m.x - n.x, m.y - n.y) : 1e9; }));
-      check(moved2 < 0.5, 'UXC-F04c 1920x1080: opening details from the keyboard and showing the list and the graph again move no node', moved2);
+      check(moved2 < 0.5, 'UXC-F04c 1920x1080: opening and closing details from the keyboard, then showing the list and the graph again, leave every node where it was', moved2);
       await p.close();
+      // a screen too narrow to make room beside the panel: the panel sits over the graph, and the view slides to keep the open node clear
+      const q = await open({width: 1366, height: 768, query: '?demo', hash: '#view=constellation'});
+      await q.evaluate(() => document.getElementById('graph').scrollIntoView({block: 'center'}));
+      const qb = await graphNodes(q);
+      const qr = qb.filter(n => n.kind === 'store').sort((a, b) => b.x - a.x)[0];
+      const qc = await q.evaluate(() => { const r = document.getElementById('graph').getBoundingClientRect(); return [r.left, r.top]; });
+      await q.mouse.click(qc[0] + qr.x, qc[1] + qr.y);
+      await settle(q);
+      const qm = await graphNodes(q);
+      const qd = await q.evaluate(id => { const n = MM.graph.nodes().find(x => x.id === id), cv = document.getElementById('graph').getBoundingClientRect(),
+        dr = document.getElementById('dossier').getBoundingClientRect(); return {open: MM.state.open, hitRight: cv.left + n.hit.x + n.hit.w, dossierLeft: dr.left, over: dr.left < cv.right}; }, qr.id);
+      const shifts = qm.map(n => { const m = qb.find(x => x.id === n.id); return [Math.round((n.x - m.x) * 10) / 10, Math.round((n.y - m.y) * 10) / 10]; });
+      const one = new Set(shifts.map(s => s.join())).size === 1 && shifts[0][1] === 0 && shifts[0][0] < 0;
+      check(qd.open === 'node|' + qr.id && qd.over && one && qd.hitRight <= qd.dossierLeft, 'UXC-F04d 1366x768: the panel sits over the graph, and opening details for a node under it slides the whole graph, every node by the same amount, and clears it', {qd, shift: shifts[0], same: one});
+      await q.keyboard.press('Escape');
+      await pause(150);
+      const qa = await graphNodes(q);
+      const qmoved = Math.max(...qb.map(n => { const m = qa.find(x => x.id === n.id); return m ? Math.hypot(m.x - n.x, m.y - n.y) : 1e9; }));
+      check(qmoved < 0.5, 'UXC-F04e 1366x768: closing the details slides every node back where it was', qmoved);
+      await q.close();
     }
 
     // F05 and F06: every node labelled without overlaps, stores boxed by home, a key above the canvas that names what is drawn
@@ -1946,6 +2017,67 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     }
   }
   // ===== UX-CONSTELLATION end =====
+
+  // ===== UX2: the second usability review, at 1920x1080 and iPhone 393x852 =====
+  {
+    const WIDE = {width: 1920, height: 1080}, IPHONE = {width: 393, height: 852, touch: true};
+    // the first screen holds the map itself
+    let p = await open({...WIDE, query: '?demo'});
+    const firstCols = await p.evaluate(() => ({chip: Math.round(document.querySelector('#view-columns .chip').getBoundingClientRect().top), vh: innerHeight, y: scrollY}));
+    check(firstCols.y === 0 && firstCols.chip < firstCols.vh, 'UX2-F4a 1920x1080: the Columns view has its first chips on the first screen', firstCols);
+    // the tick on a picked row is in the text color, as the key shows it, at a readable size
+    const tick = await p.evaluate(() => { const t = getComputedStyle(document.querySelector('#view-columns .scard.on .ck')); return {color: t.color, body: getComputedStyle(document.body).color, size: parseFloat(t.fontSize)}; });
+    check(tick.color === tick.body && tick.size >= 12, 'UX2-F16 the tick on a picked session is drawn in the text color at 12px or more', tick);
+    // a pressed toggle looks pressed
+    const before = await p.evaluate(() => getComputedStyle(document.getElementById('labelmode')).backgroundColor);
+    await p.click('#labelmode');
+    const pressed = await p.evaluate(() => ({bg: getComputedStyle(document.getElementById('labelmode')).backgroundColor, aria: document.getElementById('labelmode').getAttribute('aria-pressed')}));
+    await p.click('#labelmode');
+    check(pressed.aria === 'true' && pressed.bg !== before, 'UX2-F13 "Full labels" changes its look when it is on', {before, pressed});
+    // no place name points at a computer nobody has named
+    const keyText = await p.evaluate(() => document.getElementById('mapkey').textContent + ' ' + [...document.querySelectorAll('#sync .sv, .tops .st')].map(e => e.textContent).join(' '));
+    check(!/that computer/.test(keyText) && !/that computer/.test(Object.values(MODEL.homes).map(h => h.label + ' ' + h.short).join(' ') + Object.values(MODEL.stores).map(s => s.brief).join(' ')),
+          'UX2-F10 no place or store is named after "that computer": each name stands alone');
+    await p.close();
+    p = await open({...WIDE, query: '?demo', hash: '#view=constellation'});
+    const firstGraph = await p.evaluate(() => ({bottom: Math.round(document.getElementById('graph-wrap').getBoundingClientRect().bottom), vh: innerHeight, y: scrollY}));
+    check(firstGraph.y === 0 && firstGraph.bottom <= firstGraph.vh, 'UX2-F4b 1920x1080: the whole Constellation is on the first screen', firstGraph);
+    // the folded list is still there for a screen reader, and is no Tab stop
+    const folded = await p.evaluate(() => { const bs = [...document.querySelectorAll('#graph-list button')]; return {n: bs.length, tab: bs.filter(b => b.tabIndex >= 0).length}; });
+    await p.focus('#graph');
+    await p.keyboard.press('Tab');
+    const after = await p.evaluate(() => !!document.activeElement.closest('#graph-list'));
+    await p.click('#graph-list-toggle');
+    const listed = await p.evaluate(() => [...document.querySelectorAll('#graph-list button')].filter(b => b.tabIndex >= 0).length);
+    await p.click('#graph-list-toggle');
+    const refolded = await p.evaluate(() => [...document.querySelectorAll('#graph-list button')].filter(b => b.tabIndex >= 0).length);
+    check(folded.n > 20 && folded.tab === 0 && !after && listed === folded.n && refolded === 0,
+          'UX2-F3 the Constellation’s folded list takes no Tab stop (Tab from the graph does not land in it), and every row is a Tab stop once the list is shown', {folded, after, listed, refolded});
+    await p.close();
+    // a session's details name the groups of real sessions in plain words, each ahead of its id
+    p = await open({...WIDE, hash: '#use=win_cli_wsl&open=card:wsl_cli'});
+    const groups = await p.evaluate(() => [...document.querySelectorAll('#dossier [data-card-groups] li')].map(li => [(li.querySelector('.who') || {textContent: ''}).textContent.trim(), li.querySelector('code').textContent]));
+    const card = MODEL.columns.list.flatMap(c => c.cards).find(k => k.id === 'wsl_cli');
+    check(groups.length === card.observed.length && groups.every(([who, id]) => who.length > 5 && card.observed.includes(id)),
+          'UX2-F8 a session’s details give each group of real sessions a plain name ahead of its id in the data', groups);
+    await p.close();
+    // the example setup is described without the author's shorthand
+    p = await open({...WIDE, query: '?demo=setup', hash: '#open=setup:fleet_guidance'});
+    const setupText = await p.evaluate(() => document.getElementById('dossier').textContent);
+    check(/The author tests each piece/.test(setupText) && !/A separate system/.test(setupText) && /one file of rules/.test(setupText), 'UX2-F15 a setup item’s details say what the piece is in plain words', setupText.slice(0, 200));
+    await p.close();
+    // phone: the Show menu keeps its label, and the folded key still says what solid and dashed mean
+    p = await open({...IPHONE, query: '?demo'});
+    const ph = await p.evaluate(() => { const l = document.querySelector('.scopelbl').getBoundingClientRect(), k = document.getElementById('mapkey'), h = k.querySelector('.keyhint'), s = k.querySelector('summary').getBoundingClientRect();
+      return {label: document.querySelector('.scopelbl').textContent, w: Math.round(l.width), h: Math.round(l.height), open: k.open, hint: h.checkVisibility() ? h.textContent : '', sumH: Math.round(s.height), wide: document.documentElement.scrollWidth}; });
+    check(ph.label === 'Show' && ph.w > 20 && ph.h > 10, 'UX2-F9 393: the Show menu has its label beside it', ph);
+    check(!ph.open && /seen/.test(ph.hint) && /documented, not seen yet/.test(ph.hint) && ph.sumH <= 48 && ph.wide <= 393, 'UX2-F14 393: the folded key still says what a solid and a dashed chip mean, on one line', ph);
+    await p.evaluate(() => document.querySelector('#mapkey > summary').click());
+    const hintOpen = await p.evaluate(() => document.querySelector('#mapkey .keyhint').checkVisibility());
+    check(!hintOpen, 'UX2-F14b the hint gives way to the full key once the key is open');
+    await p.close();
+  }
+  // ===== UX2 end =====
 
   const EXPECTED_NOISE = /clipboard write refused/;
   const noise = consoleNoise.filter(t => !EXPECTED_NOISE.test(t));

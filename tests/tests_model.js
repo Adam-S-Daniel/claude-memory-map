@@ -610,3 +610,14 @@ test('source mode: a place is called a store of its own only where the model nam
     }
   }
 });
+
+test('the box for the repo\'s files names the store it draws, and its columns are the ones whose sessions reach that store', () => {
+  const repo = model.columns.repo, store = model.stores[repo.store];
+  assert.ok(store, `columns.repo.store '${repo.store}' is no store of the model`);
+  assert.ok(['across', 'within'].includes(store.scope), 'the store behind the repo box needs a scope: the Show filter hides the box with it');
+  const reaching = model.columns.list.filter(c => model.columns.bands.some(b => (c.chips[b.id] || []).some(p => {
+    const st = model.chips[p.chip].store;
+    return (typeof st === 'string' ? st : (st || {})[c.home]) === repo.store;
+  }))).map(c => c.id);
+  for (const id of repo.columns) assert.ok(reaching.includes(id), `the repo box spans '${id}', where no chip stands for the store '${repo.store}'`);
+});
