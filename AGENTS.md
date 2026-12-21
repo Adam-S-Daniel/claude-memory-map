@@ -67,7 +67,12 @@ file you read; only in replies to the user.
   appearing at all: `site-sync` fails loudly when `SITE_SYNC_TOKEN` is
   missing/expired while `site-preview` soft-skips with a warning — check
   this repo's Actions tab first.
-- `site-{sync,preview}.yml` + `scripts/sync-to-site.sh` are the **reference
+- A red or pending `site-checks` status on a PR means the site's own checks
+  fail (or have not finished) on its preview mirror: the merge would not go
+  live. It is not required, so read it before merging. A `site-sync` issue
+  means the live tool is stale after a merge; it names the cause.
+- `site-{sync,preview,watch}.yml` + `scripts/sync-to-site.sh` +
+  `scripts/site_watch.js` are the **reference
   implementation** for any tool repo syncing onto the site's `/tools/`
   section — keep them copy-portable (slug/paths parameterized up top, no
   memory-map-specific logic below).

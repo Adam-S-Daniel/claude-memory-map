@@ -52,6 +52,10 @@ jobs:
       - name: Check cited-sentence registry
         run: npm run test:sources
 
+      # Offline: the site watch's decisions and API calls against a fake GitHub.
+      - name: Test the site watch
+        run: npm run test:site-watch
+
       - name: Install Chrome for Testing
         run: npm run setup:browser
 
