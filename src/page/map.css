@@ -1,8 +1,11 @@
 /* Claude Memory Map. Warm paper, serif headings, one tint per place a memory lives.
-   Colors were checked with the dataviz skill's validator; every tint ships with a text label. */
+   The tints are muted on purpose and several sit close together under color-vision simulation
+   (the dataviz skill's validator says so), so a tint never carries meaning alone: every column,
+   store box and graph node also has a text label. --duet is the hue farthest from the other tints
+   and from the seen and setup colors (worst pair: 13 OKLab ΔE to plum, 9 under deutan simulation). */
 :root{
   --paper:#FDFBF7; --paper2:#F7F3EA; --ink:#3D3A34; --muted:#625E55; --line:#E4DFD4; --line2:#D6CFC0;
-  --acct:#4A6B8F; --plum:#8F5C82; --web:#7F7A6E; --wsl:#54805C; --win:#B06A4F; --mac:#5B6B7F; --amber:#9A6F33;
+  --acct:#4A6B8F; --plum:#8F5C82; --duet:#613A88; --web:#7F7A6E; --wsl:#54805C; --win:#B06A4F; --mac:#5B6B7F; --amber:#9A6F33;
   --seen:#2E7A70; --seen-bg:#E6F2EF; --seen-ink:#1F4F49; --doc:#857F73; --doc-ink:#4F4B44;
   --setup:#A8507A; --setup-bg:#F9E8EF; --setup-line:#E3B9CC; --setup-ink:#6E2F4C;
   --serif:'MM Serif', 'MM Glyphs', Charter, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
@@ -78,12 +81,11 @@ body[data-picker=closed] .railbtn .g{transform:none}
 .prow .tick{width:3px;align-self:stretch;border-radius:2px;flex:0 0 auto;background:var(--acc)}
 .prow .rl{flex:1;min-width:0}
 .prow .rn{display:block;font-size:13px;color:var(--muted);margin-top:1px}
-.prow.scopedim{color:var(--muted)}
-.prow.scopedim input:disabled{cursor:not-allowed}
-.scopenote{color:#7A5524;font-size:13px;font-style:italic}
+.classicrow{border-top:1px solid var(--line);border-radius:0;margin-top:8px;padding-top:12px;--acc:var(--line2)}
+body[data-classic=off] .mmlegend [data-classic]{display:none}
 .newtag{font-size:11px;letter-spacing:.05em;border:1px solid var(--line2);color:var(--muted);border-radius:8px;padding:0 5px;white-space:nowrap;vertical-align:1px}
 .donebtn{display:block;width:100%;margin:12px 0 4px;min-height:44px;border:1.5px solid var(--ink);background:var(--ink);color:var(--paper);border-radius:6px;font-size:15px}
-.t-acct{--acc:var(--acct)}.t-plum{--acc:var(--plum)}.t-web{--acc:var(--web)}.t-wsl{--acc:var(--wsl)}
+.t-acct{--acc:var(--acct)}.t-plum{--acc:var(--plum)}.t-duet{--acc:var(--duet)}.t-web{--acc:var(--web)}.t-wsl{--acc:var(--wsl)}
 .t-win{--acc:var(--win)}.t-mac{--acc:var(--mac)}.t-amber{--acc:var(--amber)}
 .inlinetick{display:inline-block;width:8px;height:11px;vertical-align:-1px;margin-right:3px;background:var(--acc);border-radius:2px}
 
@@ -94,16 +96,27 @@ body[data-picker=closed] .railbtn .g{transform:none}
 #sync-toggle .chev{margin-left:auto;font-family:'MM Glyphs';transition:transform .12s;color:var(--muted)}
 #sync-toggle[aria-expanded=true] .chev{transform:rotate(90deg)}
 #sync.collapsed #sync-body{display:none}
-#sync-body{display:grid;grid-template-columns:1fr 1.4fr;gap:6px 26px}
-#sync h3{font-size:12.5px;letter-spacing:.07em;text-transform:uppercase;margin:4px 0}
-#sync .ins h3{color:#3F6B47} #sync .sep h3{color:#8E4F37}
+#sync .sg{margin-top:4px}
+#sync h3{font-size:12.5px;letter-spacing:.07em;text-transform:uppercase;margin:6px 0 2px}
+#sync .all h3{color:#3F6B47} #sync .some h3{color:#6B5A2E} #sync .one h3{color:#8E4F37}
 #sync ul{list-style:none}
-#sync li{padding:2px 0}
-#sync .who{color:var(--muted);font-size:13px}
-#sync .none{color:var(--muted)}
-#sync .notes{grid-column:1/-1;font-size:13px;font-style:italic;color:var(--muted)}
-#sync .notes p{margin-top:3px}
+#sync li{padding:2px 0;display:grid;grid-template-columns:minmax(150px,24%) minmax(0,1fr);gap:0 16px}
+#sync .who{font-weight:bold}
+#sync .none,#sync .sgnote{color:var(--muted)}
+#sync .sgnote{font-size:13px;margin-top:4px}
+.sv.doc{text-decoration:underline dashed var(--doc);text-underline-offset:3px}
+.sv .if{color:var(--muted);font-size:13px}
+.sv .if::before{content:'('}.sv .if::after{content:')'}
+.sepdot{color:var(--muted)}
+.syncnotes{margin-top:6px;font-size:13.5px;color:var(--muted)}
+.syncnotes summary{cursor:pointer;color:var(--acct);min-height:30px;display:flex;align-items:center}
+.syncnotes p{margin:3px 0 5px;max-width:980px}
 .hint{font-size:14px;color:#7A5524;margin:0 0 10px;border-left:3px solid var(--amber);padding:4px 10px;background:#FBF4E4}
+.lensnote{font-size:14px;margin:0 0 10px;border-left:3px solid var(--ink);padding:2px 10px;background:var(--paper2)}
+.linkwrap{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+#copystatus{font-size:13px;color:var(--muted)}
+#copylink.done{border-color:var(--seen);color:var(--seen-ink)}
+#linkfield{font-size:13px;width:min(320px,70vw);border:1px solid var(--line2);border-radius:5px;padding:5px 6px;min-height:34px;background:#FFF}
 
 #setuprow{border:1px solid var(--setup-line);background:var(--setup-bg);border-radius:4px;padding:10px 12px 12px;margin-bottom:16px}
 #setuprow .st{font-family:var(--serif);font-weight:normal;font-size:17px;color:var(--setup-ink)}
@@ -129,7 +142,10 @@ body[data-picker=closed] .railbtn .g{transform:none}
 .tops{display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap}
 .store{border:1px solid var(--line2);border-left:3px solid var(--acc);background:#FFF;border-radius:4px;padding:8px 12px;flex:1 1 280px;min-width:0}
 .store .st{font-family:var(--serif);font-size:16px}
-.store .ss{font-size:13px;color:var(--muted);margin-top:2px}
+.store .sl{margin-top:3px;line-height:1.35}
+.store .sl .sn{font-weight:bold;font-size:14px}
+.store .sl .sn::first-letter{text-transform:uppercase}
+.store .ss{font-size:13px;color:var(--muted)}
 .map{display:grid;column-gap:10px;position:relative}
 .split{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 12px;border-bottom:2px solid var(--ink);padding-bottom:4px;margin-bottom:10px;min-width:0}
 .split b{font-family:var(--serif);font-weight:normal;font-size:17px}
@@ -157,6 +173,7 @@ body[data-picker=closed] .railbtn .g{transform:none}
 .chip{display:inline-flex;align-items:center;gap:4px;border-radius:12px;padding:3px 9px 4px;font-size:13.5px;line-height:1.25;text-align:left;max-width:100%;
       border:1.3px solid var(--seen);background:var(--seen-bg);color:var(--seen-ink)}
 .chip.doc{border:1.3px dashed var(--doc);background:#FFFDF9;color:var(--doc-ink)}
+.chip.mixed{border-style:dashed}
 .chip.setup{border:1.3px solid var(--setup);background:var(--setup-bg);color:var(--setup-ink)}
 .chip.dim{background:transparent;border-color:var(--line2);color:var(--muted)}
 .chip.dim:hover,.chip.dim:focus-visible{border-color:var(--doc);color:var(--ink)}
@@ -205,6 +222,7 @@ body[data-setup=off] .glegend .setup-only{display:none}
 .dot.doc{border:1.6px dashed var(--doc);background:#FFF}
 .dot.setup{background:var(--setup)}
 .ln{display:inline-block;width:26px;border-top:2px solid var(--web)}
+.ln.dashed{border-top-style:dashed}
 .ln.dotted{border-top-style:dotted}
 #graph-list:not(.sr-only){margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
 #graph-list h2{font-family:var(--serif);font-weight:normal;font-size:18px;margin-bottom:6px}
@@ -252,7 +270,7 @@ body[data-setup=off] .glegend .setup-only{display:none}
 #dossier .fn{margin-top:10px;font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:8px}
 #dossier .inferred{font-style:italic;color:#4F4B44}
 #dossier .inferred b{font-style:normal}
-#dossier .ok{color:#3F6B47}#dossier .no{color:#8E4F37}
+#dossier .ok{color:#3F6B47}#dossier .no{color:#8E4F37}#dossier .some{color:#6B5A2E}
 #dossier .caveat,#dossier .seehint{display:block;font-size:13px;color:var(--muted);margin:2px 0 4px}
 #dossier .clink{margin:2px 4px 2px 0}
 #dossier ul.nodelinks li{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
@@ -262,7 +280,7 @@ body[data-setup=off] .glegend .setup-only{display:none}
 .ph-only{display:none}
 @media (max-width: 760px){
   .setupitems{grid-template-columns:1fr 1fr}
-  #sync-body{grid-template-columns:1fr}
+  #sync li{grid-template-columns:1fr}
 }
 @media (max-width: 640px){
   body{font-size:15.5px}
@@ -279,6 +297,8 @@ body[data-setup=off] .glegend .setup-only{display:none}
   .scopelbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .scopewrap select{flex:1 1 auto;min-width:0;width:100%;min-height:44px;font-size:14px}
   #labelmode{width:100%}
+  .linkwrap{grid-column:1/-1}
+  #copylink{flex:1}
   .smallbtn,.linkbtn,.railbtn,select,.clink{min-height:44px;min-width:44px}
   .layout{grid-template-columns:minmax(0,1fr);padding:10px 12px 40px;gap:12px}
   body[data-picker=closed]{--pick:auto}

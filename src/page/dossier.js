@@ -24,6 +24,8 @@
   MM.cardLabel = cardLabel;
 
   // ---------- the graph both views describe ----------
+  // sessions: the picked cards. links: one per reach entry that is on for the current picks.
+  // stores: the nodes those links end at, a chip at a home.
   MM.links = function () {
     const sessions = [], links = [], stores = new Map();
     MM.activeCols().forEach(col => {
@@ -32,69 +34,118 @@
         if (!MM.cardPicked(card, col)) return;
         sessions.push({id: card.id, col, card});
         placed.forEach(({band, p}) => p.reach.forEach(r => {
-          if (r.card !== card.id) return;
+          if (r.card !== card.id || !MM.reachOn(r, col)) return;
           const home = MM.homeOf(col, p.chip);
           const node = p.chip + '@' + home;
           const l = {id: card.id + '>' + node, card: card.id, col: col.id, node, chip: p.chip, home, band, p, r,
-            kind: p.kind, ev: MM.evidenceKind(r), writes: !!p.writes};
+            kind: MM.reachKind(p, r), ev: MM.evidenceKind(r), writes: MM.reachWrites(p, r)};
           links.push(l);
-          if (!stores.has(node)) stores.set(node, {id: node, chip: p.chip, home, kinds: new Set(), links: []});
-          const st = stores.get(node);
-          st.kinds.add(p.kind);
-          st.links.push(l);
+          if (!stores.has(node)) stores.set(node, {id: node, chip: p.chip, home, store: MM.storeOf(col, p.chip), links: []});
+          stores.get(node).links.push(l);
         }));
       });
     });
-    stores.forEach(st => { st.kind = st.kinds.has('seen') ? 'seen' : st.kinds.has('setup') ? 'setup' : 'doc'; });
+    stores.forEach(st => {
+      const ks = st.links.map(l => l.kind), seen = ks.filter(k => k === 'seen').length;
+      st.kind = ks.every(k => k === 'setup') ? 'setup' : seen === ks.filter(k => k !== 'setup').length ? 'seen' : seen ? 'mixed' : 'doc';
+    });
     return {sessions, links, stores: [...stores.values()]};
   };
 
-  const KIND_WORDS = {seen: 'Seen in a real session', doc: 'Documented, not seen yet', setup: 'Only because of your setup'};
-  const EV_WORDS = {observed: 'observed', quote: 'documented', inferred: 'inferred'};
+  const KIND_WORDS = {seen: 'Seen in a real session', doc: 'Documented, not seen yet', setup: 'Only with the example setup',
+    mixed: 'Seen in some of these sessions, documented for the rest'};
+  const EV_WORDS = {observed: 'seen', quote: 'documented', inferred: 'inferred'};
   MM.EV_WORDS = EV_WORDS;
+  MM.KIND_WORDS = KIND_WORDS;
   const kindChip = kind => '<span class="chip ' + kind + ' sample" aria-hidden="true">' + (kind === 'setup' ? '<span class="g">⚙</span> ' : '') + 'chip</span>';
   const head = (title, sub) => '<h2 id="dossier-title" tabindex="-1">' + title + '</h2>' + (sub ? '<div class="kind">' + sub + '</div>' : '');
   const agentsNote = chipId => (chipId.startsWith('agents_md') || chipId === 'repo_agents_md')
     ? '<div class="fn">* ' + esc(D.footnotes.agents.text) + (S.setup ? ' ' + esc(D.footnotes.agents.setupText) : '')
       + D.footnotes.agents.quote.map(MM.quoteHTML).join('') + '</div>' : '';
+  const and = xs => (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1] : xs.join(''));
+
+  // Evidence cards. Sessions backed by exactly the same evidence share one card, so a quote is shown once.
+  // items: [{label, on, r, extra}] -> html
+  function evidenceCards(items) {
+    const groups = new Map();
+    items.forEach(it => {
+      const body = MM.evidenceHTML(it.r);
+      const key = (it.on ? '1' : '0') + '|' + (it.extra || '') + '|' + body;
+      if (!groups.has(key)) groups.set(key, {labels: [], on: it.on, extra: it.extra, body, ev: MM.evidenceKind(it.r)});
+      groups.get(key).labels.push(it.label);
+    });
+    return [...groups.values()].map(g => '<div class="evcard' + (g.on ? '' : ' notpicked') + '" data-evidence="' + g.ev + '"><h3>'
+      + GL(esc(g.labels.join(', '))) + (g.on ? '' : ' (not picked)')
+      + (g.extra ? ' <span class="modes">· ' + esc(g.extra) + '</span>' : '') + '</h3>' + g.body + '</div>').join('');
+  }
+  const generalQuotes = (c, ev) => (c.quotes || []).filter(q => !ev.includes('data-quote="' + q + '"')).map(MM.quoteHTML).join('');
+  // "Read, and X also writes it": who writes, among the reach entries given
+  function writesHTML(entries) {
+    const w = entries.filter(e => e.writes).map(e => e.label), ro = entries.filter(e => !e.writes).map(e => e.label);
+    if (!w.length) return 'Only read';
+    if (!ro.length) return 'Read, and the session also writes it';
+    return 'Read and written by ' + GL(esc(and([...new Set(w)]))) + '; only read by ' + GL(esc(and([...new Set(ro)])));
+  }
 
   function chipDossier(colId, chipId) {
     const col = COL[colId];
+    if (!col || !D.chips[chipId]) return '';
     const mine = MM.placements(col).find(x => x.p.chip === chipId);
-    if (!mine) return '';
+    if (!mine || !MM.colActive(col)) return '';
     const p = mine.p, c = D.chips[chipId];
     const where = MM.activeCols().map(cc => ({cc, x: MM.placements(cc).find(y => y.p.chip === chipId)})).filter(o => o.x);
-    if (!where.some(o => o.cc === col)) where.unshift({cc: col, x: mine});
     const reachLis = where.map(({cc, x}) => {
-      const yes = x.p.reach.filter(r => MM.cardPicked(CARD[r.card].card, cc)).map(r => CARD[r.card].card.label);
-      const no = x.p.reach.filter(r => !MM.cardPicked(CARD[r.card].card, cc)).map(r => CARD[r.card].card.label);
-      const other = x.p.kind !== p.kind ? ' <span class="notpicked">(' + KIND_WORDS[x.p.kind].toLowerCase() + ' there)</span>' : '';
+      const rs = x.p.reach.filter(MM.reachOffered);
+      const yes = rs.filter(r => MM.reachOn(r, cc)).map(r => CARD[r.card].card.label);
+      const no = rs.filter(r => !MM.reachOn(r, cc)).map(r => CARD[r.card].card.label);
+      const kind = MM.chipKind(cc, x.p);
+      const other = cc !== col && kind !== MM.chipKind(col, p) ? ' <span class="notpicked">(' + KIND_WORDS[kind].toLowerCase() + ' there)</span>' : '';
       return '<li><span class="colname">' + esc(cc.title + ' ' + cc.subs[0]) + ':</span>' + other + ' '
         + (yes.length ? GL(esc(yes.join(', '))) : '<span class="notpicked">none of your picks</span>')
         + (no.length ? ' <span class="notpicked">· also ' + GL(esc(no.join(', '))) + ' (not picked)</span>' : '') + '</li>';
     }).join('');
     const whens = [...new Set(where.map(o => BAND_WORD[o.x.band]))];
     const homes = [...new Set(where.map(o => D.homes[MM.homeOf(o.cc, chipId)].label))];
-    let ev = '';
-    where.forEach(({cc, x}) => x.p.reach.forEach(r => {
+    const entries = [];
+    where.forEach(({cc, x}) => x.p.reach.filter(MM.reachOffered).forEach(r => {
       const k = CARD[r.card].card;
-      const on = MM.cardPicked(k, cc);
-      ev += '<div class="evcard' + (on ? '' : ' notpicked') + '" data-evidence="' + MM.evidenceKind(r) + '"><h3>'
-        + GL(esc(cardLabel(k))) + (on ? '' : ' (not picked)') + '</h3>' + MM.evidenceHTML(r) + '</div>';
+      entries.push({label: cardLabel(k), on: MM.reachOn(r, cc), r, writes: MM.reachWrites(x.p, r)});
     }));
-    const general = (c.quotes || []).filter(q => !ev.includes('data-quote="' + q + '"')).map(MM.quoteHTML).join('');
-    return head(GL(esc(MM.chipText(p, false))), kindChip(p.kind) + esc(KIND_WORDS[p.kind]))
+    const live = entries.some(e => e.on) ? entries.filter(e => e.on) : entries;
+    const ev = evidenceCards(entries);
+    const general = generalQuotes(c, ev);
+    const kind = MM.chipKind(col, p);
+    const store = MM.storeOf(col, chipId);
+    return head(GL(esc(MM.chipText(col, p, false))), kindChip(kind) + esc(KIND_WORDS[kind]))
       + '<p class="full">' + esc(c.full) + '</p>'
       + '<dl><dt>Reaches</dt><dd><ul>' + reachLis + '</ul></dd>'
       + '<dt>When</dt><dd>' + esc(whens.join('; ')) + '</dd>'
-      + '<dt>Read or written</dt><dd>' + (p.writes ? 'Read, and the session also writes it' : 'Only read') + '</dd>'
-      + '<dt>Lives in</dt><dd>' + esc(homes.join('; ')) + '</dd>'
+      + '<dt>Read or written</dt><dd>' + writesHTML(live) + '</dd>'
+      + '<dt>Lives in</dt><dd>' + esc(homes.join('; ')) + (c.where ? '<span class="caveat">' + esc(c.where) + '</span>' : '') + '</dd>'
+      + (store && MM.chipLit(col, p) ? '<dt>Shared?</dt><dd>' + syncSentence(store) + '</dd>' : '')
+      + (!store ? '<dt>Shared?</dt><dd>Not a shared store: each session gets its own.</dd>' : '')
       + '<dt>Evidence</dt><dd>' + ev + (general ? '<div class="evcard"><h3>Anthropic’s docs</h3>' + general + '</div>' : '') + '</dd></dl>'
       + agentsNote(chipId);
   }
 
+  // one sentence on who, among the kinds of session the reader picked, shares a store
+  function syncSentence(storeId) {
+    const {ctxs, cover} = MM.syncCompute();
+    const who = cover.get(storeId) || [], n = ctxs.length;
+    const st = D.stores[storeId];
+    const part = 'Part of <b>' + esc(st.brief) + '</b>. ';
+    const cond = st.shareIf && who.length > 1 ? ' <span class="caveat">Shared only ' + esc(st.shareIf) + '.</span>' : '';
+    if (!who.length) return part + 'None of the kinds of session you picked reaches it.';
+    if (n === 1) return part + 'Used by the one kind of session you picked: ' + esc(who[0].name) + '.';
+    if (who.length === n) return part + '<b class="ok">Shared by all ' + n + '</b> kinds of session you picked.' + cond;
+    if (who.length === 1) return part + '<b class="no">Used by one only:</b> ' + esc(who[0].name) + ' (1 of ' + n + ' you picked).';
+    return part + '<b class="some">Shared by ' + who.length + ' of ' + n + ':</b> ' + esc(and(who.map(c => c.name))) + '.' + cond;
+  }
+  MM.syncSentence = syncSentence;
+
   function cardDossier(cardId) {
     const {col, card} = CARD[cardId];
+    if (!MM.cardPicked(card, col)) return '';
     const g = MM.links();
     const mine = g.links.filter(l => l.card === cardId);
     const byBand = D.columns.bands.map(b => {
@@ -102,16 +153,20 @@
       if (!ls.length) return '';
       return '<h3>' + esc(b.label) + '</h3><ul class="nodelinks">' + ls.map(l => '<li><button type="button" class="clink k-' + l.kind
         + '" data-target="node|' + esc(l.node) + '">' + GL(esc((l.kind === 'setup' ? '⚙ ' : '') + nodeLabel(l.chip, l.home, S.full)))
-        + '</button> <span class="modes">' + (l.writes ? 'reads and writes' : 'reads') + ' · ' + EV_WORDS[l.ev] + '</span></li>').join('') + '</ul>';
+        + '</button> <span class="modes">' + (l.writes ? 'reads and writes' : 'reads') + ' · ' + EV_WORDS[l.ev]
+        + (l.r.listNote ? ' · ' + esc(l.r.listNote) : '') + '</span></li>').join('') + '</ul>';
     }).join('');
     const sub = '<span class="sw t-' + col.tint + '" aria-hidden="true"></span>' + esc(col.title + ' ' + col.subs.join(' · '));
-    const evid = card.observed ? '<p>Observed sessions of this kind: ' + card.observed.map(x => '<code>' + esc(x) + '</code>').join(', ') + '.</p>'
-      : '<p class="inferred"><b>Inferred.</b> ' + esc(card.inferred) + '</p>'
-    const evid2 = evid + (card.caveat ? '<p class="caveat"><b>Caveat.</b> ' + esc(card.caveat) + '</p>' : '');
+    const yours = D.sessions.filter(s => s.card === cardId && s.picks.some(MM.picked)).map(s => (!S.classic && s.solo) || s.name);
+    const evid = (card.observed ? '<p>Seen in real sessions of this kind: ' + card.observed.map(x => '<code>' + esc(x) + '</code>').join(', ') + '.</p>' : '')
+      + (card.quote || []).map(MM.quoteHTML).join('')
+      + (card.inferred ? '<p class="inferred"><b>Inferred.</b> ' + esc(card.inferred) + '</p>' : '')
+      + (card.caveat ? '<p class="caveat"><b>Caveat.</b> ' + esc(card.caveat) + '</p>' : '');
     return head(GL(esc(card.full)), sub)
-      + (MM.cardPicked(card, col) ? '' : '<p class="notpicked">Not among your picks.</p>')
-      + '<dl><dt>Memory it touches</dt><dd>' + (byBand || '<p class="notpicked">Nothing in the scope you picked.</p>') + '</dd>'
-      + '<dt>Evidence</dt><dd>' + evid2 + '</dd></dl>';
+      + '<dl>' + (yours.length ? '<dt>Your picks</dt><dd>' + esc(yours.join(', ')) + '</dd>'
+        : card.auto ? '<dt>Why it is here</dt><dd>' + esc(card.auto) + '.</dd>' : '')
+      + '<dt>Memory it touches</dt><dd>' + (byBand || '<p class="notpicked">Nothing on the map as it is filtered now.</p>') + '</dd>'
+      + '<dt>Evidence</dt><dd>' + evid + '</dd></dl>';
   }
 
   function nodeDossier(nodeId) {
@@ -120,35 +175,29 @@
     if (!c || !h) return '';
     const g = MM.links();
     const st = g.stores.find(s => s.id === nodeId);
-    const links = st ? st.links : [];
-    const kind = st ? st.kind : 'doc';
-    const sessionsN = g.sessions.length, who = [...new Set(links.map(l => l.card))];
-    let sync;
-    if (!links.length) sync = 'None of the sessions you picked reaches it.';
-    else if (sessionsN === 1) sync = 'Reached by your one picked session.';
-    else if (who.length === sessionsN) sync = '<b class="ok">In sync across your selection:</b> every session you picked reaches the same store.';
-    else sync = '<b class="no">Kept separate:</b> only in ' + esc(MM.whoText(who.map(id => cardLabel(CARD[id].card)))) + ' (' + who.length + ' of ' + sessionsN + ').';
-    if (home === 'repo' && who.length > 1) sync += ' <span class="caveat">Counts as one store only when those sessions open the same repo.</span>';
+    if (!st) return '';
+    const links = st.links, kind = st.kind;
     const siblings = g.stores.filter(s => s.chip === chipId && s.id !== nodeId);
-    const ev = links.map(l => '<div class="evcard" data-evidence="' + l.ev + '"><h3>' + GL(esc(cardLabel(CARD[l.card].card)))
-      + ' <span class="modes">· ' + esc(BAND_WORD[l.band].toLowerCase()) + ' · ' + (l.writes ? 'reads and writes' : 'reads') + '</span></h3>'
-      + MM.evidenceHTML(l.r) + '</div>').join('');
-    const general = (c.quotes || []).filter(q => !ev.includes('data-quote="' + q + '"')).map(MM.quoteHTML).join('');
+    const ev = evidenceCards(links.map(l => ({label: cardLabel(CARD[l.card].card), on: true, r: l.r,
+      extra: BAND_WORD[l.band].toLowerCase() + ' · ' + (l.writes ? 'reads and writes' : 'reads')})));
+    const general = generalQuotes(c, ev);
+    const sync = st.store ? syncSentence(st.store) : 'Not a shared store: each session gets its own.';
     return head(GL(esc((kind === 'setup' ? '⚙ ' : '') + nodeLabel(chipId, home, false))),
       kindChip(kind) + esc(KIND_WORDS[kind]))
       + '<p class="home"><span class="sw t-' + h.tint + '" aria-hidden="true"></span>' + esc(h.label) + (h.sub ? ' · ' + esc(h.sub) : '') + '</p>'
-      + '<p class="scopetag">' + (c.scope === 'across' ? 'Remembered across projects and repos' : 'Kept within one project or repo') + '</p>'
+      + (c.where ? '<p class="caveat">' + esc(c.where) + '</p>' : '')
+      + '<p class="scopetag">' + ((st.store ? D.stores[st.store].scope : c.scope) === 'across' ? 'Carries across projects and repos' : 'Stays in one project or repo') + '</p>'
       + '<p class="full">' + esc(c.full) + '</p>'
-      + '<dl><dt>Sync</dt><dd>' + sync + '</dd>'
-      + (siblings.length ? '<dt>See for yourself</dt><dd><p class="seehint">The same kind of thing, kept somewhere else: each is its own store.</p>'
+      + '<dl><dt>Shared?</dt><dd>' + sync + '</dd>'
+      + (siblings.length ? '<dt>See also</dt><dd><p class="seehint">The same kind of thing, kept somewhere else: each is its own store.</p>'
         + siblings.map(s => '<button type="button" class="clink" data-target="node|' + esc(s.id) + '">' + esc(nodeLabel(s.chip, s.home, false)) + '</button>').join(' ') + '</dd>' : '')
-      + '<dt>Reached by</dt><dd>' + (ev || '<p class="notpicked">No session you picked.</p>') + '</dd>'
+      + '<dt>Reached by</dt><dd>' + ev + '</dd>'
       + (general ? '<dt>Docs</dt><dd>' + general + '</dd>' : '') + '</dl>' + agentsNote(chipId);
   }
 
   function setupDossier(id) {
     const it = D.setup.items.find(x => x.id === id);
-    if (!it) return '';
+    if (!it || !S.setup) return '';
     const cols = MM.activeCols();
     const lis = it.chips.map(chipId => {
       const inCols = cols.filter(c => MM.placements(c).some(x => x.p.chip === chipId));
@@ -159,21 +208,24 @@
           : '<span class="notpicked">none of your picks</span>')
         + (inf ? '<p class="inferred"><b>Inferred.</b> ' + esc(inf) + '</p>' : '') + '</li>';
     }).join('');
-    return head(esc(it.name), kindChip('setup') + 'Part of your setup: ' + esc(it.sub))
+    return head(esc(it.name), kindChip('setup') + 'Part of the example setup: ' + esc(it.sub))
       + '<dl><dt>Adds</dt><dd><ul>' + lis + '</ul></dd>'
-      + '<dt>Kept by</dt><dd>' + esc(D.setup.sub) + '.</dd></dl>';
+      + (it.names ? '<dt>In the author’s setup</dt><dd>' + esc(it.names) + '</dd>' : '')
+      + '<dt>About</dt><dd>' + esc(D.setup.sub) + '</dd></dl>';
   }
 
   function rcDossier() {
     const rc = D.remoteControl;
     const cols = MM.rcCols();
+    if (!cols.length) return '';
     return head(esc(rc.title), 'Runs on your computer')
       + '<p>' + esc(rc.text) + '</p>'
-      + '<dl><dt>Runs on</dt><dd>' + (cols.length ? esc(cols.map(c => c.title + ' ' + c.subs[0]).join(', ')) : '<span class="notpicked">none of your picks</span>') + '</dd>'
+      + '<dl><dt>Runs on</dt><dd>' + esc(cols.map(c => c.title + ' ' + c.subs[0]).join(', ')) + '</dd>'
       + '<dt>Evidence</dt><dd>' + MM.evidenceHTML({observed: rc.observed}) + rc.quote.map(MM.quoteHTML).join('')
       + '</dd></dl>';
   }
 
+  // '' when the target is not on the map as it stands (a stale link, a filter, a pick that is gone)
   MM.dossierHTML = function (target) {
     if (!target) return '';
     const [type, a, b] = target.split('|');

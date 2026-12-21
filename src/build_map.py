@@ -36,7 +36,7 @@ FACES = [
     ('MM Glyphs', 'Glyphs.woff2', 'normal', 'normal'),
 ]
 # the model keys the page reads; the Mermaid-only keys (nodes, edges, ...) stay out
-PAGE_KEYS = ['picker', 'sessions', 'scope', 'storeBrief', 'storeFull', 'columns', 'chips', 'homes', 'setup',
+PAGE_KEYS = ['picker', 'sessions', 'stores', 'columns', 'chips', 'homes', 'setup',
              'remoteControl', 'topStores', 'footnotes', 'pageHints', 'syncNotes']
 
 log = logging.getLogger('build_map')
@@ -90,8 +90,12 @@ def script_json(value: Any) -> str:
 
 
 def legend_html(model: dict[str, Any]) -> str:
-    items = ''.join(f"<dt>{html.escape(entry['term'])}</dt><dd>{entry['html']}</dd>" for entry in model['legend'])
-    return f'<details class="mmlegend"><summary>What each store in the sync summary is</summary><dl>{items}</dl></details>'
+    # an entry about classic projects shows only while the reader has that option on (map.css hides it otherwise)
+    items = ''.join(
+        f"<dt{' data-classic' if entry.get('classic') else ''}>{html.escape(entry['term'])}</dt>"
+        f"<dd{' data-classic' if entry.get('classic') else ''}>{entry['html']}</dd>"
+        for entry in model['legend'])
+    return f'<details class="mmlegend"><summary>What each store in the summary is</summary><dl>{items}</dl></details>'
 
 
 def build() -> str:

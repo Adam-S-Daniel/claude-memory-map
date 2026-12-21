@@ -153,6 +153,42 @@
       ]
     },
     {
+      "id": "duet-help",
+      "url": "https://support.claude.com/en/articles/17631495-get-started-with-claude-duet",
+      "quotes": [
+        {
+          "id": "duet-account-memory",
+          "shown": true,
+          "backs": "Claude Duet has your account memory from its first message",
+          "text": "Claude Duet runs on your Claude account, so the memory, skills, and connectors you've set up in Claude are there from your first message."
+        },
+        {
+          "id": "duet-own-computer",
+          "shown": true,
+          "backs": "Claude Duet runs in the cloud, not on your computer",
+          "text": "It works on its own computer in the cloud, so it can keep working after you close the app."
+        },
+        {
+          "id": "duet-channels-share-memory",
+          "shown": true,
+          "backs": "Duet's channels share one memory",
+          "text": "You can also start separate channels for different topics, and they share the same memory."
+        },
+        {
+          "id": "duet-searches-chats",
+          "shown": true,
+          "backs": "Claude Duet searches its own chats and your chats in Claude",
+          "text": "It searches your Claude Duet chats and your chats in Claude."
+        },
+        {
+          "id": "duet-rules-settings",
+          "shown": true,
+          "backs": "Claude Duet keeps standing rules you can change in its Settings",
+          "text": "To change a rule, tell Claude Duet or go to Settings > Rules or Rules and instructions."
+        }
+      ]
+    },
+    {
       "id": "cowork-is-now-claude",
       "url": "https://claude.com/blog/cowork-is-now-claude",
       "quotes": [
@@ -194,9 +230,9 @@
         },
         {
           "id": "local-thread-is-claude-code",
-          "shown": false,
-          "backs": "A thread on your computer is a Claude Code session through Remote Control",
-          "text": "connected through Remote Control"
+          "shown": true,
+          "backs": "A thread on your computer is a Claude Code session there, steered through Remote Control",
+          "text": "That thread is a Claude Code session in a folder on your computer, connected through Remote Control."
         },
         {
           "id": "scheduled-runs-as-threads",
@@ -224,15 +260,21 @@
         },
         {
           "id": "thread-reads-repo-claude-md",
-          "shown": false,
-          "backs": "Cloud threads read each repository CLAUDE.md at start",
-          "text": "Each cloud thread still reads those CLAUDE.md files from its clone when it starts"
+          "shown": true,
+          "backs": "A cloud thread loads the CLAUDE.md of each repository in the project at start",
+          "text": "Each cloud thread also reads the CLAUDE.md files in the project's repositories when it starts."
         },
         {
           "id": "repo-added-mid-thread",
           "shown": true,
           "backs": "A repository a cloud thread adds to itself mid-task brings no CLAUDE.md at the thread's start",
           "text": "The clone happens partway through the task, so that repository's CLAUDE.md wasn't there when the thread started."
+        },
+        {
+          "id": "local-thread-starts-with-instructions",
+          "shown": true,
+          "backs": "A thread on your computer starts with the project's instructions and without its memory files",
+          "text": "Starts with the project's instructions, but not with its memory files loaded"
         }
       ]
     },
@@ -257,6 +299,18 @@
           "shown": true,
           "backs": "Local projects moved to the account took a copy of their memory",
           "text": "A copy of the project's memory, if memory is on for your account."
+        },
+        {
+          "id": "project-task-memory",
+          "shown": true,
+          "backs": "Tasks inside a classic project read and write that project's memory",
+          "text": "Claude can remember context from tasks you've run in a project and apply it to future tasks in the same project."
+        },
+        {
+          "id": "classic-not-in-claude-code",
+          "shown": false,
+          "backs": "Classic projects reach no Claude Code session",
+          "text": "Classic projects aren't available in Claude Code."
         }
       ]
     },
@@ -281,6 +335,12 @@
           "shown": false,
           "backs": "Cowork sessions and files are saved to the account",
           "text": "Your sessions and files live with your Claude account and go where you go, on any device."
+        },
+        {
+          "id": "cloud-reaches-local-folders",
+          "shown": true,
+          "backs": "A task in the cloud reaches a folder on your computer only while the desktop app is open there",
+          "text": "A session in the cloud reaches these files only while the desktop app is open, only for folders you've connected, and with the permissions you've already set."
         }
       ]
     },
@@ -293,6 +353,12 @@
           "shown": true,
           "backs": "Folder instructions still exist under that name",
           "text": "Folder instructions add project-specific context to Cowork when you select a local folder on desktop."
+        },
+        {
+          "id": "folder-instructions-update",
+          "shown": true,
+          "backs": "Claude can write folder instructions during a session",
+          "text": "Claude can also update these on its own during a session."
         }
       ]
     },
@@ -323,6 +389,18 @@
           "shown": true,
           "backs": "Claude Code's cloud scheduled tasks were called routines; the map labels them 'Scheduled tasks in Claude Code (formerly routines)'",
           "text": "A cloud scheduled task, formerly a routine, is a saved Claude Code configuration"
+        }
+      ]
+    },
+    {
+      "id": "cloud-env-docs",
+      "url": "https://code.claude.com/docs/en/cloud-environments.md",
+      "quotes": [
+        {
+          "id": "setup-script-user-claude-md",
+          "shown": true,
+          "backs": "A cloud session has a user CLAUDE.md only when a setup script writes one",
+          "text": "In an Anthropic-hosted environment, add a setup script that writes ~/.claude/CLAUDE.md for preferences you'd rather not put in a shared repository."
         }
       ]
     },
@@ -373,12 +451,6 @@
           "shown": false
         },
         {
-          "id": "auto-memory-machine-local",
-          "text": "Files are not shared across machines or cloud environments.",
-          "backs": "auto memory is kept per computer, so each computer column has its own",
-          "shown": false
-        },
-        {
           "id": "nested-claude-md-on-demand",
           "text": "Instead of loading them at launch, Claude Code loads each one once Claude reads, writes, or edits another file in that subdirectory.",
           "backs": "the \"nested CLAUDE.md\" chip: subdirectory files load during the session",
@@ -389,6 +461,12 @@
           "text": "Claude Code loads CLAUDE.md and CLAUDE.local.md from your current working directory and the directories above it.",
           "backs": "the \"CLAUDE.local.md\" chip: read at start like CLAUDE.md",
           "shown": false
+        },
+        {
+          "id": "auto-memory-per-project-dir",
+          "shown": true,
+          "backs": "auto memory is kept under ~/.claude on one side of one computer, one set per project",
+          "text": "Each project gets its own memory directory at ~/.claude/projects/<project>/memory/."
         }
       ]
     },
@@ -401,6 +479,30 @@
           "shown": false,
           "backs": "The desktop app starts a cloud session by selecting a Cloud environment",
           "text": "select an environment under Cloud in the environment selector when starting a session"
+        },
+        {
+          "id": "wsl-notes-separate",
+          "shown": true,
+          "backs": "the WSL and Windows columns each keep their own auto memory",
+          "text": "On Windows, notes from a WSL session usually stay separate from notes saved outside WSL."
+        },
+        {
+          "id": "cli-desktop-share-claude-md",
+          "shown": true,
+          "backs": "the desktop app's Code tab reads the same CLAUDE.md files as the CLI",
+          "text": "The CLI and Desktop share configuration and project memory via CLAUDE.md files."
+        }
+      ]
+    },
+    {
+      "id": "desktop-wsl-docs",
+      "url": "https://code.claude.com/docs/en/desktop-wsl.md",
+      "quotes": [
+        {
+          "id": "code-tab-runs-wsl",
+          "shown": true,
+          "backs": "The desktop app's Code tab starts sessions in WSL itself; it is not a Remote Control route",
+          "text": "On Windows, the Code tab can run a session inside a WSL 2 distribution instead of on Windows itself."
         }
       ]
     },
@@ -413,6 +515,30 @@
           "text": "Claude Code loads a listing of skill names and descriptions into context so Claude knows what's available.",
           "backs": "the \"skills listing\" chip: skill names and descriptions reach every session at start",
           "shown": false
+        }
+      ]
+    },
+    {
+      "id": "subagents-docs",
+      "url": "https://code.claude.com/docs/en/sub-agents.md",
+      "quotes": [
+        {
+          "id": "builtin-agents-skip-claude-md",
+          "shown": true,
+          "backs": "Built-in Explore, Plan and web-fetch subagents do not load the CLAUDE.md files",
+          "text": "The built-in Explore, Plan, and web-fetch agents skip this."
+        }
+      ]
+    },
+    {
+      "id": "headless-docs",
+      "url": "https://code.claude.com/docs/en/headless.md",
+      "quotes": [
+        {
+          "id": "bare-skips-discovery",
+          "shown": true,
+          "backs": "claude -p --bare loads none of the memory a scripted run otherwise loads",
+          "text": "Add --bare to reduce startup time by skipping auto-discovery of your hooks, skills, custom commands, subagents, MCP servers, auto memory, and CLAUDE.md."
         }
       ]
     },

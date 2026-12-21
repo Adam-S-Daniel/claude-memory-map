@@ -29,13 +29,38 @@ const COMPOSE_IDS = ['ch_standalone', 'ch_project', 'duet', 'pj_coord', 'pj_thre
 const quoteIds = new Set();
 for (const s of sources.sources) for (const q of s.quotes) quoteIds.add(`${s.id}/${q.id}`);
 
-test('the picker lists 24 unique checkbox ids, with decision 10 applied', () => {
-  assert.equal(ids.length, 24);
+const rows = model.picker.groups.flatMap(g => g.rows.filter(r => r.id));
+const row = Object.fromEntries(rows.map(r => [r.id, r]));
+const CLASSIC_ROWS = ['ch_project', 'cw_remote_project', 'cw_local_project'];
+
+test('the picker lists 25 unique checkbox ids, with decision 10 applied', () => {
+  assert.equal(model.schema, 2);
+  assert.equal(ids.length, 25);
   assert.equal(new Set(ids).size, ids.length, 'duplicate checkbox ids');
   for (const gone of ['win_app_rc_wsl', 'rc_phone', 'pj_thread_local', 'pj_thread_cloud', 'subagents', 'duet_chat', 'duet_own'])
     assert.ok(!ids.includes(gone), `${gone} should not be a checkbox`);
-  for (const id of ['duet', 'remote_control', 'pj_coord', 'pj_thread_local_wsl', 'pj_thread_local_win', 'wsl_scripted', 'routines'])
+  for (const id of ['duet', 'remote_control', 'pj_coord', 'pj_thread_local_wsl', 'pj_thread_local_win', 'wsl_scripted', 'routines', 'win_app_wsl'])
     assert.ok(ids.includes(id), `${id} is missing`);
+  for (const r of rows) for (const n of r.needs || []) assert.ok(ids.includes(n), `${r.id} needs unknown row ${n}`);
+});
+
+test('classic projects are an option: exactly three rows are classic, and the two task rows stand alone without them', () => {
+  assert.deepEqual(rows.filter(r => r.classic).map(r => r.id), CLASSIC_ROWS);
+  assert.equal(model.picker.classic.label, 'Include classic projects');
+  assert.ok(model.picker.classic.note.length > 20);
+  // with classic off, "Outside a project" would be a lone child of a hidden heading: the row carries its own label for that
+  for (const id of ['cw_remote_noproj', 'cw_local_noproj']) {
+    assert.ok(row[id].solo && row[id].solo.label && row[id].solo.note && row[id].solo.indent === 0, `${id}: solo label`);
+    assert.equal(model.sessions.find(s => s.id === id).solo, row[id].solo.label, `${id}: the summary uses the same solo name`);
+  }
+  assert.deepEqual(rows.filter(r => r.solo).map(r => r.id), ['cw_remote_noproj', 'cw_local_noproj']);
+  // a heading that only groups a classic row and its sibling hides with the option
+  for (const g of model.picker.groups) g.rows.forEach((r, i) => {
+    if (!r.heading || !r.classic) return;
+    const next = g.rows.slice(i + 1), end = next.findIndex(x => x.heading || x.platform);
+    const under = (end < 0 ? next : next.slice(0, end)).filter(x => x.id);
+    assert.ok(under.some(x => x.classic) && under.some(x => x.solo), `classic heading "${r.heading}" groups a classic row and a solo row`);
+  });
 });
 
 const observedPublic = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'observed-memory.json'), 'utf8'));
@@ -112,39 +137,30 @@ test('node classes name real nodes, and every node has a class', () => {
   assert.deepEqual(Object.keys(model.nodes).filter(n => !classed.includes(n)), [], 'nodes without a class');
 });
 
-test('every store a session lists has a brief label, a full label and a scope', () => {
-  const stores = new Set(model.sessions.flatMap(s => s.stores));
-  for (const store of stores) {
-    assert.ok(model.storeBrief[store], `STORE_BRIEF lacks ${store}`);
-    assert.ok(model.storeFull[store], `STORE_FULL lacks ${store}`);
-    assert.ok(['across', 'within'].includes(model.scope[store]), `SCOPE_OF lacks ${store}`);
-  }
-  for (const table of ['storeBrief', 'storeFull', 'scope'])
-    assert.deepEqual(Object.keys(model[table]).filter(k => !stores.has(k)), [], `${table} has stores no session lists`);
-  for (const s of model.sessions)
-    for (const pick of s.picks || [s.id]) assert.ok(ids.includes(pick), `session ${s.id} names ${pick}, not a checkbox id`);
-  // every checkbox is some session, except Remote Control, which adds no memory of its own
-  const covered = new Set(model.sessions.flatMap(s => s.picks || [s.id]));
-  assert.deepEqual(ids.filter(i => !covered.has(i)), ['remote_control']);
-});
-
-test('every legend entry has a term and html', () => {
-  assert.ok(model.legend.length > 0);
-  for (const l of model.legend) assert.ok(l.term && l.html, 'legend entry missing term or html');
-});
-
-// ---------- the Columns / Constellation model (issue 138, decision 11) ----------
+// ---------- the Columns / Constellation model (schema 2) ----------
 const cols = model.columns.list;
 const cards = new Map(cols.flatMap(c => c.cards.map(k => [k.id, {col: c, card: k}])));
 const groupIds = new Set(observedPublic.groups.map(g => `${g.surface}@${g.side}`));
 const placements = cols.flatMap(c => Object.entries(c.chips).flatMap(([band, list]) =>
   list.map(p => ({col: c, band, p}))));
+const homeOf = (col, chipId) => {
+  const l = model.chips[chipId].lives;
+  return l === 'local' ? col.home : (col.homes && col.homes[l]) || l;
+};
+const storeOf = (col, chipId) => {
+  const st = model.chips[chipId].store;
+  if (!st) return null;
+  return typeof st === 'string' ? st : st[homeOf(col, chipId)] || null;
+};
+const chipStores = chip => (chip.store ? (typeof chip.store === 'string' ? [chip.store] : Object.values(chip.store)) : []);
+const cardClassic = card => !card.auto && card.picks.every(p => row[p].classic);
 
 function checkEvidence(where, ev, {allowObserved = true} = {}) {
   const kinds = ['observed', 'quote', 'inferred'].filter(k => ev[k] !== undefined);
   assert.ok(kinds.length >= 1, `${where}: no evidence`);
   assert.ok(!(ev.inferred !== undefined && kinds.length > 1), `${where}: inferred stands alone`);
   if (ev.inferred !== undefined) assert.ok(typeof ev.inferred === 'string' && ev.inferred.length > 20, `${where}: inferred needs a reason`);
+  for (const k of ['observed', 'quote']) if (ev[k] !== undefined) assert.ok(Array.isArray(ev[k]) && ev[k].length > 0, `${where}: ${k} is a non-empty list`);
   for (const q of ev.quote || []) assert.ok(quoteIds.has(q), `${where}: missing quote ${q}`);
   for (const key of ev.observed || []) {
     assert.ok(allowObserved, `${where}: claims observed key ${key}`);
@@ -152,128 +168,255 @@ function checkEvidence(where, ev, {allowObserved = true} = {}) {
   }
 }
 
-test('columns: six columns in the settled order, cloud then computer', () => {
-  assert.deepEqual(cols.map(c => c.id), ['chat', 'proj', 'cloud', 'wsl', 'win', 'mac']);
-  assert.deepEqual(cols.map(c => c.side), ['cloud', 'cloud', 'cloud', 'computer', 'computer', 'computer']);
+test('stores: every store has labels and a scope, a chip stands for it, and one legend entry explains it', () => {
+  const used = new Set(Object.values(model.chips).flatMap(chipStores));
+  for (const [id, s] of Object.entries(model.stores)) {
+    assert.ok(s.brief && s.full, `${id}: brief and full`);
+    assert.ok(['across', 'within'].includes(s.scope), `${id}: scope`);
+    assert.ok(used.has(id), `${id}: no chip stands for it`);
+    if (s.top !== undefined) {
+      assert.ok(model.topStores[s.top], `${id}: unknown top box ${s.top}`);
+      assert.ok(s.topLabel, `${id}: topLabel`);
+    }
+    const entries = model.legend.filter(l => (l.stores || []).includes(id));
+    assert.equal(entries.length, 1, `${id}: explained by ${entries.length} legend entries`);
+    assert.equal(Boolean(entries[0].classic), Boolean(s.classic), `${id}: legend entry and store agree on classic`);
+    // a classic store is reached only through classic chips, and the other way round
+    const mine = Object.entries(model.chips).filter(([, c]) => chipStores(c).includes(id));
+    assert.ok(mine.every(([, c]) => Boolean(c.classic) === Boolean(s.classic)), `${id}: classic flag differs from its chips`);
+    // a store that only one session can ever reach needs no "share if" words; one several can reach in one place needs none either
+    if (s.shareIf !== undefined) assert.equal(s.scope, 'within', `${id}: only a per-project store is shared "if"`);
+  }
+  for (const id of used) assert.ok(model.stores[id], `a chip names unknown store ${id}`);
+  for (const l of model.legend) {
+    assert.ok(l.term && l.html, 'legend entry missing term or html');
+    for (const id of l.stores || []) assert.ok(model.stores[id], `legend names unknown store ${id}`);
+  }
+  for (const [id, t] of Object.entries(model.topStores)) {
+    assert.ok(t.title && t.tint, `top box ${id}`);
+    assert.ok(Object.values(model.stores).some(s => s.top === id), `top box ${id} lists no store`);
+    assert.equal(t.title, model.homes[id].label, `top box ${id} is titled like its home`);
+  }
+});
+
+test('sessions: every card and picker row is exactly one kind of session, and nothing else is', () => {
+  assert.equal(new Set(model.sessions.map(s => s.id)).size, model.sessions.length, 'duplicate session ids');
+  const seen = new Map();
+  for (const s of model.sessions) {
+    const hit = cards.get(s.card);
+    assert.ok(hit && !hit.card.auto, `${s.id}: card ${s.card}`);
+    assert.ok(s.name, `${s.id}: name`);
+    assert.ok(s.picks.length > 0, `${s.id}: picks`);
+    for (const p of s.picks) {
+      assert.ok(hit.card.picks.includes(p), `${s.id}: ${p} is not a pick of ${s.card}`);
+      const key = `${s.card} ${p}`;
+      assert.ok(!seen.has(key), `${key} is covered by both ${seen.get(key)} and ${s.id}`);
+      seen.set(key, s.id);
+    }
+  }
+  for (const [id, {card}] of cards) if (!card.auto)
+    for (const p of card.picks) assert.ok(seen.has(`${id} ${p}`), `no session for card ${id} with ${p}`);
+  // every checkbox is some session, except Remote Control, which adds no memory of its own
+  const covered = new Set(model.sessions.flatMap(s => s.picks));
+  assert.deepEqual(ids.filter(i => !covered.has(i)), ['remote_control']);
+  // a classic session is one whose rows are all classic rows
+  for (const s of model.sessions)
+    if (s.picks.every(p => row[p].classic)) assert.ok(/classic/i.test(s.name), `${s.id}: a classic session says so in its name`);
+});
+
+test('columns: seven columns in the settled order, cloud then computer', () => {
+  assert.deepEqual(cols.map(c => c.id), ['chat', 'proj', 'duet', 'cloud', 'wsl', 'win', 'mac']);
+  assert.deepEqual(cols.map(c => c.side), ['cloud', 'cloud', 'cloud', 'cloud', 'computer', 'computer', 'computer']);
   assert.deepEqual(model.columns.bands.map(b => b.id), ['start', 'during', 'after']);
   for (const c of cols) {
     assert.ok(model.homes[c.home], `${c.id}: unknown home ${c.home}`);
+    for (const [from, to] of Object.entries(c.homes || {})) assert.ok(model.homes[to], `${c.id}: homes ${from} -> ${to}`);
     for (const band of Object.keys(c.chips)) assert.ok(['start', 'during', 'after'].includes(band));
-    if (c.side === 'computer') for (const p of c.codePicks) assert.ok(ids.includes(p), `${c.id}: codePick ${p}`);
+    if (c.side === 'computer') {
+      for (const p of c.codePicks) assert.ok(ids.includes(p), `${c.id}: codePick ${p}`);
+      // the folder box under a computer column names stores that live on that computer
+      assert.ok(c.dotbox && c.dotbox.title && c.dotbox.stores.length > 0, `${c.id}: dotbox`);
+      for (const st of c.dotbox.stores) {
+        assert.ok(model.stores[st] && model.stores[st].short, `${c.id}: dotbox store ${st} needs a short label`);
+        assert.ok(placements.some(x => x.col === c && storeOf(c, x.p.chip) === st), `${c.id}: no chip in the column stands for ${st}`);
+      }
+    } else assert.equal(c.dotbox, undefined, `${c.id}: only computer columns have a folder box`);
   }
+  // Duet keeps its own notes and files: its column maps the project home to the Duet home
+  assert.deepEqual(cols.find(c => c.id === 'duet').homes, {project: 'duet'});
 });
 
 test('cards: unique ids, picks are checkbox ids, and evidence for every session card', () => {
   assert.equal(cards.size, cols.reduce((n, c) => n + c.cards.length, 0), 'duplicate card ids');
   const lit = new Set();
   for (const [id, {card}] of cards) {
+    assert.ok(card.label && card.full, `${id}: label and full`);
     if (card.auto) assert.ok(card.picks === undefined, `${id}: auto cards have no picks`);
     else {
       assert.ok(card.picks.length > 0, `${id}: no picks`);
       for (const p of card.picks) { assert.ok(ids.includes(p), `${id}: ${p}`); lit.add(p); }
     }
     for (const g of card.observed || []) assert.ok(groupIds.has(g), `${id}: unknown observed group ${g}`);
-    assert.ok((card.observed || []).length > 0 || card.inferred, `${id}: no evidence`);
+    for (const q of card.quote || []) assert.ok(quoteIds.has(q), `${id}: missing quote ${q}`);
+    assert.ok((card.observed || []).length > 0 || (card.quote || []).length > 0 || card.inferred, `${id}: no evidence`);
+    if (card.inferred !== undefined) assert.ok(card.inferred.length > 20 && !card.observed, `${id}: inferred needs a reason and stands without data`);
   }
-  // every checkbox lights a card, so a pick always changes the map
-  assert.deepEqual(ids.filter(i => !lit.has(i)), []);
-  // decision 10: one Duet box lights both Duet cards
-  assert.deepEqual([...cards.values()].filter(x => (x.card.picks || []).includes('duet')).map(x => x.card.id),
-    ['proj_duet_chat', 'proj_duet_own']);
+  // every checkbox but Remote Control lights a card, so a pick always changes the map
+  assert.deepEqual(ids.filter(i => !lit.has(i)), ['remote_control']);
+  // decision 10: one Duet box lights both Duet cards, in Duet's own column
+  assert.deepEqual([...cards.values()].filter(x => (x.card.picks || []).includes('duet')).map(x => `${x.col.id}/${x.card.id}`),
+    ['duet/proj_duet_chat', 'duet/proj_duet_own']);
   // one Projects box lights the project conversation and the cloud threads; the thread rows need that box
   assert.deepEqual([...cards.values()].filter(x => (x.card.picks || []).includes('pj_coord')).map(x => x.card.id),
     ['proj_conv', 'cloud_threads']);
-  const rows = Object.fromEntries(model.picker.groups.flatMap(g => g.rows.filter(r => r.id).map(r => [r.id, r])));
   for (const id of ['pj_thread_local_wsl', 'pj_thread_local_win'])
-    assert.deepEqual(rows[id].needs, ['pj_coord'], `${id} needs the Projects box`);
+    assert.deepEqual(row[id].needs, ['pj_coord'], `${id} needs the Projects box`);
+  // the one all-classic card
+  assert.deepEqual([...cards.values()].filter(x => cardClassic(x.card)).map(x => x.card.id), ['chat_classic']);
 });
 
 test('chips: every placement names a known chip, and its reach entries name cards of that column', () => {
   for (const {col, band, p} of placements) {
     const where = `${col.id}/${band}/${p.chip}`;
     assert.ok(model.chips[p.chip], `${where}: unknown chip`);
-    assert.ok(['seen', 'doc', 'setup'].includes(p.kind), `${where}: kind ${p.kind}`);
+    assert.ok(p.kind === undefined || p.kind === 'setup', `${where}: kind ${p.kind}`);
     assert.ok(p.view === undefined || ['stock', 'setup'].includes(p.view), `${where}: view ${p.view}`);
     if (p.kind === 'setup') assert.equal(p.view, 'setup', `${where}: setup chips show only in the setup view`);
     assert.ok(p.reach.length > 0, `${where}: reaches no card`);
-    for (const r of p.reach) assert.ok(col.cards.some(k => k.id === r.card), `${where}: ${r.card} is not in ${col.id}`);
+    assert.equal(new Set(p.reach.map(r => r.card)).size, p.reach.length, `${where}: a card is reached twice`);
+    for (const r of p.reach) {
+      const k = col.cards.find(c => c.id === r.card);
+      assert.ok(k, `${where}: ${r.card} is not in ${col.id}`);
+      for (const id of r.rows || []) assert.ok(!k.auto && k.picks.includes(id), `${where}: rows names ${id}, not a pick of ${r.card}`);
+      if (r.rows) assert.ok(r.rows.length > 0 && r.rows.length < k.picks.length, `${where}: rows must narrow ${r.card}`);
+    }
+    // a chip appears once per band in a column, per view, so a target id is unique on the page
+    const same = placements.filter(x => x.col === col && x.p.chip === p.chip && x.p !== p && x.band === band);
+    for (const o of same) assert.ok(o.p.view && p.view && o.p.view !== p.view, `${where}: placed twice in one band and view`);
   }
   for (const [id, chip] of Object.entries(model.chips)) {
     assert.ok(chip.label && chip.full, `${id}: needs label and full`);
-    assert.ok(['account', 'project', 'repo', 'local', 'cwloc'].includes(chip.lives), `${id}: lives ${chip.lives}`);
+    assert.ok(['account', 'project', 'duet', 'repo', 'local', 'cwloc'].includes(chip.lives), `${id}: lives ${chip.lives}`);
     assert.ok(['across', 'within'].includes(chip.scope), `${id}: scope`);
     for (const q of chip.quotes || []) assert.ok(quoteIds.has(q), `${id}: missing quote ${q}`);
     assert.ok(placements.some(x => x.p.chip === id), `${id} is never placed`);
+    // a chip that stands for one store everywhere has that store's scope
+    if (typeof chip.store === 'string') assert.equal(chip.scope, model.stores[chip.store].scope, `${id}: scope differs from its store`);
+    // a store map is keyed by home, and every key is a home the chip can land in
+    if (chip.store && typeof chip.store !== 'string') {
+      const landed = new Set(placements.filter(x => x.p.chip === id).map(x => homeOf(x.col, id)));
+      for (const h of Object.keys(chip.store)) assert.ok(landed.has(h), `${id}: store map names home ${h}, where it is never placed`);
+    }
+    // a classic chip is on the map for the sake of a classic session (others may reach it too, once the option is on)
+    if (chip.classic)
+      assert.ok(placements.some(x => x.p.chip === id && x.p.reach.some(r => (r.rows || cards.get(r.card).card.picks).every(p => row[p].classic))),
+        `${id}: classic chip that no classic session reaches`);
   }
 });
 
-test('evidence: teal chips resolve an observed key, dashed chips claim none, pink chips are observed or inferred', () => {
+test('evidence: every edge has an observed key or a quote; setup edges are observed or inferred; keys belong to the card', () => {
   for (const {col, band, p} of placements) {
     const where = `${col.id}/${band}/${p.chip}`;
-    for (const r of p.reach) checkEvidence(`${where} -> ${r.card}`, r, {allowObserved: p.kind !== 'doc'});
-    const observed = p.reach.flatMap(r => r.observed || []);
-    if (p.kind === 'seen') assert.ok(observed.some(k => observedInData(k) === true), `${where}: teal without an observed key`);
-    if (p.kind === 'doc') {
-      assert.deepEqual(observed, [], `${where}: dashed chip claims an observed key`);
-      assert.ok(p.reach.every(r => r.quote || r.inferred), `${where}: dashed chip without a quote or reason`);
-    }
-    if (p.kind === 'setup') assert.ok(p.reach.every(r => r.observed || r.inferred), `${where}: setup chip without evidence`);
-    // an observed key must come from one of the reached card's own groups
     for (const r of p.reach) {
+      checkEvidence(`${where} -> ${r.card}`, r);
+      if (p.kind === 'setup') assert.ok(r.observed || r.inferred, `${where} -> ${r.card}: setup edge without data or a reason`);
+      else assert.ok(r.observed || r.quote, `${where} -> ${r.card}: an edge outside the example setup needs data or a quote, not a guess`);
+      // an observed key must come from one of the reached card's own groups
       const own = cards.get(r.card).card.observed || [];
       for (const key of r.observed || [])
         assert.ok(own.some(g => key.startsWith(`observed-memory:${g}:`)), `${where}: ${key} is not ${r.card}'s data`);
+      if (r.note !== undefined) assert.ok(typeof r.note === 'string' && r.note.length > 20, `${where} -> ${r.card}: note`);
+      // listNote is the few words shown beside the link in a session's list; the note behind it says the rest
+      if (r.listNote !== undefined) assert.ok(typeof r.listNote === 'string' && r.listNote.length > 3 && r.listNote.length <= 40 && r.note,
+        `${where} -> ${r.card}: listNote`);
+      if (r.writes !== undefined) assert.equal(typeof r.writes, 'boolean', `${where} -> ${r.card}: writes`);
     }
+    if (p.writes !== undefined) assert.equal(p.writes, true, `${where}: placement writes is true or absent`);
   }
 });
 
-test('Mac chips stay dashed: no Mac session has been recorded', () => {
+test('evidence: "seen at start" means the app loaded it, and "seen writing" means a write was seen', () => {
+  const mode = key => /:(flag|att)\./.test(key) ? 'flag' : key.slice(key.lastIndexOf('.') + 1);
+  for (const {col, band, p} of placements) for (const r of p.reach) {
+    if (!r.observed || p.kind === 'setup') continue;
+    const where = `${col.id}/${band}/${p.chip} -> ${r.card}`;
+    const modes = new Set(r.observed.map(mode));
+    // a chip in the start band shows as seen only when the record shows the app loading it (or a flag for it)
+    if (band === 'start') assert.ok(modes.has('loaded') || modes.has('flag'), `${where}: seen at start without a loaded key (${[...modes]})`);
+    // an edge drawn as seen and as writing rests on a seen write, a flag, or a quote that says it writes
+    const writes = r.writes !== undefined ? r.writes : Boolean(p.writes);
+    if (writes) assert.ok(modes.has('wrote') || modes.has('flag') || r.quote || (model.chips[p.chip].quotes || []).length > 0,
+      `${where}: draws a write with no write seen and no quote for it`);
+  }
+});
+
+test('Mac sessions stay documented: no Mac session has been recorded', () => {
   const mac = placements.filter(x => x.col.id === 'mac');
   assert.ok(mac.length > 0);
-  for (const {p} of mac) assert.equal(p.kind, 'doc', `mac/${p.chip} is not dashed`);
+  for (const {p} of mac) for (const r of p.reach) assert.equal(r.observed, undefined, `mac/${p.chip} -> ${r.card} claims data`);
+  for (const k of cols.find(c => c.id === 'mac').cards) assert.equal(k.observed, undefined, `${k.id} claims data`);
 });
 
 test('links (the reach entries): each joins a card to a store at a known home', () => {
   let links = 0;
   for (const {col, p} of placements) {
-    const lives = model.chips[p.chip].lives;
-    const home = lives === 'local' ? col.home : lives;
+    const home = homeOf(col, p.chip);
     assert.ok(model.homes[home], `${col.id}/${p.chip}: home ${home}`);
     links += p.reach.length;
   }
   assert.ok(links > 100, `only ${links} links`);
   for (const [id, h] of Object.entries(model.homes)) {
-    assert.ok(h.label && h.tint && h.glyph && Array.isArray(h.anchor), `home ${id}`);
+    assert.ok(h.label && h.short && h.tint && h.glyph && Array.isArray(h.anchor), `home ${id}`);
+    assert.ok(placements.some(x => homeOf(x.col, x.p.chip) === id), `home ${id} holds nothing`);
   }
+  // Duet's notes are Duet's own, not a project's: nothing in the Duet column lands in the project home
+  for (const x of placements.filter(y => y.col.id === 'duet')) assert.notEqual(homeOf(x.col, x.p.chip), 'project', `duet/${x.p.chip}`);
 });
 
 test('setup items, Remote Control and footnotes carry evidence', () => {
+  const setupChips = new Set(placements.filter(x => x.p.kind === 'setup').map(x => x.p.chip));
+  const listed = new Set(model.setup.items.flatMap(i => i.chips));
   for (const item of model.setup.items) {
-    for (const c of item.chips) assert.ok(model.chips[c], `${item.id}: unknown chip ${c}`);
+    assert.ok(item.name && item.sub, `${item.id}: name and sub`);
+    for (const c of item.chips) {
+      assert.ok(model.chips[c], `${item.id}: unknown chip ${c}`);
+      assert.ok(setupChips.has(c), `${item.id}: ${c} is never placed as a setup chip`);
+    }
     for (const [c, why] of Object.entries(item.inferred || {})) {
       assert.ok(item.chips.includes(c)); assert.ok(why.length > 20);
     }
   }
+  // every pink chip on the map belongs to an item in the setup row
+  assert.deepEqual([...setupChips].filter(c => !listed.has(c)), [], 'setup chips no setup item lists');
   assert.deepEqual(model.setup.items.map(i => i.name)[0], 'Git hooks', 'git hooks are listed first');
+  assert.ok(/example/i.test(model.setup.title), 'the setup is presented as an example');
   checkEvidence('remoteControl', model.remoteControl);
   checkEvidence('footnotes.agents', model.footnotes.agents);
   assert.ok(model.footnotes.agents.quote.includes('memory-docs/config-project-instructions'));
 });
 
 test('the page model holds no session counts: observed data is presence only', () => {
-  const text = JSON.stringify({columns: model.columns, chips: model.chips, remoteControl: model.remoteControl});
+  const text = JSON.stringify({columns: model.columns, chips: model.chips, remoteControl: model.remoteControl,
+    sessions: model.sessions, stores: model.stores});
   assert.ok(!/"(count|sessions_seen|n_sessions|session_count)"/.test(text));
 });
 
 test('a thread on your computer is one session per machine, observed, and its card says the record does not say which of the project conversation or its threads started it', () => {
-  const sess = Object.fromEntries(model.sessions.map(x => [x.id, x]));
   assert.ok(!model.sessions.some(x => /handoff/.test(x.id)), 'no separate handoff session');
-  for (const id of ['pj_thread_local_wsl', 'pj_thread_local_win'])
-    assert.ok(sess[id].stores.includes('pjins') && !sess[id].stores.includes('pjmem'), `${id}: project instructions yes, project memory no`);
+  // what a session reaches is read from the chips' reach entries, as the page does
+  const reaches = cardId => new Set(placements.filter(x => x.p.view !== 'setup' && x.p.reach.some(r => r.card === cardId))
+    .map(x => storeOf(x.col, x.p.chip)).filter(Boolean));
   for (const [id, group] of [['wsl_thread', 'project-session-on-device@wsl'], ['win_thread', 'project-session-on-device@windows']]) {
     const card = cards.get(id).card;
     assert.deepEqual(card.observed, [group]);
-    assert.ok(/its conversation or one of its threads/.test(card.full) && /doesn.t say whether/.test(card.caveat), `${id}: says the project's conversation or one of its threads started it, and that the record does not say which`);
+    assert.ok(/started from your project through Remote Control/.test(card.full)
+      && /doesn.t say whether the project.s conversation or one of its threads started it/.test(card.caveat),
+      `${id}: says it was started from the project, and that the record does not say whether its conversation or a thread did`);
+    assert.ok(reaches(id).has('pjins'), `${id}: starts with the project's instructions`);
   }
   assert.ok(/Work locally/.test(model.remoteControl.text));
+});
+
+test('the summary notes name only rules the page still applies', () => {
+  assert.deepEqual(Object.keys(model.syncNotes).sort(), ['ch_project', 'cw_any', 'duet', 'remote_control', 'thread_local']);
 });

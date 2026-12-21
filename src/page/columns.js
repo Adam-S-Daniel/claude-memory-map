@@ -5,63 +5,75 @@
   const {$, esc, GL, COL} = MM;
   const D = MM.data, S = MM.state;
 
+  const KIND_ARIA = {seen: 'seen in a real session', doc: 'documented, not seen yet', setup: 'only with the example setup',
+    mixed: 'seen in some of these sessions, documented for the rest'};
   function chipHTML(col, p, i) {
     const c = D.chips[p.chip];
     const lit = MM.chipLit(col, p);
+    const kind = MM.chipKind(col, p), writes = MM.chipWrites(col, p);
     const target = 'chip|' + col.id + '|' + p.chip;
-    const kindWords = {seen: 'seen in a real session', doc: 'documented, not seen yet', setup: 'only because of your setup'}[p.kind];
-    const aria = c.label + ': ' + kindWords + (p.writes ? '; the session also writes it' : '; only read')
+    const aria = c.label + ': ' + KIND_ARIA[kind] + (writes ? '; a session also writes it' : '; only read')
       + (lit ? '' : '; not reached by the sessions you picked');
-    return '<button type="button" class="chip ' + p.kind + (lit ? '' : ' dim') + '" style="--i:' + i + '"'
-      + ' data-target="' + esc(target) + '" data-col="' + col.id + '" data-chip="' + p.chip + '" data-kind="' + p.kind + '"'
-      + ' data-lit="' + (lit ? 1 : 0) + '" data-scope="' + c.scope + '" aria-haspopup="dialog" aria-expanded="' + (S.open === target)
-      + '" aria-label="' + esc(aria) + '">' + GL(esc(MM.chipText(p, S.full))) + '</button>';
+    return '<button type="button" class="chip ' + kind + (lit ? '' : ' dim') + '" style="--i:' + i + '"'
+      + ' data-target="' + esc(target) + '" data-col="' + col.id + '" data-chip="' + p.chip + '" data-kind="' + kind + '"'
+      + ' data-lit="' + (lit ? 1 : 0) + '" data-writes="' + (writes ? 1 : 0) + '" data-scope="' + MM.scopeOf(col, p.chip) + '" aria-haspopup="dialog" aria-expanded="' + (S.open === target)
+      + '" aria-label="' + esc(aria) + '">' + GL(esc(MM.chipText(col, p, S.full))) + '</button>';
   }
   function cardsHTML(col) {
     return col.cards.map(k => {
       const on = MM.cardPicked(k, col);
-      if (!on && k.auto) return '';
+      if (!on && (k.auto || !MM.cardOffered(k))) return '';
       const label = S.full ? k.full : k.label;
       const inner = '<span class="ck" aria-hidden="true">' + (on ? '✓' : '+') + '</span><span class="sn">' + GL(esc(label))
         + (k.sub ? '<span class="sb">' + esc(k.sub) + '</span>' : '') + '</span>'
         + (k.isNew ? '<span class="newtag">NEW</span>' : '');
       if (on) return '<button type="button" class="scard on" data-card="' + k.id + '" data-target="card|' + k.id
         + '" aria-haspopup="dialog" aria-expanded="' + (S.open === 'card|' + k.id) + '">' + inner + '</button>';
-      return '<button type="button" class="scard off" data-card="' + k.id + '" data-addpick="' + k.picks[0]
+      return '<button type="button" class="scard off" data-card="' + k.id + '" data-addpick="' + k.picks.find(MM.rowOffered)
         + '" aria-label="' + esc('Add to your picks: ' + k.full) + '">' + inner + '</button>';
     }).join('');
   }
   function bandsFor(col) {
     const out = {};
-    D.columns.bands.forEach(b => { out[b.id] = (col.chips[b.id] || []).filter(MM.viewOk); });
+    D.columns.bands.forEach(b => { out[b.id] = (col.chips[b.id] || []).filter(p => MM.viewOk(p, col)); });
     return out;
   }
   const RC_HTML = () => '<button type="button" class="rcband" data-target="rc" aria-haspopup="dialog" aria-expanded="'
     + (S.open === 'rc') + '"><b>' + esc(D.remoteControl.title) + ':</b> ' + esc(D.remoteControl.text) + '</button>';
+  // the box under a computer column: the stores kept in that side's ~/.claude, with ✎ when a session there writes one
   function dotHTML(col) {
-    return '<div class="dt">~/.claude</div>' + col.dotbox.map(x => '<div>' + esc(x.label) + (x.writes ? ' <span class="g" aria-hidden="true">✎</span>' : '') + '</div>').join('');
+    const placed = MM.placements(col);
+    return '<div class="dt">' + esc(col.dotbox.title) + '</div>' + col.dotbox.stores.map(id => {
+      const mine = placed.filter(x => MM.storeOf(col, x.p.chip) === id);
+      if (!mine.length) return '';
+      const writes = mine.some(x => x.p.reach.some(r => MM.reachOffered(r) && MM.reachWrites(x.p, r)));
+      return '<div data-store="' + esc(id) + '">' + esc(D.stores[id].short) + (writes ? ' <span class="g" aria-hidden="true">✎</span>' : '') + '</div>';
+    }).join('');
   }
   function repoHTML() {
     const r = D.columns.repo;
     return '<div class="rt">' + esc(r.title) + ': ' + r.items.map(x => esc(x.label) + (x.writes ? ' <span class="g" aria-hidden="true">✎</span>' : '')).join(' · ')
       + '</div><div class="rs">' + esc(r.sub) + '</div>';
   }
+  // the boxes above the columns: the stores kept online that your picked sessions use
   function topStoresHTML() {
-    const ctxs = MM.contexts();
-    const used = new Set(ctxs.flatMap(c => c.st));
-    const usersOf = keys => MM.whoText(ctxs.filter(c => c.st.some(s => keys.includes(s))).map(c => c.name));
-    const T = D.topStores;
+    const {ctxs, cover} = MM.syncCompute();
     let h = '';
-    const acct = T.account.items.filter(([k]) => used.has(k));
-    if (acct.length) h += '<div class="store t-acct" id="store-account"><div class="st">' + esc(T.account.title) + ': '
-      + acct.map(a => esc(a[1])).join(' · ') + '</div><div class="ss">Used by ' + esc(usersOf(T.account.items.map(a => a[0]))) + '</div></div>';
-    if (T.project.stores.some(k => used.has(k))) {
-      const classic = MM.picked('ch_project') || MM.picked('cw_remote_project');
-      h += '<div class="store t-plum" id="store-project"><div class="st">' + esc(T.project.title) + ': ' + esc(T.project.text) + '</div>'
-        + '<div class="ss">' + esc(T.project.base) + (classic ? '; ' + esc(T.project.classic) : '') + '. Used by '
-        + esc(usersOf(T.project.stores)) + '</div></div>';
-    }
-    return h ? '<div class="tops">' + h + '</div>' : '';
+    Object.entries(D.topStores).forEach(([gid, T]) => {
+      const ids = Object.keys(D.stores).filter(id => D.stores[id].top === gid && cover.has(id));
+      if (!ids.length) return;
+      // stores used by the same sessions share a line, so no line credits a session with a store it does not use
+      const lines = new Map();
+      ids.forEach(id => {
+        const who = cover.get(id), key = who.map(c => c.id).join(' ');
+        if (!lines.has(key)) lines.set(key, {who, ids: []});
+        lines.get(key).ids.push(id);
+      });
+      h += '<div class="store t-' + T.tint + '" id="store-' + gid + '"><div class="st">' + esc(T.title) + '</div>'
+        + [...lines.values()].map(l => '<div class="sl"><span class="sn">' + l.ids.map(id => '<span data-store="' + esc(id) + '">' + esc(D.stores[id].topLabel) + '</span>').join(' · ')
+          + '</span> <span class="ss">Used by ' + esc(MM.whoText(l.who.map(c => c.name))) + '</span></div>').join('') + '</div>';
+    });
+  return h ? '<div class="tops">' + h + '</div>' : '';
   }
 
   // contiguous runs of RC columns, so a band never spans a column nobody checked a session in
@@ -143,16 +155,18 @@
     return h + '</div>';
   }
 
-  function legendHTML() {
+  function legendHTML(cols) {
     const f = D.footnotes.agents;
+    const kindsShown = new Set(cols.flatMap(c => MM.placements(c).map(x => MM.chipKind(c, x.p))));
     return '<div class="legend" aria-label="Legend">'
       + '<span class="li"><span class="chip seen sample" aria-hidden="true">chip</span>seen in a real session</span>'
       + '<span class="li"><span class="chip doc sample" aria-hidden="true">chip</span>documented, not seen yet</span>'
-      + (S.setup ? '<span class="li"><span class="chip setup sample" aria-hidden="true"><span class="g">⚙</span> chip</span>only because of your setup</span>' : '')
+      + (kindsShown.has('mixed') ? '<span class="li"><span class="chip mixed sample" aria-hidden="true">chip</span>seen in some of these sessions, documented for the rest</span>' : '')
+      + (S.setup ? '<span class="li"><span class="chip setup sample" aria-hidden="true"><span class="g">⚙</span> chip</span>only with the example setup</span>' : '')
       + '<span class="li"><span class="chip seen dim sample" aria-hidden="true">chip</span>faded: not reached by the sessions you picked</span>'
-      + '<span class="li"><span class="g" aria-hidden="true">✎</span> the session also writes it; no mark: only read</span>'
+      + '<span class="li"><span class="g" aria-hidden="true">✎</span> a session also writes it; no mark: only read</span>'
       + '<span class="li"><span class="newtag">NEW</span> new on the map in December 2026</span></div>'
-      + '<div class="foot"><p>Lines join a column to the stores its sessions use. Chips draw no arrows. Tap a chip to see which of your sessions it reaches and what backs it.</p>'
+      + '<div class="foot"><p>Select a chip to see which of your sessions it reaches and what backs it. “Seen” means seen in the author’s own sessions; the Notes below say how.</p>'
       + '<p id="agents-footnote">* ' + esc(f.text) + (S.setup ? ' ' + esc(f.setupText) : '') + '</p></div>';
   }
 
@@ -166,7 +180,7 @@
       const keep = focusKey ? (focusKey.dataset.target || 'add:' + focusKey.dataset.card) : null;
       el.innerHTML = topStoresHTML()
         + (cols.length ? (narrow ? stackHTML(cols) : gridHTML(cols)) : '<p class="nochips">None of your picks has a column of its own yet.</p>')
-        + legendHTML();
+        + legendHTML(cols);
       el.dataset.layout = narrow ? 'stack' : 'grid';
       if (keep) {
         const again = keep.startsWith('add:') ? el.querySelector('[data-card="' + CSS.escape(keep.slice(4)) + '"]')

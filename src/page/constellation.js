@@ -24,7 +24,7 @@
   function readColors() {
     C = {ink: css('--ink'), paper: css('--paper'), muted: css('--muted'), seen: css('--seen'), doc: css('--doc'),
       setup: css('--setup'), line: css('--line2')};
-    ['acct', 'plum', 'web', 'wsl', 'win', 'mac', 'amber'].forEach(t => { C[t] = css('--' + t); });
+    ['acct', 'plum', 'duet', 'web', 'wsl', 'win', 'mac', 'amber'].forEach(t => { C[t] = css('--' + t); });
   }
   function hexA(hex, a) {
     const h = hex.replace('#', '');
@@ -426,7 +426,7 @@
         + '<ul>' + ls.map(l => '<li data-link="' + esc(l.id) + '" data-store="' + esc(l.node) + '"><button type="button" class="clink k-' + l.kind
           + '" data-target="node|' + esc(l.node) + '">' + GL(esc((l.kind === 'setup' ? '⚙ ' : '') + MM.nodeLabel(l.chip, l.home, S.full))) + '</button> '
           + '<span class="modes">' + (l.writes ? 'reads and writes' : 'reads') + ' · ' + esc(MM.BAND[l.band].label.toLowerCase())
-          + ' · ' + MM.EV_WORDS[l.ev] + (l.r && l.r.listNote ? ' · ' + esc(l.r.listNote) : '') + (l.kind === 'setup' ? ' · your setup' : '') + '</span></li>').join('') + '</ul></li>';
+          + ' · ' + MM.EV_WORDS[l.ev] + (l.r && l.r.listNote ? ' · ' + esc(l.r.listNote) : '') + (l.kind === 'setup' ? ' · example setup' : '') + '</span></li>').join('') + '</ul></li>';
     }).join('') + '</ul>';
   }
   $('#graph-list-toggle').addEventListener('click', () => {
