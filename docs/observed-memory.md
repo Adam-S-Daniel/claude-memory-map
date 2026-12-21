@@ -13,12 +13,12 @@ asks no model and sends nothing anywhere.
 
 | Input | Shape | What it gives |
 |---|---|---|
-| Claude Code transcripts | `<root>/**/*.jsonl`, one root per side (`wsl`, `windows`, `linux`, `macos`, `desktop-app`) | the `entrypoint`, the version, `instructions` attachments (each file the harness loaded, with its type: User, Project, AutoMem, Local), `nested_memory`, `skill_listing` and hook attachments, tool calls, compaction and Remote Control records |
+| Claude Code transcripts | `<root>/**/*.jsonl`, one root per side (`wsl`, `windows`, `linux`, `macos`, `desktop-app`) | the `entrypoint`, the version, `instructions` attachments (each file the harness loaded, with its type: User, Project, AutoMem, Local), `nested_memory`, `skill_listing` and hook attachments, the recorded system prompt (`prompt_snapshot`), tool calls with their results, compaction and Remote Control records |
 | A compact extract of cloud session logs | `<dir>/**/<session id>.jsonl[.gz]`, one event per line with a kind `k`: `u` user text, `t` tool call, `h` hook, `c` compaction | tool calls, hooks and injected blocks of sessions that ran in the cloud |
 | The account's cloud session list | one JSON object per line: `id`, `origin_kind`, `environment_kind`, `tags`, `cc_version`, `created_at`, and when present `f.cfg.memory_mode` and `f.chat_project_id` | the surface and the runtime of each cloud session, and the memory features the product switched on for it (tags such as `config:post-turn-memory`). A listed session with no extract still counts, flagged `no_event_extract` |
-| Cloud session transcripts from the sessions API | `<dir>/<session id>.jsonl`, the session's `teleport-events` payloads, as [`scripts/fetch_cloud_sessions.py`](../scripts/fetch_cloud_sessions.py) writes them; for a session that endpoint does not serve, its `events` payloads after an `events-fallback` marker line | the same records as a local transcript (`instructions` attachments included), classified by the session list; merged with the compact extract's record of the same session. A fallback transcript has no attachment or hook records and is flagged `events_fallback`; its start-up `init` event gives the working folder, flagged `no_start_folder` when empty, and a `git clone` outside that folder is flagged `repo_clone_outside_start_folder` |
-| The Claude desktop app's data folder | `local-agent-mode-sessions/**/local_<id>.json` (Cowork) and `claude-code-sessions/**/local_<id>.json` (desktop Code), one metadata file per session | for Cowork, the system prompt the session ran with: whether it carried user preferences, chat memory or a style, the memory rules, and a selected chat Project; for desktop Code, a scheduled task and Remote Control. Each file is folded into the transcript of the same session |
-| An extracted claude.ai data export | the folder holding `conversations.json`, `memories/`, `projects/` and `claude_code_cloud/` (each `claude_code_cloud-NNN.zip` extracted into its own folder, as every part names its file `channel_session_transcripts.json`) | each chat: the blocks injected into it (`injection_source`, such as the chat memory snapshot) and its memory, past-chat search and project-knowledge tool calls; the account's stored memory, chat projects and Projects settings, as flags only; the tool calls of Projects sessions, folded into the cloud session of the same id |
+| Cloud session transcripts from the sessions API | `<dir>/<session id>.jsonl` as [`scripts/fetch_cloud_sessions.py`](../scripts/fetch_cloud_sessions.py) writes them: a layout marker, then up to three sections, each behind its own marker line: the session's main thread, its subagents' threads, and its event stream | the same records as a local transcript (`instructions` attachments and the recorded system prompt included), classified by the session list. The main thread and the event stream make the session's record; the subagents' threads make a second record on surface `subagent` and the same side, so what a subagent loaded is never reported as what the session loaded. A session with no main-thread section is flagged `no_main_transcript`; a session the API did not serve is flagged `transcript_unserved`. The event stream's start-up `init` event gives the working folder (flagged `no_start_folder` when empty) and the memory folders the product set; a `git clone` outside the working folder is flagged `repo_clone_outside_start_folder` |
+| The Claude desktop app's data folder | `local-agent-mode-sessions/**/local_<id>.json` (Cowork) and `claude-code-sessions/**/local_<id>.json` (desktop Code), one metadata file per session | for Cowork, the prompt text stored for the session and a selected chat Project; the memory rules template stored there is a flag (`cowork_memory_template_stored`), not a load, because only a recorded prompt shows what a session was sent. For desktop Code: a scheduled task, a session started from another device (`remote_control_spawn`) or steered from one (`steered_by_remote_client`), a session the app ran on another host (`desktop_app_remote_host`), and a CLI session the app adopted. Each file is folded into the transcript of the same session and never makes a session of its own |
+| An extracted claude.ai data export | the folder holding `conversations.json`, `memories/`, `projects/` and `claude_code_cloud/` (each `claude_code_cloud-NNN.zip` extracted into its own folder, as every part names its file `channel_session_transcripts.json`) | each chat: the blocks injected into it (`injection_source`, such as the chat memory snapshot) and its memory, past-chat search and project-knowledge tool calls; the account's stored memory, chat projects and Projects settings, as flags only; the tool calls of Projects sessions, used only for a session that has no other record, because the export does not tell a subagent's call from the session's own (`thread_kind_unknown`) |
 
 ### Fetching the cloud sessions, and the weekly refresh
 
@@ -33,19 +33,25 @@ reads the existing Claude Code login and never refreshes it, fetches only
 sessions that changed since its last run (at most `--max-sessions` a run),
 waits out an HTTP 429 and prints one status line with no count or id.
 
-Sessions on the `ccs` runtime (Claude Duet's threads and routines) answer the
-`teleport-events` endpoint with 403, or with no events at all. For those, and
-for any other session that does either, the fetch reads
-`v1/code/sessions/<id>/events` instead and starts the saved transcript with a
-marker line, `{"source": "events-fallback", "type": "fetch_source"}`. That
-endpoint carries the conversation and the start-up `init` event but no
-attachment or hook records, so in such a transcript a load seen only through
-an attachment (CLAUDE.md, the skills listing, a SessionStart hook) is missing
-from the record, not shown to be absent. A session that neither endpoint
-serves (no events, or an HTTP error) is not marked fetched: it goes in
-`empty.json` at its `updated_at`, and later runs try it again only after every
-session not yet tried, so one left over does not make a run `partial`. They
-are counted by HTTP status on stderr, never in the status line.
+For each session it asks for three streams and saves each in its own section
+of the session's file, after a first line that names the layout
+(`{"type": "fetch_layout", "version": 2}`):
+
+| Section | Request | Holds |
+|---|---|---|
+| `teleport-events` | `v1/code/sessions/<id>/teleport-events` | the session's own thread, in the Claude Code transcript shape: attachments (the files loaded, hooks, the recorded system prompt), tool calls and results |
+| `teleport-events-subagents` | the same endpoint with `subagents=true` | the threads of the subagents the session started; every record in it is a sidechain record |
+| `events` | `v1/code/sessions/<id>/events` | the SDK event stream: the start-up `init` event, hook responses, memory recall |
+
+The first version of this script asked only for the second form, so every load
+it reported for a cloud session was a subagent's. A file saved in an older
+layout is fetched again. A session that none of the three requests serves (no
+events, or an HTTP error) is not marked fetched: it goes in `empty.json` at
+its `updated_at`, and later runs try it again only after every session not yet
+tried, so one left over does not make a run `partial`. They are counted by
+HTTP status on stderr, never in the status line. Many sessions that ran on a
+device through Remote Control have no main-thread section: their transcript is
+on the device, not in the cloud.
 
 It lists sessions with the four queries ai-usage-dashboard makes (the default
 listing leaves out Projects, Cowork and routine sessions) and keeps the rows of
@@ -89,9 +95,32 @@ The surface rules are vendored from the usage dashboard's collector
 
 Each store is seen in up to three ways:
 
-- **loaded**: the harness injected it (an `instructions` attachment, a hook, a wrapped block in a user turn);
-- **read**: a tool call in the session read it;
-- **wrote**: a tool call in the session wrote it.
+- **loaded**: the harness injected it. The evidence is a record the harness
+  wrote: an `instructions` attachment (each file with its type), a hook's
+  output that is not empty, a recorded system prompt that holds a whole element
+  with a body, a context section, a recalled memory, or a block in a user turn
+  that carries the harness's nonce. A tag without its nonce is a quotation and
+  does not count.
+- **read**: a tool call in the session named it as its target and did not fail;
+- **wrote**: a tool call in the session wrote to it and did not fail.
+
+A read or a write is counted from what a call targets (a file path, a path
+word of a shell command outside heredocs and quoted text, a memory tool's own
+argument), never from text the call carries. Four more rules keep a mention
+from passing as an access:
+
+- A call whose result says it failed is not counted, and when any result
+  reports a store's own folder missing, no call of that session reached it.
+- A shell command that throws its error messages away (`2>/dev/null`) or only
+  tests that a path exists cannot show a failure. It counts when it is the
+  whole command, names one file and printed something, or when another call
+  or the harness shows the store is there; otherwise the session is flagged
+  `path_probe_unverified`.
+- The auto memory folder is the documented one under the home folder, or one
+  the session's own `instructions` record types `AutoMem`. Another folder with
+  "memory" in its name is not one.
+- A session moved here from another machine keeps that machine's records.
+  They are dropped and the session is flagged `moved_session_earlier_phase`.
 
 ## How to run it
 
@@ -184,28 +213,55 @@ shows it. Edges backed this way:
   (`no_start_folder`) and cloned repositories outside it
   (`repo_clone_outside_start_folder`). Its start-up records carry a skills
   listing, so the attachment stream is there, and it read a project CLAUDE.md
-  only with a tool. See the Duet findings below for what this rests on.
+  only with a tool. This holds for a repository's CLAUDE.md on both runtimes.
+  It does not hold for a user-level CLAUDE.md in a sandbox: see the Duet
+  findings below.
 
 ## Findings from the first real run
 
+Revised on 2026-12-21 by an audit of every claim against the raw records; the
+audit's own notes, question by question, are in
+[`docs/audits/2026-12-21-real-data-audit.md`](audits/2026-12-21-real-data-audit.md).
+Two things changed what this page says. The cloud transcripts fetched before
+the audit held only subagent threads, so every earlier "loaded" for a cloud
+session was a subagent's; and the collector counted a path named in text as an
+access. Both are fixed, and the statements below are checked against the
+records themselves, not only against the collector.
+
 Every statement below is marked **observed** or **inferred**. "Not observed" is
 not "does not happen": see the limits at the end. "Not visible" means the
-transcripts cannot show it. Each observed statement holds for at least one
-session of the group named. The sides are `wsl`, `windows` and `desktop-app` for
-devices, `cloud-sandbox` for the session list's `anthropic_cloud` runtime,
-`remote-control-device` for `bridge`, and `cloud-ccs` for a third runtime kind the
-list calls `ccs`. `duet` is every Duet-labeled session but the owner's own Duet
-chat, which is `duet-own-chat` (the session list tags it
-`config:aibo-owners-own-chat`). `claude-ai` is a conversation from the claude.ai export
-(`claude-ai-chat`, or `claude-ai-task` when it ran with the agent harness), and
-`claude-ai-account` on side `export` is the account's stored data, as flags.
-`projects-unlisted` is a Projects session from the export that is not in the
-session list. `project-session-on-device` is a local transcript whose records
-carry `projectsSession: true`. That covers a session started on the computer from a project
-over Remote Control (its system prompt says so, and the first messages are relay
-and wake envelopes). The prompt says "project conversation" generically, so the
-transcript does not say whether the project's conversation or one of its threads
-started it; the surface stands for both. `entrypoint:sdk-cli` is the CLI run by a script.
+records cannot show it. Each observed statement holds for at least one session
+of the group named.
+
+The sides are `wsl`, `windows` and `desktop-app` for devices, `cloud-sandbox`
+for the session list's `anthropic_cloud` runtime, `remote-control-device` for
+`bridge` (a session that ran on a device and that the cloud lists), and
+`cloud-ccs` for a third runtime kind the list calls `ccs`. The surfaces:
+
+- `duet` is every Duet-labeled session but the owner's own Duet chat, which is
+  `duet-own-chat` (the session list tags it `config:aibo-owners-own-chat`).
+- `claude-ai` is a conversation from the claude.ai export (`claude-ai-chat`, or
+  `claude-ai-task` when it ran with the agent harness), and `claude-ai-account`
+  on side `export` is the account's stored data, as flags.
+- `subagent` is a subagent's own thread. On a cloud side it comes from the
+  subagent section of a cloud transcript and is kept apart from the session
+  that started it.
+- `project-session-on-device` is a Claude Code session on the computer that a
+  project started. The product marks newer ones (`projectsSession: true`).
+  Older ones carry no mark and are told by their own records: the recorded
+  system prompt says the session was started over Remote Control from a
+  project conversation, or carries the project's memory section, or the very
+  first prompt is the project's wake or relay envelope (flag
+  `project_session_unmarked`). Before the audit these older sessions were
+  counted as scripted CLI sessions in WSL and as desktop Code sessions on
+  Windows. Two kinds share the surface: a Remote Control session started from
+  a project's conversation, and a project thread run on the device.
+- `entrypoint:sdk-cli` is the CLI run by a script. `desktop-code` on side
+  `wsl` is a session the desktop app ran inside WSL (flag
+  `desktop_app_remote_host`), not a session steered through Remote Control.
+- `cloud-other` on `cloud-sandbox` is sessions that other sessions created,
+  and one or two started by a script; on `remote-control-device` it is
+  sessions with no origin label.
 
 ### Surface by store
 
@@ -218,47 +274,51 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 ```
 
 <!-- observed-table:start -->
-| Surface | Side | User CLAUDE.md | Project CLAUDE.md | Project AGENTS.md | Auto memory index | Auto memory files | Nested CLAUDE.md | SessionStart hook | Hook names CLAUDE.md | Skills listing | Session-context block | Project instructions block | Project-memory block | Project memory tool | Memory tool /channel_private/ | Memory tool /account/ | Project files | Team memory folder | Chat memory snapshot | Chat memory files | Past-chat search | Chat project knowledge |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| claude-ai-account | export | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| claude-ai-chat | claude-ai | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | L | R W | R | R |
-| claude-ai-task | claude-ai | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | L | R W | R | · |
-| cli | windows | L | L | L R W | L | R | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| cli | wsl | L W | L R W | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
-| cloud-from-cli | cloud-sandbox | · | · | R | · | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-cli | remote-control-device | · | R | R W | · | R W | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
-| cloud-from-desktop | cloud-sandbox | · | R W | R W | · | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-desktop | remote-control-device | L | · | R | L | · | L | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-ios | cloud-sandbox | L | L R W | L R W | · | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-ios | cloud-unknown | · | W | R W | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-ios | remote-control-device | L | · | W | L | R | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-web | cloud-sandbox | · | R W | R W | · | R | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-web | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-web | remote-control-device | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-other | cloud-sandbox | L | L | L R W | · | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-other | remote-control-device | L W | R W | R W | L | R W | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| cowork | desktop-app | L | · | · | · | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| cowork-remote | cloud-sandbox | · | · | R | · | · | L | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| desktop-code | windows | L | L | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
-| desktop-code | wsl | L | · | · | L | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| duet | cloud-ccs | R | R | R | · | · | · | · | · | L | L | L | L | R | R W | R W | R W | · | · | · | · | · |
-| duet | cloud-sandbox | · | R | R | · | · | · | L | L | · | L | L | · | R W | R W | · | R W | R W | · | · | · | · |
-| duet-own-chat | cloud-ccs | · | · | · | · | · | · | · | · | · | L | L | L | R W | R W | R | R W | · | · | · | · | · |
-| duet-own-chat | cloud-sandbox | · | · | · | · | · | · | L | L | · | L | L | · | R W | · | · | R | · | · | · | · | · |
-| entrypoint:sdk-cli | windows | L | L | L | L | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| entrypoint:sdk-cli | wsl | L | L R | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
-| no-entrypoint | windows | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| no-entrypoint | wsl | L | · | · | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| project-coordinator | cloud-ccs | · | · | · | · | · | · | · | · | L | L | L | L | R W | R W | · | R W | · | · | · | · | · |
-| project-coordinator | cloud-sandbox | · | · | · | · | · | · | L | · | L | L | · | · | R W | · | · | R | R W | · | · | · | · |
-| project-session-on-device | windows | L | · | R W | L | R W | L | L | L | L | · | · | · | · | · | · | R | · | · | · | · | · |
-| project-session-on-device | wsl | L | · | R W | L | R W | L | L | L | L | · | · | · | · | · | · | R W | R W | · | · | · | · |
-| project-thread | cloud-ccs | R | · | · | · | · | · | · | · | L | L | L | L | · | R W | · | R W | R | · | · | · | · |
-| project-thread | cloud-sandbox | L | L | L R W | · | R W | L | L | L | L | L | L | L | · | R W | · | R W | R W | · | · | · | · |
-| routine | cloud-sandbox | L | L | L R | · | · | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| subagent | desktop-app | · | · | · | · | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · |
-| subagent | windows | L | L R W | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
-| subagent | wsl | L | L R | L R W | L | R W | L | · | · | L | · | · | · | · | · | · | R | · | · | · | · | · |
+| Surface | Side | User CLAUDE.md | User AGENTS.md | Project CLAUDE.md | Project AGENTS.md | Auto memory index | Auto memory files | Nested CLAUDE.md | SessionStart hook | Hook names CLAUDE.md | Skills listing | Instructions for Claude in prompt | Account memory section in prompt | Session-context block | Project instructions block | Project-memory block | Project memory recalled | Project memory tool | Memory tool /channel_private/ | Memory tool /account/ | Project files | Team memory folder | Chat memory snapshot | Chat memory files | Past-chat search | Chat project knowledge | Recent-chat tool |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| claude-ai-account | export | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| claude-ai-chat | claude-ai | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | L | R W | R | R | · |
+| claude-ai-task | claude-ai | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | L | R W | R | · | · |
+| cli | windows | L R | · | L | L R W | L | · | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cli | wsl | L R W | L R | L R W | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-cli | cloud-sandbox | · | · | · | R | · | · | · | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-cli | remote-control-device | L R | R | R W | R W | L | R W | · | L | L | L | · | · | · | · | · | · | · | · | · | R | · | · | · | · | · | · |
+| cloud-from-desktop | cloud-sandbox | L | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-desktop | remote-control-device | L R | · | · | R | L | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | cloud-sandbox | L | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | cloud-unknown | · | · | R W | R W | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | remote-control-device | L R | L R | W | R | L | R | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-web | cloud-sandbox | L R W | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-web | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-web | remote-control-device | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-other | cloud-sandbox | L R W | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-other | remote-control-device | L R W | · | R W | R W | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cowork | desktop-app | L | · | · | · | · | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cowork-remote | cloud-sandbox | · | · | · | · | · | · | L | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| desktop-code | windows | L R | · | L R | L R W | L | R W | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| desktop-code | wsl | L | · | · | · | L | · | · | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| duet | cloud-ccs | R | · | R | R W | · | · | · | · | · | L | L | L | L | L | L | L | · | R W | R W | R W | · | · | · | · | · | R |
+| duet | cloud-sandbox | R | · | R | R W | · | · | · | L | L | L | L | L | L | L | L | L | R W | R W | · | R W | L R W | · | · | · | · | R |
+| duet-own-chat | cloud-ccs | R | · | · | R | · | · | · | · | · | L | L | L | L | L | L | · | R W | R W | R | R W | · | · | · | · | · | · |
+| duet-own-chat | cloud-sandbox | L | · | · | · | · | · | · | L | L | L | L | L | L | L | · | · | R W | · | · | R | L | · | · | · | · | · |
+| entrypoint:sdk-cli | windows | L | · | L | L | L | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| entrypoint:sdk-cli | wsl | L R | L R | L R W | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| no-entrypoint | windows | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| no-entrypoint | wsl | L | L | · | R | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| project-coordinator | cloud-ccs | · | · | · | · | · | · | · | · | · | L | L | · | L | L | L | L | R W | R W | · | R W | · | · | · | · | · | · |
+| project-coordinator | cloud-sandbox | L | · | · | · | · | · | · | L | L | L | L | · | L | · | · | L | R W | · | · | · | L | · | · | · | · | · |
+| project-session-on-device | windows | L | · | R | R W | L | R W | L | L | L | L | · | · | · | L | · | · | · | · | · | R | · | · | · | · | · | · |
+| project-session-on-device | wsl | L R | R | R | R W | L | R W | L | L | L | L | · | · | · | L | L | · | · | · | · | R | · | · | · | · | · | · |
+| project-thread | cloud-ccs | L R | · | L | L R | · | · | · | L | L | L | L | · | L | L | L | L | · | R W | · | R W | R | · | · | · | · | · |
+| project-thread | cloud-sandbox | L R | · | L R W | L R W | · | · | L | L | L | L | L | · | L | L | L | L | · | R W | · | R W | L R W | · | · | · | · | · |
+| routine | cloud-sandbox | L R | · | L R | L R W | · | · | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| subagent | cloud-ccs | R | · | · | R | · | · | · | · | · | L | · | · | · | · | · | · | · | R | · | R W | · | · | · | · | · | · |
+| subagent | cloud-sandbox | L R W | · | L R W | L R W | · | · | L | L | · | L | · | L | · | · | · | · | · | R | · | R W | R | · | · | · | · | · |
+| subagent | cloud-unknown | · | · | R | R | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| subagent | desktop-app | · | · | · | · | · | · | · | · | · | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| subagent | remote-control-device | L R | L | R | R W | L | · | L | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| subagent | windows | L | · | L R W | L R W | L | R | L | · | · | L | · | · | · | · | · | · | · | · | · | R | · | · | · | · | · | · |
+| subagent | wsl | L R | L R W | L R W | L R W | L | R | L | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 <!-- observed-table:end -->
 
 ### Where the data contradicts or extends the documented model
@@ -271,20 +331,30 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
 2. **The model has no Claude Duet sessions.** Observed: Duet-labeled sessions
    with a transcript, on two runtimes (`ccs` and sandbox), and Duet's own chat
    as its own group. Not observed: a Duet-labeled session without a Projects tag.
-3. **The model has no subagent surface.** Observed: subagent transcripts on WSL,
-   Windows and the desktop app. On WSL and Windows they loaded the user CLAUDE.md
-   and the auto memory index, so a subagent inherits both. Observed: subagents
-   wrote auto memory files on both.
+3. **The model has no subagent surface.** Observed: subagent threads on WSL,
+   Windows, the desktop app and every cloud side. On WSL and Windows a
+   subagent's own `instructions` record lists the user CLAUDE.md, the project
+   files and the auto memory index, so a subagent is handed them itself.
+   Observed: subagents read auto memory files. Not observed: a subagent writing
+   one. (The earlier "wrote" was writes to other folders with "memory" in
+   their name.) Not observed: Instructions for Claude in any subagent's
+   recorded prompt, or a hook record in a local subagent's thread.
 4. **The model has no routine or phone surface.** Observed: routine sessions, and
    cloud sessions started from iOS.
-5. **`code_web` is modeled as touching only the repo's CLAUDE.md.** Observed: a
-   SessionStart hook injected context in cloud sandboxes for sessions started from
-   iOS, the web, the desktop app and other origins, and in those groups the hook's
-   output names a CLAUDE.md. A cloud sandbox can therefore hold a user-level
-   CLAUDE.md that a hook or setup script put there. The model has no such store.
+5. **`code_web` is modeled as touching only the repo's CLAUDE.md.** Observed in
+   the main thread of cloud sandbox sessions started from iOS, the web, the
+   desktop app and by other sessions: an `instructions` record that lists a
+   user-level CLAUDE.md beside the repository's CLAUDE.md and AGENTS.md, a
+   SessionStart hook whose output names a CLAUDE.md, and Instructions for
+   Claude in the recorded system prompt. The user-level file is there because
+   the account's own start-up hook writes it into the sandbox.
 6. **Remote Control is modeled as one edge** (the desktop app driving a CLI in
-   WSL). Observed: a Remote Control record in WSL CLI, Windows CLI, scripted CLI
-   and desktop Code sessions. Observed: sessions on the `bridge` runtime, started
+   WSL). Observed: a Remote Control record in WSL CLI, Windows CLI, scripted
+   CLI and desktop Code sessions. That record says Remote Control was
+   connected, not that anyone steered the session. Steering is in the desktop
+   app's own session files: observed there for desktop Code sessions and for
+   project sessions on Windows (`steered_by_remote_client`,
+   `remote_control_spawn`). Observed: sessions on the `bridge` runtime, started
    from the CLI, from iOS, from the desktop app and with no origin label.
 7. **Project CLAUDE.md and AGENTS.md load together, not one or the other.**
    Observed: in every group where one of them was loaded, the other was loaded
@@ -294,116 +364,182 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
    The map's "AGENTS.md when there is no CLAUDE.md" stays right for a repository
    whose CLAUDE.md does not import it ("By default, Claude reads AGENTS.md only
    when you have no CLAUDE.md in your working directory or above it"). Both
-   sentences are tracked in `data/sources.json`.
-8. **Mechanisms the model lacks**, all observed as their own attachment or block:
-   the skills listing, SessionStart hook context, nested CLAUDE.md loaded when a
-   file under a folder is touched, and MCP server instructions.
+   sentences are tracked in `data/sources.json`. Observed on WSL: a user-level
+   AGENTS.md loaded the same way, through an import in the user CLAUDE.md.
+8. **Mechanisms the model lacks**, all observed as their own record: the skills
+   listing, SessionStart hook context, other hooks that add context (on prompt
+   submit and after a tool call), nested CLAUDE.md loaded when a file under a
+   folder is touched, MCP server instructions, memory recalled into a turn,
+   and the instruction files sent again after compaction.
 9. **A team memory folder in the sandbox** (a `memory/team/` folder under the
-   sandbox's temporary directory). Observed: read and written in cloud project
-   threads, read and written in cloud coordinator sessions, read in cloud Duet
-   sessions, and written in project sessions on WSL. It is in no table of the
-   model. Not visible: whether the product or the account's own instructions set
-   this path, who else reads it and how long it lives.
-10. **User preferences reach Cowork.** Observed: Cowork's own session file holds
-    the system prompt it ran with, and that prompt carried a non-empty user
-    preferences block and file-based memory rules (a memory folder with a
-    `MEMORY.md` index). Not observed: a chat memory (`userMemories`) block in any
-    Cowork prompt, a `user_memory` block anywhere, or a `.claude/rules` file
-    loaded. Inferred: outside Cowork, preferences and chat memory travel in a
-    system prompt that no file on the laptop records, so "not observed" there is
-    a limit of the evidence.
+   sandbox's temporary directory). Observed: the product sets it. The start-up
+   event of project threads, coordinators and Duet sessions in a sandbox names
+   it, and their recorded prompt has a section for it. Observed: read and
+   written in the main thread of project threads in a sandbox and of Duet
+   sandbox sessions; its index sent at start to coordinators and to Duet's own
+   chat in a sandbox. Not observed on a device: the folder is not there, and
+   no project session on a device reached it. Inferred: it is the project's memory as
+   files, the same notes the memory tool reaches as `/channel_private/` (the
+   same note names in both, and the prompt section calls it shared with the
+   project).
+10. **Instructions for Claude reach far more than Cowork.** Observed: a
+    `<user_preferences>` element with a body in every recorded main-thread
+    system prompt of Cowork, remote Cowork, cloud Code sandbox sessions
+    (iOS, web, desktop, other), project threads, coordinators, Duet and
+    Duet's own chat. Not observed: in any routine's recorded prompt, in a
+    session run on a device (local or through Remote Control), or in a
+    subagent's prompt. Observed: an account memory section (`<user_memory>`)
+    in the recorded prompt of Cowork, remote Cowork, Duet's own chat and a
+    few of Duet's other sessions; project threads and coordinators have a
+    project memory section in its place.
 11. **The session list names memory features per session.** Observed, as tags
     on the session list: post-turn memory in Duet, Duet's own chat and remote
     Cowork sessions; memory path prefixes and a memory MCP server in Duet,
     project threads and coordinators; routine fires that read recent
-    conversation, account data, channel data and shared notes in Duet. Observed:
-    remote Cowork sessions with memory mode enabled and with a linked chat
-    Project. The model has none of these.
+    conversation, account data, channel data and shared notes in Duet. These
+    are tag names only: the list holds no prefix and no setting behind a tag.
+    Observed: remote Cowork sessions with memory mode enabled and with a linked
+    chat Project. The model has none of these.
 
 ### (i) The new Projects system
 
-- **Coordinator.** Observed: a session-context block in both runtimes. A
-  project-memory block was handed to coordinators on `ccs` only. Observed: both
-  read and wrote project memory with a tool. Inferred: the coordinator is the
-  main writer of project memory.
-- **Threads.** Observed: a session-context block, a project-instructions block and
-  a project-memory block; reads and writes of project files and of the memory
-  tool's `/channel_private/` folder; wake envelopes and coordinator relays. A
-  SessionStart hook ran in some threads. Inferred: a thread may run with no
-  repository hook, so repo-delivered guidance may not reach it. Presence alone
-  cannot show how many threads lack the hook.
-- **Project memory.** Observed as three things: a block handed to the session, a
-  read and update tool, and the memory tool's `/channel_private/` folder. Not
-  observed: a `/channel_public/` call.
-- **Account memory.** Observed only in Duet-labeled sessions on `ccs`: the memory
-  tool's `/account/` folder was read and written.
-- **Project files.** Observed read and written by threads, coordinators and Duet
-  sessions, and read by project sessions on a device.
+- **Coordinator.** Observed on both runtimes: Instructions for Claude and a
+  project memory section in the recorded prompt, a session-context block,
+  project memory recalled into a turn, and reads and writes of project memory
+  with the project's own tool. On `ccs` also a project-memory block, the
+  memory tool's `/channel_private/` folder and project files. Not observed on
+  `ccs`: a CLAUDE.md of any kind, a SessionStart hook or a working folder. In
+  a sandbox the team memory folder's index was sent at start; the project
+  file reads counted there before the audit were made by its subagents.
+- **Threads.** Observed in a sandbox: an `instructions` record with a
+  user-level CLAUDE.md and the repository's CLAUDE.md and AGENTS.md, nested
+  CLAUDE.md later, a SessionStart hook, Instructions for Claude in the prompt,
+  a session-context block, a project-instructions block, a project-memory
+  block, memory recalled into a turn, reads and writes of project files, of
+  the memory tool's `/channel_private/` folder and of the team memory folder,
+  wake envelopes and coordinator relays. Project instructions also arrive as
+  a record of their own (`projects_instructions`).
+- **Project memory.** Observed as five things: a section of the system prompt,
+  a block handed to the session, notes recalled into a turn, a read and update
+  tool, and files (the memory tool's `/channel_private/` folder and, in a
+  sandbox, the team memory folder). Not observed: a `/channel_public/` call.
+- **Account memory.** Observed: Duet on `ccs` read and wrote the memory tool's
+  `/account/` folder, and Duet's own chat read it. Cowork sessions read
+  account memory with an unscoped memory tool, and remote Cowork sessions
+  wrote it.
+- **Project files.** Observed read and written by threads and Duet sessions,
+  and by coordinators on `ccs`. On a device the project files folder is not
+  there: project sessions on a device read project files only through the
+  project's own tool.
 - **Project sessions on a device.** Observed: they loaded the device's user
-  CLAUDE.md and auto memory index and ran its SessionStart hook. Not observed: a
-  project CLAUDE.md loaded at start. Observed: a nested CLAUDE.md loaded later.
-  So a project thread on a device reads that device's memory, and a thread in a
-  sandbox does not.
+  CLAUDE.md and auto memory index and ran its SessionStart hook. Not observed:
+  a project CLAUDE.md loaded at start (they do not start in a repository).
+  Observed: a nested CLAUDE.md loaded later, auto memory files read and
+  written, and a project-instructions block in a user turn. Not observed:
+  Instructions for Claude, or any call that reached the team memory folder.
+  So a project session on a device reads and writes that device's memory, and
+  a thread in a sandbox does not.
 
 ### (ii) Claude Duet
 
 - Observed: Duet-labeled sessions on two runtimes, all also tagged as Projects
   sessions, and Duet's own chat (the owner's conversation with Duet) as a group
   with a transcript on both runtimes.
-- Observed from the session list: Duet's own chat runs with post-turn memory,
-  and Duet's routine fires read recent conversation and shared notes.
-- Observed: they were handed a project-instructions block, a session-context block,
-  a project-memory block (on `ccs`) and another project's memory block; they read
-  and wrote `/channel_private/` and project files; sandbox Duet sessions read the
-  team memory folder.
+- Observed in their recorded prompts: Instructions for Claude in Duet's
+  sessions and its own chat; the account memory section in its own chat and in
+  a few of its other sessions.
+- Observed: they were handed a project-instructions block, a session-context
+  block, a project-memory block and another project's memory block; they read
+  and wrote `/channel_private/` and project files; sandbox Duet sessions read
+  and wrote the team memory folder.
+- **Scheduled runs read the recent chat with a tool.** Observed: Duet's
+  scheduled runs call a tool that returns the recent messages of the
+  conversation they belong to, as the first step the run's prompt asks for.
+  It is a tool call during the run, not something loaded before it. The
+  session list's tag for it marks the same sessions.
+- **A memory-saved notice.** Observed in Duet, Duet's own chat and a remote
+  Cowork session: a record that tells the person memory was saved, also in
+  sessions whose own calls wrote no memory. Every session with one is tagged
+  for post-turn memory. Inferred: this is the background memory pass the
+  account memory section describes.
 - Inferred: Duet and Projects are one system seen from two apps. The map should
   draw Duet as a surface onto the same project stores, not as a separate set.
-- **No CLAUDE.md or AGENTS.md at start.** Observed on `ccs`: Duet sessions start
-  with an empty working folder (the `init` event's `cwd` is `""`) and clone
-  repositories outside it, under `/home/claude/<repo>`. Claude Code loads a
-  project's CLAUDE.md and AGENTS.md from the working folder and the folders
-  above it, and a nested one only under the working folder, so none reaches a
-  Duet session; it reads one only by opening the file. Observed in the Duet
-  `ccs` sessions whose records include attachments (they carry a skills listing
-  and a session-context block): no `instructions` attachment, the record of
-  each CLAUDE.md the harness loaded, user CLAUDE.md included. Not observed: a
-  SessionStart hook on `ccs`, the hook that writes a user CLAUDE.md in other
-  cloud sessions. Most of Duet's `ccs` transcripts come from the `events`
-  fallback, which has no attachments, so the user CLAUDE.md finding rests on
-  the few that have them.
+- **No repository CLAUDE.md or AGENTS.md at start.** Observed on `ccs`: Duet
+  sessions start with an empty working folder (the `init` event's `cwd` is
+  `""`) and clone repositories outside it. Claude Code loads a project's
+  CLAUDE.md and AGENTS.md from the working folder and the folders above it,
+  so none reaches a Duet session; it reads one only by opening the file.
+  Observed in the main thread of Duet sessions on both runtimes: no
+  `instructions` record lists a repository file.
+- **A user-level CLAUDE.md at start, in a sandbox only.** Observed: Duet's own
+  chat in a sandbox ran the account's SessionStart hook, which writes a
+  user-level CLAUDE.md, and its `instructions` record lists that file. Not
+  observed: the same in Duet's other sessions or on `ccs`, where no
+  SessionStart hook output is recorded. On `ccs` Duet read a user-level
+  CLAUDE.md only with a tool.
 
 ### (iii) The unified Claude app
 
 - Observed: no session in this data carries a label for a unified app. Local
   entrypoints seen: `cli`, `sdk-cli`, `claude-desktop` and none. Cloud origins
-  seen: iOS, web, desktop app, CLI, Projects, and routine triggers.
+  seen: iOS, web, desktop app, CLI, Projects, sessions created by other
+  sessions, and routine triggers.
 - Observed: the desktop app is already three surfaces in one data folder: Code
-  sessions, which load the Windows user CLAUDE.md; Cowork, which loaded a user
-  CLAUDE.md and read a memory tool; and project sessions.
+  sessions, which load the Windows user CLAUDE.md and many of which are
+  scheduled tasks; Cowork; and project sessions.
+- **Cowork on the computer.** Observed in every Cowork session's recorded
+  prompt: Instructions for Claude and the account memory section, in all but
+  one with wording that the session cannot write it. Observed: account memory read with
+  a tool. Not observed: an `instructions` record in a Cowork session, with one
+  exception that is not a product default (a user-level file the account's
+  own hook wrote into one agent's configuration folder). The memory rules
+  template is stored in the session's file; it appears in no recorded prompt,
+  so it is a flag here and not a load.
 - Inferred: the unified app is a client over surfaces that keep separate memory.
   Nothing in the transcripts shows a store that only the unified app reads.
 
 ### (iv) Cloud sessions and the setup-script user CLAUDE.md
 
-- Observed: no cloud group has an `instructions` attachment, and no instruction
-  store was loaded in one. Not visible: a CLAUDE.md loaded at start in a cloud
-  session.
-- Observed: a SessionStart hook ran in cloud sandboxes for sessions started from
-  iOS, the web, the desktop app and other origins, and in routine sessions. Its
-  output names a CLAUDE.md in each of those groups.
-- Observed on devices, where the record exists: the hook names a CLAUDE.md in
-  desktop Code sessions and in project sessions.
-- Inferred: a user-level CLAUDE.md in a cloud sandbox exists only when a hook or
-  setup script writes it, and the map should show it as a store with that source.
+- Observed in the main thread of cloud sandbox sessions (started from iOS, the
+  web, the desktop app and by other sessions), of project threads in a sandbox
+  and of routines: an `instructions` record that lists a user-level CLAUDE.md,
+  the repository's CLAUDE.md and its AGENTS.md.
+- Observed: a SessionStart hook ran in those groups and its output names a
+  CLAUDE.md. Observed: in other sessions the hook ran and printed nothing
+  (`session_start_hook_silent`); that is not a load.
+- Inferred: a user-level CLAUDE.md in a cloud sandbox exists only when a hook
+  or setup script writes it. It is this account's set-up, not a product
+  default, and the map should show it as such.
+- **No auto memory in a sandbox.** Not observed: an auto memory index in any
+  `instructions` record of a sandbox or `ccs` session, or a successful read or
+  write of an auto memory file there. Observed: the start-up event of project
+  threads, coordinators and Duet sessions in a sandbox names an auto memory
+  folder, and a few sessions looked for one; the calls failed or could not
+  show a result. Auto memory was loaded, read and written only in sessions
+  that ran on a device.
+- **Routines.** Observed: the user-level CLAUDE.md, the repository's CLAUDE.md
+  and AGENTS.md, nested CLAUDE.md, the SessionStart hook and the skills
+  listing. Not observed: Instructions for Claude, account memory or project
+  memory in any routine.
+- **Remote Cowork (tasks in the cloud).** Observed in the recorded prompt:
+  Instructions for Claude and the account memory section; account memory read
+  and written with a tool. Not observed: an `instructions` record at start, or
+  any SessionStart hook output (the hook ran and printed nothing). Observed: a
+  nested CLAUDE.md loaded once a session worked in a repository it had cloned.
 
 ### (v) Remote Control
 
 - Observed: sessions on the `bridge` runtime, and a Remote Control record in WSL
-  CLI, desktop Code, scripted CLI and Windows CLI sessions.
-- Observed: project sessions on a device load what a local session loads (user
-  CLAUDE.md, auto memory index, SessionStart hook).
+  CLI, desktop Code, scripted CLI and Windows CLI sessions. The record means
+  connected, not steered.
+- Observed: sessions on a device that Remote Control reaches load what a local
+  session loads (user CLAUDE.md, auto memory index, SessionStart hook) and get
+  no Instructions for Claude in their recorded prompt.
+- Observed: one session that the desktop app ran inside WSL. The map's "desktop
+  app steering a session in WSL through Remote Control" rested on it; its own
+  session file says it was not steered from another client.
 - Inferred: Remote Control adds no store. It lets another surface (a phone, a
-  project thread) drive a session that reads and writes the device's own stores,
+  project) drive a session that reads and writes the device's own stores,
   which is a path for project work to change device memory. Observed: project
   sessions on a device wrote auto memory files.
 
@@ -415,8 +551,12 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   and wrote those files with memory tools, edited memory on request
   (`memory_user_edits`) and were handed a memory-updates block. The account's
   stored memory holds the same kind of files (a profile, preferences and folders
-  of topics). Inferred: the snapshot's preferences part is the memory's own
-  preferences file, not Instructions for Claude.
+  of topics). Observed by comparing the texts: the snapshot's preferences part
+  is derived from the memory's own preferences file and is not Instructions
+  for Claude, whose text in the recorded prompts is a different one.
+- **Instructions for Claude are not in the export.** Not visible: whether a
+  chat was sent them. The export keeps the blocks injected into a turn, not
+  the system prompt.
 - **Past-chat search** observed in chats and in tasks.
 - **Chat Projects.** Observed: chats searched project knowledge. Observed in the
   account: chat projects with stored project memory, instructions and files. Not
@@ -429,26 +569,30 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
 - **The older chat summary.** Observed: the account still stores a
   conversation-memory summary beside the memory files.
 - **Projects (the new system).** Observed in the account: Projects memory files,
-  memory turned on in every project, routines and agents. The export's Projects
-  session transcripts add tool calls to the cloud sessions above: a project
-  thread on `ccs` read and wrote `/channel_private/` and project files.
+  memory turned on in every project, routines and agents.
 
 ### Limits of this evidence
 
-- The system prompt is in no transcript, so anything delivered there (user
-  preferences, project instructions in some surfaces) shows as not observed.
-  Cowork is the exception: its session file keeps the prompt. Chat memory is
-  visible because the export keeps the block injected into the first turn.
+- The system prompt is recorded only in newer sessions (a `prompt_snapshot`
+  record). Where there is none, what the prompt carried is not visible. The
+  claude.ai export has no system prompt at all.
 - The `instructions` record is recent. Older sessions show no loads at all, so
   "not observed" for a load can mean the record did not exist yet.
-- The cloud extract covers only part of the cloud sessions in the session list and
-  keeps a short form of each event, so a cloud group can miss a store it used.
-- A cloud transcript flagged `events_fallback` has no attachment or hook
-  records, so in a group made mostly of them a load seen only through an
-  attachment can be missing.
+- Many sessions that ran on a device through Remote Control have no main-thread
+  section in the cloud (`no_main_transcript`); what they loaded is in the
+  device's own transcript, under a local surface. The same session can
+  therefore stand in two groups: once as the cloud lists it, once as the
+  device recorded it.
+- A few sessions were not served by the API at all (`transcript_unserved`).
+- The export's Projects transcripts do not tell a subagent's call from the
+  session's own, so they are used only where nothing else records the session.
+- A read or write is counted only when its call shows it happened. A command
+  that hides its errors among other commands is left out
+  (`path_probe_unverified`), so a real access made that way is missed.
 - A Bash command is counted as a write only when it redirects, tees, copies or
-  moves into the path; other mentions count as reads. A path named but not opened
-  is over-counted as a read.
+  moves into the path, removes it or edits it in place.
+- The surface of an older project session on a device is told from its prompt
+  and first message, not from a product mark.
 - **Observed surfaces:** Claude Code on each device, Cowork, desktop Code,
   subagents, cloud sessions from the CLI, web, desktop and iOS apps, Projects
   coordinators and threads, Duet (its own chat and its other sessions),
@@ -458,8 +602,8 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   past-chat search and project-knowledge search; the stored account memory,
   chat project memory and instructions, and Projects memory.
 - **Not observed:** which app a chat ran in. The export has no platform field,
-  so mobile chat cannot be told apart from web or desktop chat. Instructions for
-  Claude outside Cowork: no block in any chat carries them. Android: no cloud
-  session came from it.
+  so mobile chat cannot be told apart from web or desktop chat. A `.claude/rules`
+  file or a managed policy file loaded anywhere. Android: no cloud session came
+  from it. A Mac: no session ran on one.
 - Presence says a thing happened at least once. It does not say how often or how
   typical it is.
