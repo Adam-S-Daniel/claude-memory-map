@@ -165,7 +165,7 @@
       + (S.setup ? '<span class="li"><span class="chip setup sample" aria-hidden="true"><span class="g">⚙</span> chip</span>only with the example setup</span>' : '')
       + '<span class="li"><span class="chip seen dim sample" aria-hidden="true">chip</span>faded: not reached by the sessions you picked</span>'
       + '<span class="li"><span class="g" aria-hidden="true">✎</span> a session also writes it; no mark: only read</span>'
-      + '<span class="li"><span class="newtag">NEW</span> new on the map in December 2026</span></div>'
+      + '<span class="li"><span class="newtag">NEW</span> new on the map in December 2026</span>' + (MM.homeKeyHTML ? MM.homeKeyHTML(cols) : '') + '</div>'
       + '<div class="foot"><p>Select a chip to see which of your sessions it reaches and what backs it. “Seen” means seen in the author’s own sessions; the Notes below say how.</p>'
       + '<p id="agents-footnote">* ' + esc(f.text) + (S.setup ? ' ' + esc(f.setupText) : '') + '</p></div>';
   }

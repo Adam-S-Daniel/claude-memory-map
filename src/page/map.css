@@ -215,21 +215,25 @@ body[data-classic=off] .mmlegend [data-classic]{display:none}
 /* ---------- Constellation view ---------- */
 .graphbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
 .zoom{display:inline-flex;gap:4px;margin-left:auto}
-#graph-wrap{position:relative;border:1px solid var(--line);border-radius:6px;background:radial-gradient(ellipse at 50% 40%, #FFFEFB 0%, var(--paper) 70%);overflow:hidden}
-#graph{display:block;touch-action:none;width:100%}
+#graph-wrap{position:relative;border:1px solid var(--line);border-radius:6px;background:var(--paper);overflow:hidden}
+/* a vertical swipe on the graph scrolls the page; the page handles taps, sideways drags and two fingers */
+#graph{display:block;touch-action:pan-y;width:100%}
 #graph:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .help{font-size:13px;color:var(--muted);margin:6px 2px}
-.glegend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13.5px;color:var(--muted);margin:8px 0 4px}
-body[data-setup=off] .glegend .setup-only{display:none}
-.dot{display:inline-block;width:12px;height:12px;border-radius:50%}
-.dot.session{border:3px solid var(--wsl);background:#FFF}
-.dot.seen{background:var(--acct)}
-.dot.doc{border:1.6px dashed var(--doc);background:#FFF}
-.dot.setup{background:var(--setup)}
-.ln{display:inline-block;width:26px;border-top:2px solid var(--web)}
-.ln.dashed{border-top-style:dashed}
-.ln.dotted{border-top-style:dotted}
-#graph-list:not(.sr-only){margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+/* the key sits above the canvas and names only what is drawn */
+.gkey{display:flex;flex-direction:column;gap:2px;font-size:13.5px;color:var(--muted);margin:0 0 8px}
+.gkey:empty{display:none}
+.krow,.homekey{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}
+.kh{font-size:12px;font-weight:bold;letter-spacing:.06em;text-transform:uppercase;color:var(--ink)}
+.gkey .li,.homekey .li{display:inline-flex;align-items:center;gap:6px}
+.ks{flex:0 0 auto}
+.kbar{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--acc);flex:0 0 auto}
+.legend .homekey{flex-basis:100%}
+/* nothing to draw: no canvas, no zoom, no key */
+#view-constellation.is-empty .graphbar,#view-constellation.is-empty #graph-key,#view-constellation.is-empty #graph-wrap,#view-constellation.is-empty #graph-help{display:none}
+/* the list takes the graph's place */
+#view-constellation.list-mode .zoom,#view-constellation.list-mode #graph-key,#view-constellation.list-mode #graph-wrap,#view-constellation.list-mode #graph-help{display:none}
+#graph-list:not(.sr-only){margin-top:6px;border-top:1px solid var(--line);padding-top:10px}
 #graph-list h2{font-family:var(--serif);font-weight:normal;font-size:18px;margin-bottom:6px}
 .glist{list-style:none}
 .glist>li{padding:8px 0;border-bottom:1px solid var(--line)}
