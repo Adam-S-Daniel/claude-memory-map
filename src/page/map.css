@@ -134,8 +134,8 @@ body[data-classic=off] .mmlegend [data-classic]{display:none}
 /* empty state */
 #empty{border:1px dashed var(--line2);border-radius:4px;padding:26px 26px 28px;background:#FFFDF9}
 .ghost{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:22px}
-.ghost .gs{border-bottom:2px solid #D9D2C3;padding-bottom:4px;font-family:var(--serif);font-size:16px;color:#8F887A}
-.ghost .gb{grid-column:1/-1;border-top:1px dashed #D9D2C3;padding-top:6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#8F887A;font-weight:bold}
+.ghost .gs{border-bottom:2px solid #D9D2C3;padding-bottom:4px;font-family:var(--serif);font-size:16px;color:var(--muted)}
+.ghost .gb{grid-column:1/-1;border-top:1px dashed #D9D2C3;padding-top:6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:bold}
 #empty h2{font-family:var(--serif);font-weight:normal;font-size:22px;margin-bottom:6px}
 #empty p{font-size:15px;color:var(--muted);max-width:640px}
 .starts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center}
