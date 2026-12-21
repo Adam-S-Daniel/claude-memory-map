@@ -10,21 +10,8 @@ const root = path.resolve(__dirname, '..');
 const model = JSON.parse(fs.readFileSync(path.join(root, 'data', 'model.json'), 'utf8'));
 const sources = JSON.parse(fs.readFileSync(path.join(root, 'data', 'sources.json'), 'utf8'));
 
-function python(code) {
-  const r = spawnSync('python3', ['-c', code], {cwd: path.join(root, 'src'), encoding: 'utf8'});
-  assert.equal(r.status, 0, `python failed: ${r.stderr}`);
-  return r.stdout;
-}
-const generator = python('import build_picker2 as b; print(b.JS_GENERATOR)');
-const suiteSelections = JSON.parse(python(
-  'import json, generate_suite as g; print(json.dumps([ids for _, ids in g.SUITE.values()]))'));
 // the page's checkbox ids: model.picker, the one tree both views share
 const ids = model.picker.groups.flatMap(g => g.rows.filter(r => r.id).map(r => r.id));
-// the ids compose() (the static suite's Mermaid generator) understands; the page no longer uses it
-const COMPOSE_IDS = ['ch_standalone', 'ch_project', 'duet', 'pj_coord', 'pj_thread_cloud', 'pj_thread_local',
-  'mac_app_local', 'mac_app_web', 'mac_cli', 'mac_vscode', 'win_app_local', 'win_app_web', 'win_app_rc_wsl',
-  'win_cli_native', 'win_cli_wsl', 'win_vscode_wsl', 'win_vscode_local', 'code_web',
-  'cw_remote_project', 'cw_remote_noproj', 'cw_local_project', 'cw_local_noproj'];
 
 const quoteIds = new Set();
 for (const s of sources.sources) for (const q of s.quotes) quoteIds.add(`${s.id}/${q.id}`);
@@ -76,65 +63,13 @@ function observedInData(key) {
   return Boolean(group.stores[what] && group.stores[what][name] === true);
 }
 
-test('every edge has evidence: a quote or an inferred reason, and/or an observed key', () => {
-  for (const [id, edge] of Object.entries(model.edges)) {
-    assert.equal(typeof edge.text, 'string', `${id} has no text`);
-    const ev = edge.evidence || {};
-    const kinds = Object.keys(ev).sort();
-    assert.ok(kinds.length >= 1 && kinds.every(k => ['quote', 'observed', 'inferred'].includes(k)), `${id}: evidence kinds ${kinds}`);
-    assert.ok(!(ev.inferred !== undefined && kinds.length > 1), `${id}: inferred stands alone`);
-    assert.ok(!(ev.quote !== undefined && ev.inferred !== undefined), `${id}: quote and inferred together`);
-    for (const kind of kinds) {
-      const values = kind === 'observed' && Array.isArray(ev.observed) ? ev.observed : [ev[kind]];
-      assert.ok(values.length > 0, `${id}: empty ${kind} list`);
-      for (const value of values)
-        assert.ok(typeof value === 'string' && value.trim() !== '', `${id}: empty ${kind}`);
-    }
-    if (ev.quote !== undefined) assert.ok(quoteIds.has(ev.quote), `${id} names missing quote ${ev.quote}`);
-    if (ev.observed !== undefined) assert.ok(edge.text.includes('(observed)'), `${id} is observed but its text lacks "(observed)"`);
-  }
-});
-
-test('an edge that says "(observed)" carries observed evidence', () => {
-  for (const [id, edge] of Object.entries(model.edges))
-    if (edge.text.includes('(observed)')) assert.ok(edge.evidence.observed, `${id} says (observed) without observed evidence`);
-});
-
-test('every observed-memory key is shown by data/observed-memory.json', () => {
-  for (const [id, edge] of Object.entries(model.edges)) {
-    const keys = [].concat(edge.evidence.observed || []);
-    for (const key of keys.filter(k => k.startsWith('observed-memory:')))
-      assert.equal(observedInData(key), true, `${id}: ${key} is not observed in data/observed-memory.json`);
-  }
+test('observedInData tells a key the public file shows from a missing store and a malformed key', () => {
+  const seen = observedPublic.groups.flatMap(g => Object.entries(g.stores).flatMap(([store, modes]) =>
+    Object.keys(modes).filter(mode => modes[mode] === true).map(mode => `observed-memory:${g.surface}@${g.side}:${store}.${mode}`)));
+  assert.ok(seen.length > 0, 'data/observed-memory.json shows no store mode');
+  for (const key of seen) assert.equal(observedInData(key), true, `${key} should read as observed`);
   assert.equal(observedInData('observed-memory:duet@cloud-ccs:no_such_store.loaded'), false);
   assert.equal(observedInData('observed-memory:bad key'), null);
-});
-
-test('every node, edge and hint is used by compose() for some selection', () => {
-  const used = {nodes: new Set(), edges: new Set(), hints: new Set(), nodeSuffixes: new Set()};
-  const tracked = name => new Proxy(model[name], {
-    get(target, key) { if (typeof key === 'string') used[name].add(key); return target[key]; },
-  });
-  const instrumented = {...model};
-  for (const name of Object.keys(used)) instrumented[name] = tracked(name);
-  const selections = [...COMPOSE_IDS.map(i => [i]), COMPOSE_IDS, ...suiteSelections];
-  const run = new Function('MODEL', 'sels',
-    generator + '\nreturn sels.map(s => compose(Object.fromEntries(s.map(i => [i, true]))));');
-  const results = run(instrumented, selections);
-  assert.equal(results.length, selections.length);
-  for (const name of Object.keys(used)) {
-    const dead = Object.keys(model[name]).filter(k => !used[name].has(k));
-    assert.deepEqual(dead, [], `model.${name} has entries compose() never uses`);
-  }
-  // group ids are read as a whole when styled, so check by name in the generator instead
-  for (const id of Object.keys(model.subgraphs))
-    assert.ok(new RegExp(`\\b${id}\\b`).test(generator), `subgraph ${id} is never drawn by compose()`);
-});
-
-test('node classes name real nodes, and every node has a class', () => {
-  const classed = Object.values(model.nodeClass).flat();
-  for (const n of classed) assert.ok(n in model.nodes, `nodeClass names unknown node ${n}`);
-  assert.deepEqual(Object.keys(model.nodes).filter(n => !classed.includes(n)), [], 'nodes without a class');
 });
 
 // ---------- the Columns / Constellation model (schema 2) ----------

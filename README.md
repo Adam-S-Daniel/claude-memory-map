@@ -68,17 +68,11 @@ src/
                       picker, sync summary, dossier), columns.js, dossier.js,
                       constellation.js, notes.html (fine print)
   fonts/              self-hosted WOFF2 fonts and their licenses
-  build_picker2.py    the Mermaid block generator, compose(), kept for the static suite
-  generate_suite.py   generates the static diagrams in suite/ from compose()
 tests/
   tests_map.js        puppeteer e2e suite for the map (npm test)
   tests_model.js      checks model.json: evidence on every chip and edge, no dead data
 scripts/
   dev-server.js       zero-dep dev server: serve + live-reload + auto-rebuild
-suite/                .mermaid sources for those diagrams — a fuller reference set
-                      that keeps contexts the picker omits (incognito chats,
-                      Dispatch) and some earlier labels. index.html is the
-                      source of truth for terminology and coverage.
 ```
 
 ## Build & test
@@ -99,7 +93,6 @@ CI runs serverless Chromium (`@sparticuz/chromium` at `/tmp/chromium`). Locally 
 npm install
 npm run setup:browser    # Chrome-for-Testing into ~/.cache/puppeteer (Linux/WSL)
 npm test
-npm run test:suite       # verifies generated Mermaid files without changing suite/
 npm run test:config      # validates .github/dependabot.yml — no browser needed
 npm run test:sources     # cited-sentence registry, offline — no browser needed
 npm run check:sources    # fetches Anthropic's pages and confirms each cited sentence is still there

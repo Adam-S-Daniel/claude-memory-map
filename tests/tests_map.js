@@ -784,7 +784,7 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
   console.log('\nJ. Self-contained');
   {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    check(!/cdnjs|mermaid|fonts\.googleapis|<script[^>]+src=|<link[^>]+stylesheet/i.test(html), 'J1 index.html loads no external script, stylesheet or font');
+    check(!/cdnjs|fonts\.googleapis|<script[^>]+src=|<link[^>]+stylesheet/i.test(html), 'J1 index.html loads no external script, stylesheet or font');
     const p = await open({query: '?demo=setup'});
     await p.click('[data-view="constellation"]');
     await p.click('[data-view="columns"]');
