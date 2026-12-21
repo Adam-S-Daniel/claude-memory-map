@@ -54,6 +54,9 @@ module.exports = function makeOracle(MODEL) {
       return p.reach.some(reachOffered);
     };
     const writesOf = (p, r) => (r.writes !== undefined ? Boolean(r.writes) : Boolean(p.writes));
+    // how a write is backed: 'seen' when a real session was recorded writing it, 'doc' when only a page or a reason says so
+    const wkOf = (p, r) => (!writesOf(p, r) ? '' : (r.observed || []).some(k => /\.wrote$/.test(k)) ? 'seen' : 'doc');
+    const evOf = r => (r.observed ? 'observed' : r.quote ? 'quote' : 'inferred');
 
     const active = cols.filter(c => c.cards.some(k => !k.auto && k.picks.some(id => on.has(id))));
     const cards = {};
@@ -72,10 +75,11 @@ module.exports = function makeOracle(MODEL) {
         const seen = live.filter(r => r.observed).length;
         const kind = p.kind === 'setup' ? 'setup' : seen === live.length ? 'seen' : seen ? 'mixed' : 'doc';
         chips.push({col: col.id, band, chip: p.chip, lit: lit.length > 0, kind, writes: live.some(r => writesOf(p, r)),
-          scope: scopeOf(col, p.chip), store: storeOf(col, p.chip), home: homeOf(col, p.chip)});
+          scope: scopeOf(col, p.chip), store: storeOf(col, p.chip), home: homeOf(col, p.chip),
+          reach: offered.map(r => ({card: r.card, on: reachOn(r, col), wk: wkOf(p, r), ev: evOf(r)}))});
         for (const r of lit) links.push({id: r.card + '>' + p.chip + '@' + homeOf(col, p.chip), card: r.card, chip: p.chip,
           home: homeOf(col, p.chip), kind: p.kind === 'setup' ? 'setup' : r.observed ? 'seen' : 'doc',
-          ev: r.observed ? 'observed' : r.quote ? 'quote' : 'inferred', writes: writesOf(p, r), band});
+          ev: evOf(r), writes: writesOf(p, r), wk: wkOf(p, r), band, col: col.id, listNote: r.listNote || '', observed: r.observed || []});
       }
     }
 

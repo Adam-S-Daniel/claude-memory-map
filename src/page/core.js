@@ -454,6 +454,8 @@ const MM = (window.MM = {});
     const h = curHash();
     if (h && !h.includes('=')) return; // an in-page anchor, not a state
     if (canon(h) !== encode()) applyState(decode(h), false);
+    // an address typed or pasted into the open page is written back in its plain form, as it is on load
+    if ((h || DEMO === null) && encode() !== curHash()) history.replaceState(history.state, '', urlFor(encode()));
     mirror();
   }
   window.addEventListener('popstate', onURL);

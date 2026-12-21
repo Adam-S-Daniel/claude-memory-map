@@ -347,6 +347,28 @@ test('evidence: "seen at start" means the app loaded it', () => {
   }
 });
 
+test('no link understates the record: one drawn as documented at start is not one the record shows its sessions loading, unless a note says why', () => {
+  // which recorded store names stand for a chip: the ones its own observed keys cite, anywhere on the map
+  const names = new Map();
+  for (const {p} of placements) for (const r of p.reach) for (const key of r.observed || []) {
+    const m = /^observed-memory:.+:([a-z0-9_]+)\.(loaded|read|wrote)$/.exec(key);
+    if (m) names.set(p.chip, (names.get(p.chip) || new Set()).add(m[1]));
+  }
+  const group = new Map(observedPublic.groups.map(g => [`${g.surface}@${g.side}`, g]));
+  let explained = 0;
+  for (const {col, band, p} of placements) for (const r of p.reach) {
+    if (r.observed || band !== 'start') continue;
+    const loaded = [];
+    for (const g of cards.get(r.card).card.observed || []) for (const s of names.get(p.chip) || [])
+      if (((group.get(g) || {stores: {}}).stores[s] || {}).loaded === true) loaded.push(`${g}:${s}.loaded`);
+    if (!loaded.length) continue;
+    assert.ok(r.note, `${col.id}/${band}/${p.chip} -> ${r.card} is drawn as documented, but the record has ${loaded.join(', ')}: cite it or say in a note why it does not count`);
+    explained++;
+  }
+  // today the one such link is a classic project chat's use of your memory: chats are recorded as one group
+  assert.ok(explained <= 2, `${explained} links explain away a record; each needs a second look`);
+});
+
 test('write marks: a seen write is always marked, and a write that was not seen rests on a quote or a reason of its own', () => {
   let seenWrites = 0, documented = 0;
   for (const {col, band, p} of placements) for (const r of p.reach) {
