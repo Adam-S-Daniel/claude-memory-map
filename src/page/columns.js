@@ -15,7 +15,7 @@
     const lit = MM.chipLit(col, p);
     const kind = MM.chipKind(col, p), writes = MM.chipWrites(col, p);
     const target = 'chip|' + col.id + '|' + p.chip;
-    const aria = c.label + ' (' + colName(col) + ', ' + BAND[band].label.toLowerCase() + '): ' + KIND_ARIA[kind] + (writes ? '; a session also writes it' : '; only read')
+    const aria = c.label + ' (' + colName(col) + ', ' + BAND[band].label.toLowerCase() + '): ' + KIND_ARIA[kind] + (writes ? '; a session also writes it' : '; no write seen or documented')
       + (lit ? '' : '; not reached by the sessions you picked');
     return '<button type="button" class="chip ' + kind + (lit ? '' : ' dim') + '" style="--i:' + i + '"'
       + ' data-target="' + esc(target) + '" data-col="' + col.id + '" data-chip="' + p.chip + '" data-kind="' + kind + '"'
@@ -176,7 +176,7 @@
       + (kindsShown.has('mixed') ? '<span class="li">' + sw('mixed') + 'seen in some of these sessions, documented for the rest</span>' : '')
       + (S.setup ? '<span class="li">' + sw('setup') + 'only with the example setup</span>' : '')
       + '<span class="li">' + sw('seen dim') + 'faded: not reached by the sessions you picked</span>'
-      + '<span class="li"><span class="g" aria-hidden="true">✎</span> a session also writes it; no mark: only read</span>'
+      + '<span class="li"><span class="g" aria-hidden="true">✎</span> a session also writes it; no mark: no write seen or documented</span>'
       + '<span class="li"><span class="g ck" aria-hidden="true">✓</span> a kind of session you picked: select it for details</span>'
       + '<span class="li"><span class="addpill" aria-hidden="true">Add</span> not picked yet: select it to add it</span>'
       + '<span class="li"><span class="newtag">NEW</span> new on the map in December 2026</span>' + (MM.homeKeyHTML ? MM.homeKeyHTML(cols) : '') + '</div></details>';

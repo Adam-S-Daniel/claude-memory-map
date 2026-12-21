@@ -320,7 +320,9 @@ body[data-classic=off] .mmlegend [data-classic]{display:none}
 #dossier .notpicked{color:var(--muted)}
 #dossier .evcard{border-left:2px solid var(--line2);padding:2px 0 4px 10px;margin-bottom:8px}
 #dossier .evcard[data-evidence=inferred]{border-left-style:dotted}
-#dossier .ev li{margin-bottom:2px;word-break:break-word}
+#dossier .ev li{margin-bottom:6px;word-break:break-word}
+#dossier .ev .who{display:block;color:var(--ink)}
+#dossier .ev code{font-size:12.5px;color:var(--muted)}
 #dossier blockquote{border-left:3px solid var(--line2);padding:2px 0 2px 10px;margin:4px 0 6px;font-family:var(--serif);font-size:15px;line-height:1.35}
 #dossier blockquote a{display:block;font-family:var(--sans);font-size:13px;margin-top:2px;word-break:break-all}
 #dossier .fn{margin-top:10px;font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:8px}

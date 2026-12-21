@@ -38,7 +38,7 @@
           const home = MM.homeOf(col, p.chip);
           const node = p.chip + '@' + home;
           const l = {id: card.id + '>' + node, card: card.id, col: col.id, node, chip: p.chip, home, band, p, r,
-            kind: MM.reachKind(p, r), ev: MM.evidenceKind(r), writes: MM.reachWrites(p, r)};
+            kind: MM.reachKind(p, r), ev: MM.evidenceKind(r), writes: MM.reachWrites(p, r), wk: MM.writeKind(p, r)};
           links.push(l);
           if (!stores.has(node)) stores.set(node, {id: node, chip: p.chip, home, store: MM.storeOf(col, p.chip), links: []});
           stores.get(node).links.push(l);
@@ -54,8 +54,7 @@
 
   const KIND_WORDS = {seen: 'Seen in a real session', doc: 'Documented, not seen yet', setup: 'Only with the example setup',
     mixed: 'Seen in some of these sessions, documented for the rest'};
-  const EV_WORDS = {observed: 'seen', quote: 'documented', inferred: 'inferred'};
-  MM.EV_WORDS = EV_WORDS;
+  const EV_WORDS = MM.EV_WORDS;
   MM.KIND_WORDS = KIND_WORDS;
   // a swatch in the chip's own style, with no text of its own: the words beside it say what the style means
   const kindChip = kind => '<span class="kchip ' + kind + '" aria-hidden="true">' + (kind === 'setup' ? '<span class="g">⚙</span>' : '') + '</span>';
@@ -80,12 +79,28 @@
       + (g.extra ? ' <span class="modes">· ' + esc(g.extra) + '</span>' : '') + '</h3>' + g.body + '</div>').join('');
   }
   const generalQuotes = (c, ev) => (c.quotes || []).filter(q => !ev.includes('data-quote="' + q + '"')).map(MM.quoteHTML).join('');
-  // "Read, and X also writes it": who writes, among the reach entries given
+  // Who writes it, and how each write is backed. A write the docs describe is said apart from one a session made.
   function writesHTML(entries) {
-    const w = entries.filter(e => e.writes).map(e => e.label), ro = entries.filter(e => !e.writes).map(e => e.label);
-    if (!w.length) return 'Only read';
-    if (!ro.length) return 'Read, and the session also writes it';
-    return 'Read and written by ' + GL(esc(and([...new Set(w)]))) + '; only read by ' + GL(esc(and([...new Set(ro)])));
+    const names = k => GL(esc(and([...new Set(entries.filter(e => e.wk === k).map(e => e.label))])));
+    const has = k => entries.some(e => e.wk === k);
+    if (!has('seen') && !has('doc')) return 'Read. No write was seen or documented.';
+    const one = new Set(entries.map(e => e.label)).size === 1;
+    const parts = [];
+    if (has('seen')) parts.push((one ? 'Read and written' : 'Read and written by ' + names('seen')) + ': the write was seen in a real session');
+    if (has('doc')) parts.push((one ? 'Read and written' : 'Read and written by ' + names('doc')) + ': the write is documented, not seen yet');
+    if (has('')) parts.push('Read by ' + names('') + ': no write seen or documented');
+    return parts.join('. ') + '.';
+  }
+
+  // the same store, written through another chip: the memory tool beside the memory a session starts with
+  function otherWriters(chipId, store) {
+    const out = [];
+    if (!store) return out;
+    MM.activeCols().forEach(cc => MM.placements(cc).forEach(({p}) => {
+      if (p.chip === chipId || MM.storeOf(cc, p.chip) !== store) return;
+      if (p.reach.some(r => MM.reachOn(r, cc) && MM.writeKind(p, r))) out.push(D.chips[p.chip].label);
+    }));
+    return [...new Set(out)];
   }
 
   function chipDossier(colId, chipId) {
@@ -110,18 +125,20 @@
     const entries = [];
     where.forEach(({cc, x}) => x.p.reach.filter(MM.reachOffered).forEach(r => {
       const k = CARD[r.card].card;
-      entries.push({label: cardLabel(k), on: MM.reachOn(r, cc), r, writes: MM.reachWrites(x.p, r)});
+      entries.push({label: cardLabel(k), on: MM.reachOn(r, cc), r, writes: MM.reachWrites(x.p, r), wk: MM.writeKind(x.p, r)});
     }));
     const live = entries.some(e => e.on) ? entries.filter(e => e.on) : entries;
     const ev = evidenceCards(entries);
     const general = generalQuotes(c, ev);
     const kind = MM.chipKind(col, p);
     const store = MM.storeOf(col, chipId);
+    const via = entries.some(e => e.on) ? otherWriters(chipId, store) : [];
     return head(GL(esc(MM.chipText(col, p, false))), kindChip(kind) + esc(KIND_WORDS[kind]))
       + '<p class="full">' + esc(c.full) + '</p>'
       + '<dl><dt>Reaches</dt><dd><ul>' + reachLis + '</ul></dd>'
       + '<dt>When</dt><dd>' + esc(whens.join('; ')) + '</dd>'
-      + '<dt>Read or written</dt><dd>' + writesHTML(live) + '</dd>'
+      + '<dt>Read or written</dt><dd>' + writesHTML(live)
+        + (via.length && !live.some(e => e.wk) ? '<span class="caveat" data-via>Your sessions write the same store through ' + GL(esc(and(via))) + '.</span>' : '') + '</dd>'
       + '<dt>Lives in</dt><dd>' + esc(homes.join('; ')) + (c.where ? '<span class="caveat">' + esc(c.where) + '</span>' : '') + '</dd>'
       + (store && MM.chipLit(col, p) ? '<dt>Shared?</dt><dd>' + syncSentence(store) + '</dd>' : '')
       + (!store ? '<dt>Shared?</dt><dd>Not a shared store: each session gets its own.</dd>' : '')
@@ -154,7 +171,7 @@
       if (!ls.length) return '';
       return '<h3>' + esc(b.label) + '</h3><ul class="nodelinks">' + ls.map(l => '<li><button type="button" class="clink k-' + l.kind
         + '" data-target="node|' + esc(l.node) + '">' + GL(esc((l.kind === 'setup' ? '⚙ ' : '') + nodeLabel(l.chip, l.home, S.full)))
-        + '</button> <span class="modes">' + (l.writes ? 'reads and writes' : 'reads') + ' · ' + EV_WORDS[l.ev]
+        + '</button> <span class="modes">' + MM.rwWords(l.p, l.r, true)
         + (l.r.listNote ? ' · ' + esc(l.r.listNote) : '') + '</span></li>').join('') + '</ul>';
     }).join('');
     const sub = '<span class="sw t-' + col.tint + '" aria-hidden="true"></span>' + esc(col.title + ' ' + col.subs.join(' · '));
@@ -180,7 +197,7 @@
     const links = st.links, kind = st.kind;
     const siblings = g.stores.filter(s => s.chip === chipId && s.id !== nodeId);
     const ev = evidenceCards(links.map(l => ({label: cardLabel(CARD[l.card].card), on: true, r: l.r,
-      extra: BAND_WORD[l.band].toLowerCase() + ' · ' + (l.writes ? 'reads and writes' : 'reads')})));
+      extra: BAND_WORD[l.band].toLowerCase() + ' · ' + MM.rwWords(l.p, l.r, false)})));
     const general = generalQuotes(c, ev);
     const sync = st.store ? syncSentence(st.store) : 'Not a shared store: each session gets its own.';
     return head(GL(esc((kind === 'setup' ? '⚙ ' : '') + nodeLabel(chipId, home, false))),
@@ -233,7 +250,7 @@
     return head(esc(rc.title), 'Runs on your computer')
       + '<p>' + esc(rc.text) + '</p>'
       + '<dl><dt>Runs on</dt><dd>' + esc(cols.map(c => c.title + ' ' + c.subs[0]).join(', ')) + '</dd>'
-      + '<dt>Evidence</dt><dd>' + MM.evidenceHTML({observed: rc.observed}) + rc.quote.map(MM.quoteHTML).join('')
+      + '<dt>Evidence</dt><dd>' + MM.evidenceHTML({observed: rc.observed, quote: rc.quote, note: rc.note})
       + '</dd></dl>';
   }
 

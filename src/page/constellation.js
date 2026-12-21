@@ -562,7 +562,7 @@
         + GL(esc(MM.cardLabel(s.card, S.full))) + '</button> <span class="modes">' + esc(s.col.title + ' ' + s.col.subs[0]) + '</span>'
         + '<ul>' + ls.map(l => '<li data-link="' + esc(l.id) + '" data-store="' + esc(l.node) + '"><button type="button" class="clink k-' + l.kind
           + '" data-target="node|' + esc(l.node) + '">' + GL(esc((l.kind === 'setup' ? '⚙ ' : '') + MM.nodeLabel(l.chip, l.home, S.full))) + '</button> '
-          + '<span class="modes">' + (l.writes ? 'reads and writes' : 'reads') + ' · ' + esc(MM.BAND[l.band].label.toLowerCase())
+          + '<span class="modes">' + esc(MM.rwWords(l.p, l.r, false)) + ' · ' + esc(MM.BAND[l.band].label.toLowerCase())
           + ' · ' + MM.EV_WORDS[l.ev] + (l.r && l.r.listNote ? ' · ' + esc(l.r.listNote) : '') + (l.kind === 'setup' ? ' · example setup' : '') + '</span></li>').join('') + '</ul></li>';
     }).join('') + '</ul>';
   }

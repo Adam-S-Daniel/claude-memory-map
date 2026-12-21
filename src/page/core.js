@@ -75,6 +75,9 @@ const MM = (window.MM = {});
   const chipLit = (col, p) => p.reach.some(r => reachOn(r, col));
   const reachKind = (p, r) => (p.kind === 'setup' ? 'setup' : r.observed ? 'seen' : 'doc');
   const reachWrites = (p, r) => (r.writes !== undefined ? !!r.writes : !!p.writes);
+  // how a drawn write is backed: 'seen' when a real session wrote it, 'doc' when only a quote or a stated reason
+  // says so, '' when the map draws no write for this link
+  const writeKind = (p, r) => (!reachWrites(p, r) ? '' : (r.observed || []).some(k => /\.wrote$/.test(k)) ? 'seen' : 'doc');
   // the reach entries a chip stands for right now: the lit ones, or every offered one when none is lit
   function liveReach(col, p) {
     const offered = p.reach.filter(reachOffered);
@@ -98,7 +101,7 @@ const MM = (window.MM = {});
       c.cards.some(k => /_thread$/.test(k.id) && cardPicked(k, c))));
   }
   Object.assign(MM, {picked, colActive, cardPicked, activeCols, placements, chipLit, homeOf, storeOf, scopeOf, chipText, inScope, rcCols,
-    viewOk, rowOffered, cardOffered, chipOffered, reachOffered, reachOn, reachKind, reachWrites, chipKind, chipWrites});
+    viewOk, rowOffered, cardOffered, chipOffered, reachOffered, reachOn, reachKind, reachWrites, writeKind, chipKind, chipWrites});
 
   // ---------- evidence helpers ----------
   const KEY_RE = /^observed-memory:(.+@[a-z0-9_-]+):([a-z0-9_]+)\.([a-z0-9_]+)$/;
@@ -110,13 +113,28 @@ const MM = (window.MM = {});
   }
   const MODEW = {loaded: 'loaded by the app', read: 'read by a tool call', wrote: 'written by a tool call', seen: 'seen'};
   function evidenceKind(r) { return r.observed ? 'observed' : r.quote ? 'quote' : 'inferred'; }
+  const EV_WORDS = {observed: 'seen', quote: 'documented', inferred: 'inferred'};
+  // one link in words. A read that was seen and a write that only the docs describe are said apart:
+  // "reads · seen; writes · documented". With evidence false the reader already sees how the link is backed.
+  function rwWords(p, r, evidence) {
+    const wk = writeKind(p, r), ev = EV_WORDS[evidenceKind(r)];
+    if (wk === 'doc' && r.observed) return evidence ? 'reads · seen; writes · documented' : 'reads; writes (documented, not seen)';
+    return (wk ? 'reads and writes' : 'reads') + (evidence ? ' · ' + ev : '');
+  }
+  // a group of real sessions in plain words, ahead of its id in the data: "Project threads, in a cloud sandbox"
+  function groupName(g) {
+    const L = D.observedLabels || {}, i = g.lastIndexOf('@');
+    const who = (L.surfaces || {})[g.slice(0, i)], where = (L.sides || {})[g.slice(i + 1)];
+    if (!who || !where) return '';
+    return '<span class="who">' + esc(who.charAt(0).toUpperCase() + who.slice(1) + ', ' + where) + '</span> ';
+  }
   // one reach entry -> html: observed groups and modes, quotes, or "Inferred"
   function evidenceHTML(r) {
     let h = '';
     if (r.observed) {
       const by = {};
       r.observed.map(parseKey).filter(Boolean).forEach(k => { (by[k.group] = by[k.group] || new Set()).add(k.mode); });
-      h += '<ul class="ev">' + Object.entries(by).map(([g, ms]) => '<li><code>' + esc(g) + '</code> <span class="modes">'
+      h += '<ul class="ev">' + Object.entries(by).map(([g, ms]) => '<li>' + groupName(g) + '<code>' + esc(g) + '</code> <span class="modes">'
         + esc([...ms].map(m => MODEW[m]).join(', ')) + '</span></li>').join('') + '</ul>';
     }
     (r.quote || []).forEach(q => { h += quoteHTML(q); });
@@ -130,7 +148,7 @@ const MM = (window.MM = {});
     return '<blockquote data-quote="' + esc(q) + '">“' + esc(Q.text) + '”<a href="' + esc(Q.url) + '" rel="noopener">'
       + esc(Q.url.replace(/^https:\/\//, '')) + '</a></blockquote>';
   }
-  Object.assign(MM, {parseKey, evidenceHTML, evidenceKind, quoteHTML, MODEW});
+  Object.assign(MM, {parseKey, evidenceHTML, evidenceKind, quoteHTML, MODEW, EV_WORDS, rwWords});
 
   // ---------- the summary: which stores your picked kinds of session share ----------
   // One context per kind of session the reader picked. What it reaches is read from the chips'

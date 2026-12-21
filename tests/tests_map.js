@@ -1487,6 +1487,72 @@ function differences(got, want, {hash = true, full = false} = {}){
     await p.close();
   }
 
+  // ----- W. how a write is backed, and plain names for the groups of real sessions -----
+  console.log('\nW. Write evidence and session group names');
+  {
+    const p = await open({width: 1920, height: 1080});
+    const linkWords = (card, chip) => p.evaluate((card, chip) => {
+      const b = [...document.querySelectorAll('#dossier .nodelinks .clink')].find(x => x.dataset.target.startsWith('node|' + chip + '@'));
+      return b ? b.closest('li').querySelector('.modes').textContent : null;
+    }, card, chip);
+    // the desktop app in WSL: its user CLAUDE.md was seen loaded; the write rests on Anthropic's page alone
+    await setPicks(p, ['win_app_wsl']);
+    await p.click('#view-columns .scard.on[data-card="wsl_desktop"]');
+    const w1 = await linkWords('wsl_desktop', 'user_claude_md');
+    check(/^reads · seen; writes · documented/.test(w1 || ''), 'W1 a link whose read was seen and whose write is only documented says the two apart', w1);
+    await p.keyboard.press('Escape'); await pause(150);
+    await p.click('#view-columns .chip[data-col="wsl"][data-chip="user_claude_md"]');
+    const w1b = await p.evaluate(() => [...document.querySelectorAll('#dossier dt')].filter(d => d.textContent === 'Read or written').map(d => d.nextElementSibling.textContent).join(''));
+    check(/the write is documented, not seen yet/.test(w1b) && !/seen in a real session/.test(w1b), 'W1b the chip’s details say the write is documented, not seen yet', w1b);
+    await p.keyboard.press('Escape'); await pause(150);
+    // a chat: the memory tool was seen writing
+    await setPicks(p, ['ch_standalone']);
+    await p.click('#view-columns .scard.on[data-card="chat_standalone"]');
+    const w2 = await linkWords('chat_standalone', 'memory_tool');
+    const w2r = await linkWords('chat_standalone', 'your_memory');
+    check(/^reads and writes · seen/.test(w2 || '') && /^reads · seen/.test(w2r || ''), 'W2 a write a real session made reads “reads and writes · seen”; a store no session wrote reads “reads · seen”', [w2, w2r]);
+    await p.keyboard.press('Escape'); await pause(150);
+    await p.click('#view-columns .chip[data-col="chat"][data-chip="memory_tool"]');
+    const w2b = await dossierText(p);
+    check(/the write was seen in a real session/.test(w2b), 'W2b the chip’s details say the write was seen in a real session', w2b.slice(0, 160));
+    await p.keyboard.press('Escape'); await pause(150);
+    await p.click('#view-columns .chip[data-col="chat"][data-chip="your_memory"]');
+    const w3 = await dossierText(p);
+    check(/Read\. No write was seen or documented\./.test(w3) && !/Only read/.test(w3), 'W3 a store with no write says so without claiming it can only be read', w3.slice(0, 160));
+    const via = await p.evaluate(() => (document.querySelector('#dossier [data-via]') || {}).textContent || '');
+    check(/write the same store through/.test(via) && /memory read\/edit tool/.test(via), 'W3c where another chip writes the same store, the details name it, so “no write” is not read as “never written”', via);
+    const aria = await p.$eval('#view-columns .chip[data-col="chat"][data-chip="your_memory"]', e => e.getAttribute('aria-label') || '');
+    const key = await p.$eval('#mapkey', e => e.textContent);
+    check(/no write seen or documented/.test(aria) && /no mark: no write seen or documented/.test(key) && !/only read/.test(aria + key), 'W3b the chip’s name for screen readers and the key use the same words', [aria, key.slice(0, 80)]);
+    await p.keyboard.press('Escape'); await pause(150);
+    // plain names: every group id in an evidence list is led by its name in words
+    await setPicks(p, ['pj_coord']);
+    await p.click('#view-columns .chip[data-col="proj"][data-chip="project_instructions"]');
+    const g = await p.evaluate(() => [...document.querySelectorAll('#dossier .ev li')].map(li => ({who: (li.querySelector('.who') || {}).textContent || '', code: li.querySelector('code').textContent,
+      first: li.firstElementChild.className})));
+    check(g.length > 0 && g.every(x => x.who && x.first === 'who') && g.some(x => x.code === 'project-coordinator@cloud-ccs' && /second cloud runtime/.test(x.who) && /no Anthropic page names/.test(x.who)),
+          'W4 each group of real sessions is named in plain words ahead of its id, and the second cloud runtime is said to be one no Anthropic page names', g);
+    await p.keyboard.press('Escape'); await pause(150);
+    const all = await p.evaluate(() => {
+      const D = window.MM.D || null; const out = [];
+      document.querySelectorAll('#view-columns .chip, #view-columns .scard.on').forEach(el => {
+        el.click();
+        document.querySelectorAll('#dossier .ev li').forEach(li => { if (!li.querySelector('.who')) out.push(li.querySelector('code').textContent); });
+      });
+      return [...new Set(out)];
+    });
+    check(all.length === 0, 'W4b no evidence list on this selection shows a bare group id', all);
+    await p.keyboard.press('Escape'); await pause(150);
+    // Remote Control: what was seen is said in words
+    await setPicks(p, ['pj_coord', 'pj_thread_local_wsl']);
+    await p.click('.rcband');
+    const rc = await p.evaluate(() => ({text: document.getElementById('dossier').textContent, notes: document.querySelectorAll('#dossier [data-note]').length,
+      quotes: document.querySelectorAll('#dossier blockquote').length}));
+    check(rc.notes === 1 && rc.quotes >= 2 && /steered from another device/.test(rc.text) && /no recorded prompt of theirs held Instructions for Claude/.test(rc.text),
+          'W5 the Remote Control details say in words what was seen, under the groups and the quotes', rc.text.slice(0, 200));
+    await p.close();
+  }
+
   // ===== UX-LAYOUT begin =====
   // Usability findings on layout, the picker, the details panel and the notes, each measured at the size it was
   // reported for: desktop 1920x1080 (d-F..) and the iPhone 393x852 with touch (p-F..).

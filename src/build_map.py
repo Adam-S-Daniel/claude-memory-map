@@ -37,7 +37,7 @@ FACES = [
 ]
 # the model keys the page reads; the Mermaid-only keys (nodes, edges, ...) stay out
 PAGE_KEYS = ['picker', 'sessions', 'stores', 'columns', 'chips', 'homes', 'setup',
-             'remoteControl', 'topStores', 'footnotes', 'pageHints', 'syncNotes']
+             'remoteControl', 'topStores', 'footnotes', 'pageHints', 'syncNotes', 'observedLabels']
 
 log = logging.getLogger('build_map')
 
