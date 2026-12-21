@@ -42,8 +42,13 @@ It writes, under ``--state DIR`` (keep it outside any repository):
   session (no events, or an HTTP error other than a login or rate-limit one).
   Such sessions are tried again only after every session not yet tried at its
   ``updated_at``, so they cannot crowd the others out of a run's time, and
-  one left untried does not make the run ``partial``;
-* ``runs.json``: how many runs in a row have ended ``partial``.
+  one left untried does not make the run ``partial``. With no session cap,
+  retrying every one of them each run would re-ask for a set that only grows,
+  so ``--retry-unserved-every N`` retries them on one run in N (a session
+  whose ``updated_at`` changed is due at once, whatever N);
+* ``runs.json``: how many runs in a row have ended ``partial`` (counted at most
+  once a UTC day, so a same-day rerun does not lengthen the streak), the day of
+  the last partial run, and how many runs there have been.
 
 A run fetches due transcripts until none is due or ``--time-budget`` seconds
 (counted from the start, listing included) are spent; ``--max-sessions``, when
@@ -51,7 +56,8 @@ above 0, also caps the count. Due sessions are taken alternately from the
 newest and the oldest end, so a session never waits behind newer ones run after
 run: every run takes at least half its share from the oldest end. On HTTP 429 it
 waits for Retry-After (at most ``--max-wait`` seconds, and never past the time
-budget) up to three times, then stops and keeps what it has.
+budget) up to three times, then stops and keeps what it has. The budget is
+checked between sessions, so a run can end one session's fetch past it.
 A session that no endpoint serves is skipped for this run; the number of
 those, by HTTP status, goes to stderr (never an id or title), not to the
 status line.
@@ -98,6 +104,8 @@ UNSERVED_STATUSES = (403, 404)
 DEFAULT_TIME_BUDGET = 35 * 60
 # A fetch partial this many runs in a row exits 4, which the task-health check reports.
 PARTIAL_ALERT_RUNS = 3
+# Sessions no endpoint served at their updated_at are retried on one run in this many.
+DEFAULT_RETRY_UNSERVED_EVERY = 4
 
 
 def section_marker(name: str) -> str:
@@ -333,16 +341,42 @@ def fetch_order(due: list[dict[str, Any]], unserved: set[str]) -> list[dict[str,
     return out + [r for r in due if r["id"] in unserved]
 
 
-def partial_streak(state: Path) -> int:
-    """How many runs in a row, up to the last one, ended partial."""
-    value = read_ledger(state / "runs.json").get("partial_in_a_row")
+def utc_day() -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime())
+
+
+def _count(runs: dict[str, Any], key: str) -> int:
+    value = runs.get(key)
     return value if isinstance(value, int) and value >= 0 else 0
 
 
-def record_run(state: Path, partial: bool) -> int:
-    """Count this run into ``runs.json`` and return the partial streak it leaves."""
-    streak = partial_streak(state) + 1 if partial else 0
-    write_atomic(state / "runs.json", json.dumps({"partial_in_a_row": streak}, sort_keys=True))
+def partial_streak(state: Path) -> int:
+    """How many runs in a row, up to the last one, ended partial (at most one a day)."""
+    return _count(read_ledger(state / "runs.json"), "partial_in_a_row")
+
+
+def run_number(state: Path) -> int:
+    """How many runs have been recorded before this one."""
+    return _count(read_ledger(state / "runs.json"), "runs")
+
+
+def record_run(state: Path, partial: bool, day: str) -> int:
+    """Count this run into ``runs.json`` and return the partial streak it leaves.
+
+    A partial run on the same UTC day as the last partial run leaves the streak
+    as it was, so a rerun (by hand, or a scheduler restart) does not make a
+    streak of runs out of one day.
+    """
+    runs = read_ledger(state / "runs.json")
+    streak = _count(runs, "partial_in_a_row")
+    last_day = runs.get("last_partial_day")
+    if not partial:
+        streak, last_day = 0, None
+    elif last_day != day or streak == 0:
+        streak, last_day = streak + 1, day
+    write_atomic(state / "runs.json", json.dumps(
+        {"partial_in_a_row": streak, "last_partial_day": last_day, "runs": _count(runs, "runs") + 1},
+        sort_keys=True))
     return streak
 
 
@@ -350,11 +384,15 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
             sleep: Callable[[float], None] = time.sleep,
             report: Callable[[str], None] = lambda line: print(line, file=sys.stderr),
             time_budget: float | None = None,
-            clock: Callable[[], float] = time.monotonic) -> str:
+            clock: Callable[[], float] = time.monotonic,
+            retry_unserved_every: int = 1,
+            day: Callable[[], str] | None = None) -> str:
     """Update the list and the changed transcripts. Returns a status word.
 
     It stops fetching once ``time_budget`` seconds have passed since it started
     (``None``: no limit) or ``max_sessions`` transcripts are fetched (0: no cap).
+    Sessions no endpoint served at their current ``updated_at`` are retried
+    only on one run in ``retry_unserved_every``.
     ``report`` gets one count-only line about sessions it could not fetch.
     """
     deadline = None if time_budget is None else clock() + time_budget
@@ -378,6 +416,8 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
     due.sort(key=lambda r: str(r.get("updated_at") or ""), reverse=True)
     # Never-tried sessions first, alternately newest and oldest; then the ones that were empty at this updated_at.
     unserved = {r["id"] for r in due if r["id"] in empty and empty[r["id"]] == r.get("updated_at")}
+    if retry_unserved_every > 1 and run_number(state) % retry_unserved_every:
+        due = [r for r in due if r["id"] not in unserved]  # not their run to be retried
     due = fetch_order(due, unserved)
     status = "complete"
     failed: collections.Counter[str] = collections.Counter()
@@ -417,7 +457,7 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
         if failed:
             report("cloud fetch: not fetched this run: "
                    + ", ".join(k + " " + str(v) for k, v in sorted(failed.items())))
-    streak = record_run(state, status != "complete")
+    streak = record_run(state, status != "complete", (day or utc_day)())
     if streak > 1:
         status += ", " + str(streak) + " runs in a row"
     return status
@@ -448,6 +488,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-sessions", type=int, default=0, help="most transcripts a run fetches; 0: no cap")
     parser.add_argument("--time-budget", type=int, default=DEFAULT_TIME_BUDGET,
                         help="seconds a run may spend listing and fetching")
+    parser.add_argument("--retry-unserved-every", type=int, default=DEFAULT_RETRY_UNSERVED_EVERY,
+                        help="retry sessions no endpoint served on one run in this many")
     parser.add_argument("--max-wait", type=int, default=300, help="longest wait on one 429, in seconds")
     parser.add_argument("--api-base", default="https://api.anthropic.com")
     parser.add_argument("--credentials", default=str(Path.home() / ".claude" / ".credentials.json"))
@@ -459,7 +501,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         token, org = read_login(Path(args.credentials), Path(args.claude_json), int(time.time() * 1000))
         status = refresh(Path(args.state), http_fetcher(args.api_base, token, org), args.max_sessions, args.max_wait,
-                         time_budget=args.time_budget)
+                         time_budget=args.time_budget, retry_unserved_every=args.retry_unserved_every)
     except LoginError as err:
         print("cloud fetch: " + str(err))
         return 3

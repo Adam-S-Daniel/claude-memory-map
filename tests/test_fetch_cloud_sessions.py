@@ -74,9 +74,10 @@ class StreamApi(FakeApi):
         return 200, {}, json.dumps({"data": [event], "next_cursor": None}).encode()
 
 
-def run(api: Any, state: Path, max_sessions: int = 10) -> tuple[str, list[str]]:
+def run(api: Any, state: Path, max_sessions: int = 10, day: str = "2026-12-20", **extra: Any) -> tuple[str, list[str]]:
     reports: list[str] = []
-    status = fc.refresh(state, api, max_sessions=max_sessions, max_wait=1, sleep=lambda _s: None, report=reports.append)
+    status = fc.refresh(state, api, max_sessions=max_sessions, max_wait=1, sleep=lambda _s: None, report=reports.append,
+                        day=lambda: day, **extra)
     return status, reports
 
 
@@ -408,12 +409,41 @@ class Budget(unittest.TestCase):
             for week in range(3):
                 api.sessions = [session("cse_n%d_%d" % (week, k), "t9%d%d" % (week, k)) for k in range(2)] \
                     + api.sessions
-                statuses.append(run(api, state, max_sessions=1)[0])
+                statuses.append(run(api, state, max_sessions=1, day="2026-12-0%d" % (week + 1))[0])
             self.assertEqual(statuses, ["partial (more next run)", "partial (more next run), 2 runs in a row",
                                         "partial (more next run), 3 runs in a row"])
             self.assertEqual(fc.partial_streak(state), 3)
-            self.assertEqual(run(api, state, max_sessions=0)[0], "complete")
+            self.assertEqual(run(api, state, max_sessions=0, day="2026-12-04")[0], "complete")
             self.assertEqual(fc.partial_streak(state), 0)
+
+    def test_a_same_day_rerun_does_not_lengthen_the_streak(self) -> None:
+        # A rerun on the day of a partial run (by hand, or a scheduler restart) leaves the streak alone.
+        api = FakeApi([session("cse_" + str(i), "t" + str(i)) for i in range(9)])
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            statuses = [run(api, state, max_sessions=1, day=d)[0]
+                        for d in ("2026-12-06", "2026-12-06", "2026-12-06", "2026-12-13")]
+            self.assertEqual(statuses, ["partial (more next run)"] * 3 + ["partial (more next run), 2 runs in a row"])
+            self.assertEqual(fc.partial_streak(state), 2)
+            self.assertEqual(fc.run_number(state), 4)
+
+    def test_unserved_sessions_are_retried_on_one_run_in_n(self) -> None:
+        api = StreamApi([session("cse_none", "t2"), session("cse_ok", "t1")],
+                        main={"cse_none": 403}, subagents={"cse_none": 403}, events={"cse_none": 403})
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            tried = []
+            for _ in range(5):
+                api.calls.clear()
+                self.assertEqual(run(api, state, retry_unserved_every=3)[0], "complete")
+                tried.append("cse_none" in fetched_ids(api))
+            # Run 0 tries it (never tried before); then runs 3 and 0 mod 3 only.
+            self.assertEqual(tried, [True, False, False, True, False])
+            # A new updated_at makes it due at once, whatever the run.
+            api.sessions[0]["updated_at"] = "t9"
+            api.calls.clear()
+            run(api, state, retry_unserved_every=3)
+            self.assertIn("cse_none", fetched_ids(api))
 
     def test_the_status_line_carries_no_session_count(self) -> None:
         api = FakeApi([session("cse_" + str(i), "t" + str(i)) for i in range(12)])
@@ -428,11 +458,13 @@ class Main(unittest.TestCase):
         (self.tmp / "c.json").write_text(json.dumps({"claudeAiOauth": {"accessToken": "tok"}}))
         (self.tmp / "a.json").write_text(json.dumps({"oauthAccount": {"organizationUuid": "org"}}))
         self.api = FakeApi([session("cse_a", "t1"), session("cse_b", "t2")])
-        self.real = fc.http_fetcher
+        self.real = fc.http_fetcher, fc.utc_day
+        self.day = "2026-12-01"
         fc.http_fetcher = lambda *_a, **_k: self.api  # type: ignore[assignment]
+        fc.utc_day = lambda: self.day  # type: ignore[assignment]
 
     def tearDown(self) -> None:
-        fc.http_fetcher = self.real  # type: ignore[assignment]
+        fc.http_fetcher, fc.utc_day = self.real  # type: ignore[assignment]
 
     def main(self, *extra: str) -> tuple[int, str]:
         buf = io.StringIO()
@@ -445,6 +477,7 @@ class Main(unittest.TestCase):
         codes = []
         for week in range(fc.PARTIAL_ALERT_RUNS):
             self.api.sessions = [session("cse_n%d" % week, "t9%d" % week)] + self.api.sessions
+            self.day = "2026-12-0%d" % (week + 1)
             codes.append(self.main("--max-sessions", "1")[0])
         self.assertEqual(codes, [0] * (fc.PARTIAL_ALERT_RUNS - 1) + [4])
         rc, out = self.main()
