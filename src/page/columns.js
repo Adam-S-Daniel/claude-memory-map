@@ -191,7 +191,7 @@
   MM.columns = {
     render() {
       const el = $('#view-columns');
-      if (!S.picks.size) { el.innerHTML = ''; return; }
+      if (!S.picks.size) { el.innerHTML = ''; delete el.dataset.layout; return; }
       const cols = MM.activeCols();
       const narrow = window.matchMedia('(max-width: 760px)').matches;
       const focusKey = document.activeElement && document.activeElement.closest && document.activeElement.closest('#view-columns [data-target],#view-columns [data-addpick]');

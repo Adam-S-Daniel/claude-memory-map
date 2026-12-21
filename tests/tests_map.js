@@ -1343,10 +1343,12 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     await p.click('[data-scope-reset]');
     const reset = await p.evaluate(() => ({scope: document.getElementById('scope').value, note: !!document.getElementById('lensnote'), focus: document.activeElement.id, hash: location.hash}));
     check(reset.scope === 'both' && !reset.note && reset.focus === 'scope' && !/scope=/.test(reset.hash), 'N5 "Show everything" in the note resets the filter and puts focus on it', reset);
-    // a chip that stands for a different store in another column takes that store's kind there
+    // Duet's notes tool and the project memory tool are two chips: the first carries across, the second does not
     await setState(p, {picks: ['duet', 'pj_coord'], scope: 'across'});
-    const mm = (await readPage(p)).chips.filter(c => c.chip === 'memory_mcp_server').map(c => c.col);
-    check(mm.join() === 'duet', 'N6 the memory tool chip stays in the Duet column under "across" (Duet’s notes carry across) and leaves the Projects column (project memory does not)', mm);
+    const mm = (await readPage(p)).chips.filter(c => c.chip === 'duet_notes_tool' || c.chip === 'memory_mcp_server').map(c => c.col + ':' + c.chip);
+    check(mm.join() === 'duet:duet_notes_tool', 'N6 under "across" the Duet notes tool stays in the Duet column (Duet’s notes carry across) and the project memory tool leaves the Projects column (project memory does not)', mm);
+    check(Object.values(MODEL.columns.list.find(c => c.id === 'duet').chips).flat().every(pl => !/project memory/i.test(MODEL.chips[pl.chip].label + ' ' + MODEL.chips[pl.chip].full)),
+          'N6b nothing in the Duet column is called project memory: Duet keeps working notes of its own');
     // a column left with nothing still shows, and says so
     await setState(p, {picks: ['routines'], scope: 'across'});
     const emptyCol = await p.evaluate(() => ({cols: [...document.querySelectorAll('#view-columns [data-column]')].map(e => e.dataset.column),

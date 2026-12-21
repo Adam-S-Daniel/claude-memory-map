@@ -2129,7 +2129,7 @@
        ]
       },
       {
-       "chip": "memory_mcp_server",
+       "chip": "duet_notes_tool",
        "reach": [
         {
          "card": "proj_duet_chat",
@@ -2160,7 +2160,7 @@
        ]
       },
       {
-       "chip": "project_memory_recall",
+       "chip": "duet_notes_recall",
        "reach": [
         {
          "card": "proj_duet_own",
@@ -2172,7 +2172,7 @@
        ]
       },
       {
-       "chip": "team_memory",
+       "chip": "duet_notes_folder",
        "reach": [
         {
          "card": "proj_duet_own",
@@ -4522,13 +4522,10 @@
   },
   "memory_mcp_server": {
    "label": "project memory tool",
-   "full": "project memory tool: the memory tools Claude uses to read and write the notes kept here",
+   "full": "project memory tool: the memory tools Claude uses to read and write project memory",
    "lives": "project",
    "scope": "within",
-   "store": {
-    "project": "pjmem",
-    "duet": "duetnotes"
-   }
+   "store": "pjmem"
   },
   "project_files": {
    "label": "project files",
@@ -4628,13 +4625,10 @@
   },
   "team_memory": {
    "label": "project memory folder",
-   "full": "project memory folder: in a cloud sandbox the memory kept here is also mounted as a folder of files",
+   "full": "project memory folder: in a cloud sandbox project memory is also mounted as a folder of files",
    "lives": "project",
    "scope": "within",
-   "store": {
-    "project": "pjmem",
-    "duet": "duetnotes"
-   },
+   "store": "pjmem",
    "where": "The session sees a copy mounted in its sandbox; the folder is not on your computer"
   },
   "user_claude_md": {
@@ -4732,6 +4726,29 @@
     "memory-help/duet-working-notes"
    ]
   },
+  "duet_notes_tool": {
+   "label": "Duet notes tool",
+   "full": "Duet notes tool: the memory tools Claude Duet uses to read and write its working notes",
+   "lives": "duet",
+   "scope": "across",
+   "store": "duetnotes"
+  },
+  "duet_notes_folder": {
+   "label": "Duet notes folder",
+   "full": "Duet notes folder: in a cloud sandbox Duet’s working notes are also mounted as a folder of files",
+   "lives": "duet",
+   "scope": "across",
+   "store": "duetnotes",
+   "where": "The session sees a copy mounted in its sandbox; the folder is not on your computer"
+  },
+  "duet_notes_recall": {
+   "label": "notes recalled into a turn",
+   "full": "notes recalled into a turn: working notes that the app adds while the session works",
+   "lives": "duet",
+   "scope": "across",
+   "store": "duetnotes",
+   "where": "Added by the app during the session; no tool call asks for it"
+  },
   "duet_files": {
    "label": "Duet’s files",
    "lives": "duet",
@@ -4764,11 +4781,8 @@
    "label": "memory recalled into a turn",
    "lives": "project",
    "scope": "within",
-   "store": {
-    "project": "pjmem",
-    "duet": "duetnotes"
-   },
-   "full": "memory recalled into a turn: notes from the memory kept here that the app adds while the session works",
+   "store": "pjmem",
+   "full": "memory recalled into a turn: notes from project memory that the app adds while the session works",
    "where": "Added by the app during the session; no tool call asks for it"
   },
   "repo_instructions_opened": {
