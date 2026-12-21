@@ -20,8 +20,8 @@ test('checks: the newest run of each name counts, skipped is fine, none yet is p
   assert.deepEqual(s.failed, [{ name: 'e2e', url: 'https://example.com/2' }]);
 });
 
-test('checks: a site that reports only legacy statuses is judged on them', () => {
-  assert.equal(W.summarizeChecks([], [{ context: 'ci', state: 'success' }]).state, 'success');
+test('checks: a legacy status alone is not a verdict while no check run exists yet', () => {
+  assert.equal(W.summarizeChecks([], [{ context: 'deploy/preview', state: 'success' }]).state, 'pending');
 });
 
 test('checks: legacy statuses count too', () => {
@@ -97,7 +97,7 @@ test('config derives every site path from the slug', () => {
 
 test('watchPreviews sets the status on the source head, and skips an unchanged one', async () => {
   const responses = [
-    ['GET', /^\/repos\/o\/tool\/contents\/\?ref=main$/, [{ name: 'index.html', type: 'file', sha: 'blob0' }]],
+    ['GET', /^\/repos\/o\/tool\/pulls\/7\/files/, [{ filename: 'README.md' }, { filename: 'index.html' }]],
     ['GET', /^\/repos\/o\/tool\/pulls\?/, [{ number: 7, head: { sha: 'h7', repo: { full_name: 'o/tool' } } }]],
     ['GET', /^\/repos\/o\/site\/pulls\?state=open&head=o:tool-preview%2Ftool-pr-7$/, [{ number: 50, html_url: 'm50', head: { sha: 'm' } }]],
     ['GET', /^\/repos\/o\/tool\/contents\/\?ref=h7$/, [{ name: 'index.html', type: 'file', sha: 'blob1' }]],
@@ -120,11 +120,12 @@ test('watchPreviews sets the status on the source head, and skips an unchanged o
 
 test('watchPreviews reports nothing once a later push drops the file change', async () => {
   const { gh, calls } = fakeGh([
-    ['GET', /^\/repos\/o\/tool\/contents\/\?ref=main$/, [{ name: 'index.html', type: 'file', sha: 'blob0' }]],
+    // The head's file is the merge base's, main has since moved on, the mirror holds the old change.
+    ['GET', /^\/repos\/o\/tool\/pulls\/7\/files/, [{ filename: 'README.md' }]],
     ['GET', /^\/repos\/o\/tool\/pulls\?/, [{ number: 7, head: { sha: 'h7', repo: { full_name: 'o/tool' } } }]],
     ['GET', /^\/repos\/o\/site\/pulls\?/, [{ number: 50, html_url: 'm50', head: { sha: 'm' } }]],
-    ['GET', /^\/repos\/o\/tool\/contents\/\?ref=h7$/, [{ name: 'index.html', type: 'file', sha: 'blob0' }]],
-    ['GET', /^\/repos\/o\/site\/contents\//, [{ name: 'index.html', type: 'file', sha: 'blob1' }]]]);
+    ['GET', /^\/repos\/o\/tool\/contents\/\?ref=h7$/, [{ name: 'index.html', type: 'file', sha: 'base' }]],
+    ['GET', /^\/repos\/o\/site\/contents\//, [{ name: 'index.html', type: 'file', sha: 'old-change' }]]]);
   assert.deepEqual(await W.watchPreviews(gh, CFG), ['#7: no site change']);
   assert.ok(!calls.some(c => c[0] === 'POST'));
 });
@@ -138,6 +139,8 @@ test('site reads that the site token may not make fall back to GITHUB_TOKEN; wri
   assert.equal(await route('GET', '/repos/o/tool/pulls'), 'repo-token');
   await assert.rejects(W.siteRouter(gh, async () => { throw new Error('GitHub API GET /x: HTTP 500'); }, 'o/site')('GET', '/repos/o/site/x'), /HTTP 500/);
   await assert.rejects(W.siteRouter(gh, denied, 'o/site')('POST', '/repos/o/site/x', {}), /HTTP 403/);
+  // A private site hides itself from GITHUB_TOKEN (404 reads as null): the 403 stands.
+  await assert.rejects(W.siteRouter(async () => null, denied, 'o/site')('GET', '/repos/o/site/commits/x/check-runs'), /HTTP 403/);
 });
 
 test('watchPreviews leaves fork PRs and PRs without a mirror alone', async () => {

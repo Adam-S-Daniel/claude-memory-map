@@ -60,7 +60,9 @@ function summarizeChecks(checkRuns, statuses){
     if (s.state === 'pending') pending.push(s.context);
     else if (s.state === 'failure' || s.state === 'error') failed.push({ name: s.context, url: s.target_url });
   }
-  const state = failed.length ? 'failure' : (pending.length || (!latest.size && !(statuses || []).length)) ? 'pending' : 'success';
+  // No check runs yet reads as pending even when a legacy status is in: the site's
+  // deploy-preview status lands before its Actions checks are created.
+  const state = failed.length ? 'failure' : (pending.length || !latest.size) ? 'pending' : 'success';
   return { state, failed, pending };
 }
 
@@ -140,13 +142,21 @@ async function checksFor(gh, repo, sha){
   return summarizeChecks(runs ? runs.check_runs : [], combined ? combined.statuses : []);
 }
 
+async function changesFile(gh, repo, number, file){
+  for (let page = 1; page <= 30; page++){
+    const files = await gh('GET', `/repos/${repo}/pulls/${number}/files?per_page=100&page=${page}`) || [];
+    if (files.some(f => f.filename === file)) return true;
+    if (files.length < 100) return false;
+  }
+  return false;
+}
+
 function splitPath(p){ const i = p.lastIndexOf('/'); return i < 0 ? ['', p] : [p.slice(0, i), p.slice(i + 1)]; }
 
 async function watchPreviews(gh, cfg){
   const owner = cfg.siteRepo.split('/')[0];
   const prs = await gh('GET', `/repos/${cfg.repo}/pulls?state=open&per_page=100`) || [];
   const [dir, name] = splitPath(cfg.sourceFile);
-  const mainBlob = await blobSha(gh, cfg.repo, dir, name, 'main');
   const done = [];
   for (const pr of prs){
     if (pr.head.repo?.full_name !== cfg.repo) continue;
@@ -158,8 +168,8 @@ async function watchPreviews(gh, cfg){
         blobSha(gh, cfg.repo, dir, name, pr.head.sha),
         blobSha(gh, cfg.siteRepo, cfg.assetDir, name, m.head.sha)]);
       // A later push dropped the file change: an open mirror is left over, and the
-      // merge changes nothing on the site, so there is nothing to report.
-      if (same !== null && same === mainBlob){ done.push(`#${pr.number}: no site change`); continue; }
+      // merge changes nothing on the site. Same test as site-preview's relevance step.
+      if (!(await changesFile(gh, cfg.repo, pr.number, cfg.sourceFile))){ done.push(`#${pr.number}: no site change`); continue; }
       const sameBuild = same !== null && same === mirrored;
       status = previewStatus({ mirror: { number: m.number, url: m.html_url }, sameBuild,
         checks: sameBuild ? await checksFor(gh, cfg.siteRepo, m.head.sha) : null });
@@ -236,7 +246,10 @@ function siteRouter(gh, site, siteRepo){
     try { return await site(method, path, payload); }
     catch (err){
       if (site === gh || method !== 'GET' || !/HTTP 403$/.test(err.message)) throw err;
-      return gh(method, path, payload);
+      // A private site answers GITHUB_TOKEN with 404 (read as absent): keep the 403.
+      const retry = await gh(method, path, payload);
+      if (retry === null) throw err;
+      return retry;
     }
   };
 }
