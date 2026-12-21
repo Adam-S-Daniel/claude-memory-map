@@ -2,8 +2,8 @@
 // Zero-dependency dev server for interactively debugging index.html.
 //   - serves the repo root over HTTP (so the page runs from a real origin, not file://)
 //   - injects a tiny live-reload client into index.html
-//   - watches index.html + suite/ and reloads the browser on change
-//   - watches src/*.py and rebuilds (python3 src/build_picker3.py) on change,
+//   - watches index.html and reloads the browser on change
+//   - watches src/*.py, src/page/ and data/ and rebuilds (python3 src/build_map.py) on change,
 //     which rewrites index.html and triggers the reload above
 //
 // Usage:  node scripts/dev-server.js  [--port 8000] [--no-build]
@@ -19,14 +19,14 @@ const ROOT = path.resolve(__dirname, '..');
 const argv = process.argv.slice(2);
 const PORT = Number(getArg('--port')) || Number(process.env.PORT) || 8000;
 const AUTO_BUILD = !argv.includes('--no-build');
-const BUILD_CMD = ['python3', ['src/build_picker3.py']];
+const BUILD_CMD = ['python3', ['src/build_map.py']];
 
 function getArg(flag){ const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : null; }
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
-  '.mermaid': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml',
+  '.svg': 'image/svg+xml',
   '.png': 'image/png', '.ico': 'image/x-icon', '.map': 'application/json',
 };
 
@@ -107,16 +107,17 @@ function watchDir(dir, onChange){
 
 const onOutputChange = debounce(() => { console.log('[reload] output changed'); broadcastReload(); }, 120);
 watchDir(ROOT, (_e, f) => { if (f === 'index.html') onOutputChange(); });
-watchDir(path.join(ROOT, 'suite'), () => onOutputChange());
 
 if (AUTO_BUILD){
   const onSrcChange = debounce(() => { console.log('[build] src changed -> rebuilding'); rebuild(); }, 150);
   watchDir(path.join(ROOT, 'src'), (_e, f) => { if (f && f.endsWith('.py')) onSrcChange(); });
+  watchDir(path.join(ROOT, 'src', 'page'), () => onSrcChange());
+  watchDir(path.join(ROOT, 'data'), (_e, f) => { if (f && f.endsWith('.json')) onSrcChange(); });
 }
 
 server.listen(PORT, () => {
   console.log(`\n  Memory-map dev server`);
   console.log(`  → http://localhost:${PORT}/   (open in your browser; DevTools = F12)`);
-  console.log(`  live-reload: on   auto-build on src/*.py change: ${AUTO_BUILD ? 'on' : 'off'}`);
+  console.log(`  live-reload: on   auto-build on src/, src/page/ or data/ change: ${AUTO_BUILD ? 'on' : 'off'}`);
   console.log(`  Ctrl-C to stop\n`);
 });

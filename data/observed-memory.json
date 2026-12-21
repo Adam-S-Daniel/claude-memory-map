@@ -1,5 +1,5 @@
 {
- "collector_version": "0.5.0",
+ "collector_version": "0.6.1",
  "groups": [
   {
    "attachment_types": {},
@@ -141,17 +141,16 @@
     "total_tokens_reminder": true
    },
    "flags": {
+    "adopted_from_other_surface": true,
     "compaction": true,
     "cross_session_message": true,
+    "path_probe_unverified": true,
+    "prompt_auto_memory_folder": true,
+    "prompt_other_memory_folder": true,
     "remote_control": true
    },
    "side": "windows",
    "stores": {
-    "auto_memory_files": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    },
     "auto_memory_index": {
      "loaded": true,
      "read": false,
@@ -189,7 +188,7 @@
     },
     "user_claude_md": {
      "loaded": true,
-     "read": false,
+     "read": true,
      "wrote": false
     }
    },
@@ -248,12 +247,13 @@
    },
    "flags": {
     "compaction": true,
-    "coordinator_relay": true,
     "cross_session_message": true,
-    "project_wake_envelope": true,
+    "moved_session_earlier_phase": true,
+    "path_probe_unverified": true,
+    "prompt_auto_memory_folder": true,
+    "prompt_other_memory_folder": true,
     "remote_control": true,
-    "routine_fire_payload": true,
-    "system_note": true
+    "routine_fire_payload": true
    },
    "side": "wsl",
    "stores": {
@@ -287,11 +287,6 @@
      "read": true,
      "wrote": true
     },
-    "project_files": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    },
     "session_start_hook_context": {
      "loaded": true,
      "read": false,
@@ -307,9 +302,14 @@
      "read": false,
      "wrote": false
     },
+    "user_agents_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": false
+    },
     "user_claude_md": {
      "loaded": true,
-     "read": false,
+     "read": true,
      "wrote": true
     }
    },
@@ -317,17 +317,31 @@
   },
   {
    "attachment_types": {
+    "agent_listing_delta": true,
     "deferred_tools_delta": true,
-    "skill_listing": true
+    "edited_text_file": true,
+    "hook_success": true,
+    "mcp_instructions_delta": true,
+    "plan_mode": true,
+    "plan_mode_exit": true,
+    "queued_command": true,
+    "skill_listing": true,
+    "task_reminder": true,
+    "todo_reminder": true
    },
    "flags": {
-    "events_fallback": true
+    "session_start_hook_silent": true
    },
    "side": "cloud-sandbox",
    "stores": {
     "project_agents_md": {
      "loaded": false,
      "read": true,
+     "wrote": false
+    },
+    "session_start_hook_context": {
+     "loaded": true,
+     "read": false,
      "wrote": false
     },
     "skills_listing": {
@@ -342,24 +356,39 @@
    "attachment_types": {
     "agent_listing_delta": true,
     "auto_mode": true,
+    "command_permissions": true,
+    "credential_org": true,
+    "date": true,
+    "date_change": true,
     "deferred_tools_delta": true,
-    "edited_text_file": true,
+    "environment": true,
+    "hook_additional_context": true,
+    "hook_success": true,
+    "hook_system_message": true,
+    "instructions": true,
     "mcp_instructions_delta": true,
-    "nested_memory": true,
+    "model": true,
+    "prompt_snapshot": true,
     "queued_command": true,
     "remote_session_change": true,
+    "session_context": true,
+    "silent_turn_reminder": true,
     "skill_listing": true,
+    "task_reminder": true,
+    "thinking_drop": true,
     "total_tokens_reminder": true
    },
    "flags": {
     "compaction": true,
     "coordinator_relay": true,
     "cross_session_message": true,
-    "events_fallback": true,
     "no_event_extract": true,
+    "no_main_transcript": true,
     "no_start_folder": true,
+    "path_probe_unverified": true,
     "peer_message": true,
     "project_wake_envelope": true,
+    "prompt_auto_memory_folder": true,
     "remote_control": true,
     "repo_clone_outside_start_folder": true,
     "system_note": true
@@ -371,7 +400,7 @@
      "read": true,
      "wrote": true
     },
-    "nested_claude_md": {
+    "auto_memory_index": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -384,16 +413,36 @@
     "project_claude_md": {
      "loaded": false,
      "read": true,
-     "wrote": false
+     "wrote": true
     },
     "project_files": {
      "loaded": false,
      "read": true,
      "wrote": false
     },
+    "session_start_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
     "skills_listing": {
      "loaded": true,
      "read": false,
+     "wrote": false
+    },
+    "user_agents_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": true,
+     "read": true,
      "wrote": false
     }
    },
@@ -401,26 +450,62 @@
   },
   {
    "attachment_types": {
+    "agent_listing_delta": true,
+    "auto_mode": true,
+    "batching_reminder_sent": true,
+    "command_permissions": true,
+    "compact_file_reference": true,
+    "credential_org": true,
+    "date": true,
     "deferred_tools_delta": true,
-    "read_truncation_notice": true,
-    "skill_listing": true
+    "deferred_tools_record": true,
+    "edited_text_file": true,
+    "environment": true,
+    "file": true,
+    "hook_additional_context": true,
+    "hook_success": true,
+    "hook_system_message": true,
+    "instructions": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "nested_memory": true,
+    "plan_mode": true,
+    "plan_mode_exit": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "silent_turn_reminder": true,
+    "skill_listing": true,
+    "task_reminder": true,
+    "todo_reminder": true,
+    "tool_hosts_notice": true,
+    "total_tokens_reminder": true,
+    "ultra_effort_enter": true,
+    "ultra_effort_exit": true
    },
    "flags": {
     "compaction": true,
-    "events_fallback": true,
     "no_event_extract": true,
+    "path_probe_unverified": true,
     "project_wake_envelope": true,
-    "repo_clone_outside_start_folder": true
+    "repo_clone_outside_start_folder": true,
+    "session_start_hook_silent": true
    },
    "side": "cloud-sandbox",
    "stores": {
+    "nested_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
     "project_agents_md": {
-     "loaded": false,
+     "loaded": true,
      "read": true,
      "wrote": true
     },
     "project_claude_md": {
-     "loaded": false,
+     "loaded": true,
      "read": true,
      "wrote": true
     },
@@ -438,6 +523,16 @@
      "loaded": true,
      "read": false,
      "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_preferences_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
     }
    },
    "surface": "cloud-from-desktop"
@@ -446,39 +541,37 @@
    "attachment_types": {
     "agent_listing_delta": true,
     "auto_mode": true,
-    "command_permissions": true,
     "credential_org": true,
     "date": true,
     "deferred_tools_delta": true,
     "deferred_tools_record": true,
     "edited_text_file": true,
     "environment": true,
+    "hook_success": true,
     "instructions": true,
     "mcp_instructions_delta": true,
     "model": true,
-    "nested_memory": true,
     "plan_mode": true,
+    "plan_mode_exit": true,
     "prompt_snapshot": true,
     "queued_command": true,
-    "read_truncation_notice": true,
     "remote_session_change": true,
     "session_context": true,
+    "silent_turn_reminder": true,
     "skill_listing": true,
     "total_tokens_reminder": true
    },
    "flags": {
-    "events_fallback": true,
     "no_start_folder": true,
-    "remote_control": true
+    "path_probe_unverified": true,
+    "prompt_auto_memory_folder": true,
+    "remote_control": true,
+    "repo_clone_outside_start_folder": true,
+    "session_start_hook_silent": true
    },
    "side": "remote-control-device",
    "stores": {
     "auto_memory_index": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "nested_claude_md": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -493,6 +586,105 @@
      "read": false,
      "wrote": false
     },
+    "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": false
+    }
+   },
+   "surface": "cloud-from-desktop"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": true,
+    "auto_mode": true,
+    "batching_reminder_sent": true,
+    "command_permissions": true,
+    "compact_file_reference": true,
+    "credential_org": true,
+    "date": true,
+    "date_change": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "dynamic_skill": true,
+    "edited_text_file": true,
+    "environment": true,
+    "file": true,
+    "goal_status": true,
+    "hook_additional_context": true,
+    "hook_non_blocking_error": true,
+    "hook_success": true,
+    "hook_system_message": true,
+    "inlined_image_paths": true,
+    "instructions": true,
+    "invoked_skills": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "nested_memory": true,
+    "plan_mode": true,
+    "plan_mode_exit": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "read_truncation_notice": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "silent_turn_reminder": true,
+    "skill_listing": true,
+    "task_reminder": true,
+    "task_status": true,
+    "thinking_drop": true,
+    "todo_reminder": true,
+    "tool_hosts_notice": true,
+    "total_tokens_reminder": true,
+    "ultra_effort_enter": true,
+    "workflow_keyword_request": true
+   },
+   "flags": {
+    "compaction": true,
+    "cross_session_message": true,
+    "no_main_transcript": true,
+    "path_probe_unverified": true,
+    "project_wake_envelope": true,
+    "repo_clone_outside_start_folder": true,
+    "session_start_hook_silent": true
+   },
+   "side": "cloud-sandbox",
+   "stores": {
+    "nested_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_agents_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": true
+    },
+    "project_claude_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": true
+    },
+    "session_start_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
     "skills_listing": {
      "loaded": true,
      "read": false,
@@ -502,13 +694,42 @@
      "loaded": true,
      "read": false,
      "wrote": false
+    },
+    "user_preferences_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
     }
    },
-   "surface": "cloud-from-desktop"
+   "surface": "cloud-from-ios"
+  },
+  {
+   "attachment_types": {},
+   "flags": {
+    "compaction": true,
+    "no_main_transcript": true
+   },
+   "side": "cloud-unknown",
+   "stores": {
+    "project_agents_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "project_claude_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    }
+   },
+   "surface": "cloud-from-ios"
   },
   {
    "attachment_types": {
+    "agent_listing_delta": true,
     "auto_mode": true,
+    "command_permissions": true,
+    "compact_file_reference": true,
     "credential_org": true,
     "date": true,
     "deferred_tools_delta": true,
@@ -516,31 +737,44 @@
     "edited_text_file": true,
     "environment": true,
     "hook_additional_context": true,
+    "hook_success": true,
+    "inlined_image_paths": true,
     "instructions": true,
+    "invoked_skills": true,
     "mcp_instructions_delta": true,
     "model": true,
     "nested_memory": true,
     "prompt_snapshot": true,
     "queued_command": true,
-    "read_truncation_notice": true,
     "remote_session_change": true,
     "session_context": true,
+    "silent_turn_reminder": true,
     "skill_listing": true,
-    "total_tokens_reminder": true
+    "total_tokens_reminder": true,
+    "ultra_effort_enter": true
    },
    "flags": {
     "compaction": true,
-    "cross_session_message": true,
-    "events_fallback": true,
-    "project_wake_envelope": true,
-    "repo_clone_outside_start_folder": true
+    "no_event_extract": true,
+    "no_main_transcript": true,
+    "no_start_folder": true,
+    "path_probe_unverified": true,
+    "prompt_auto_memory_folder": true,
+    "remote_control": true,
+    "repo_clone_outside_start_folder": true,
+    "session_start_hook_silent": true
    },
-   "side": "cloud-sandbox",
+   "side": "remote-control-device",
    "stores": {
     "auto_memory_files": {
      "loaded": false,
      "read": true,
-     "wrote": true
+     "wrote": false
+    },
+    "auto_memory_index": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
     },
     "nested_claude_md": {
      "loaded": true,
@@ -553,13 +787,13 @@
      "wrote": false
     },
     "project_agents_md": {
-     "loaded": true,
+     "loaded": false,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "project_claude_md": {
-     "loaded": true,
-     "read": true,
+     "loaded": false,
+     "read": false,
      "wrote": true
     },
     "session_start_hook_context": {
@@ -577,30 +811,15 @@
      "read": false,
      "wrote": false
     },
+    "user_agents_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": false
+    },
     "user_claude_md": {
      "loaded": true,
-     "read": false,
-     "wrote": false
-    }
-   },
-   "surface": "cloud-from-ios"
-  },
-  {
-   "attachment_types": {},
-   "flags": {
-    "events_fallback": true
-   },
-   "side": "cloud-unknown",
-   "stores": {
-    "project_agents_md": {
-     "loaded": false,
      "read": true,
-     "wrote": true
-    },
-    "project_claude_md": {
-     "loaded": false,
-     "read": false,
-     "wrote": true
+     "wrote": false
     }
    },
    "surface": "cloud-from-ios"
@@ -610,52 +829,60 @@
     "agent_listing_delta": true,
     "auto_mode": true,
     "command_permissions": true,
+    "compact_file_reference": true,
     "credential_org": true,
     "date": true,
+    "date_change": true,
     "deferred_tools_delta": true,
     "deferred_tools_record": true,
-    "dynamic_skill": true,
     "edited_text_file": true,
     "environment": true,
+    "file": true,
+    "hook_additional_context": true,
+    "hook_success": true,
+    "hook_system_message": true,
+    "inlined_image_paths": true,
     "instructions": true,
     "mcp_instructions_delta": true,
     "model": true,
     "nested_memory": true,
+    "plan_mode": true,
+    "plan_mode_exit": true,
     "prompt_snapshot": true,
     "queued_command": true,
-    "read_truncation_notice": true,
     "remote_session_change": true,
     "session_context": true,
+    "silent_turn_reminder": true,
     "skill_listing": true,
-    "structured_output": true,
-    "total_tokens_reminder": true
+    "task_reminder": true,
+    "thinking_drop": true,
+    "todo_reminder": true,
+    "total_tokens_reminder": true,
+    "ultra_effort_enter": true,
+    "ultra_effort_exit": true,
+    "workflow_keyword_request": true
    },
    "flags": {
-    "events_fallback": true,
-    "no_event_extract": true,
-    "no_start_folder": true,
-    "remote_control": true
+    "compaction": true,
+    "project_wake_envelope": true,
+    "repo_clone_outside_start_folder": true,
+    "session_start_hook_silent": true
    },
-   "side": "remote-control-device",
+   "side": "cloud-sandbox",
    "stores": {
-    "auto_memory_files": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    },
-    "auto_memory_index": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
     "nested_claude_md": {
      "loaded": true,
      "read": false,
      "wrote": false
     },
     "project_agents_md": {
-     "loaded": false,
-     "read": false,
+     "loaded": true,
+     "read": true,
+     "wrote": true
+    },
+    "project_claude_md": {
+     "loaded": true,
+     "read": true,
      "wrote": true
     },
     "session_start_hook_context": {
@@ -675,51 +902,10 @@
     },
     "user_claude_md": {
      "loaded": true,
-     "read": false,
-     "wrote": false
-    }
-   },
-   "surface": "cloud-from-ios"
-  },
-  {
-   "attachment_types": {
-    "deferred_tools_delta": true,
-    "read_truncation_notice": true,
-    "skill_listing": true
-   },
-   "flags": {
-    "compaction": true,
-    "events_fallback": true,
-    "project_wake_envelope": true
-   },
-   "side": "cloud-sandbox",
-   "stores": {
-    "auto_memory_files": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    },
-    "project_agents_md": {
-     "loaded": false,
      "read": true,
      "wrote": true
     },
-    "project_claude_md": {
-     "loaded": false,
-     "read": true,
-     "wrote": true
-    },
-    "session_start_hook_context": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "session_start_hook_names_claude_md": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "skills_listing": {
+    "user_preferences_block": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -730,7 +916,7 @@
   {
    "attachment_types": {},
    "flags": {
-    "events_fallback": true
+    "compaction": true
    },
    "side": "cloud-unknown",
    "stores": {},
@@ -748,8 +934,11 @@
   },
   {
    "attachment_types": {
+    "agent_listing_delta": true,
     "auto_mode": true,
+    "batching_reminder_sent": true,
     "command_permissions": true,
+    "compact_file_reference": true,
     "credential_org": true,
     "date": true,
     "date_change": true,
@@ -757,24 +946,44 @@
     "deferred_tools_record": true,
     "edited_text_file": true,
     "environment": true,
+    "hook_additional_context": true,
+    "hook_non_blocking_error": true,
+    "hook_success": true,
+    "hook_system_message": true,
+    "inlined_image_paths": true,
     "instructions": true,
+    "invoked_skills": true,
     "mcp_instructions_delta": true,
     "model": true,
+    "nested_memory": true,
     "prompt_snapshot": true,
     "queued_command": true,
+    "read_truncation_notice": true,
     "remote_session_change": true,
     "session_context": true,
+    "silent_turn_reminder": true,
     "skill_listing": true,
+    "task_reminder": true,
+    "task_status": true,
+    "thinking_drop": true,
+    "tool_hosts_notice": true,
     "total_tokens_reminder": true
    },
    "flags": {
     "compaction": true,
-    "events_fallback": true,
+    "cross_session_message": true,
     "no_event_extract": true,
-    "repo_clone_outside_start_folder": true
+    "path_probe_unverified": true,
+    "repo_clone_outside_start_folder": true,
+    "session_start_hook_silent": true
    },
    "side": "cloud-sandbox",
    "stores": {
+    "nested_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
     "project_agents_md": {
      "loaded": true,
      "read": true,
@@ -782,8 +991,8 @@
     },
     "project_claude_md": {
      "loaded": true,
-     "read": false,
-     "wrote": false
+     "read": true,
+     "wrote": true
     },
     "session_start_hook_context": {
      "loaded": true,
@@ -801,6 +1010,11 @@
      "wrote": false
     },
     "user_claude_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": true
+    },
+    "user_preferences_block": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -815,23 +1029,31 @@
     "credential_org": true,
     "date": true,
     "deferred_tools_delta": true,
+    "deferred_tools_record": true,
     "environment": true,
+    "hook_success": true,
     "instructions": true,
     "mcp_instructions_delta": true,
     "model": true,
+    "nested_memory": true,
     "prompt_snapshot": true,
+    "queued_command": true,
     "remote_session_change": true,
+    "routine_fire": true,
     "session_context": true,
-    "skill_listing": true,
-    "total_tokens_reminder": true
+    "silent_turn_reminder": true,
+    "skill_listing": true
    },
    "flags": {
     "cross_session_message": true,
-    "events_fallback": true,
     "no_event_extract": true,
+    "no_main_transcript": true,
     "no_start_folder": true,
+    "path_probe_unverified": true,
+    "prompt_auto_memory_folder": true,
     "remote_control": true,
-    "repo_clone_outside_start_folder": true
+    "repo_clone_outside_start_folder": true,
+    "transcript_unserved": true
    },
    "side": "remote-control-device",
    "stores": {
@@ -841,6 +1063,11 @@
      "wrote": true
     },
     "auto_memory_index": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "nested_claude_md": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -855,6 +1082,16 @@
      "read": true,
      "wrote": true
     },
+    "session_start_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
     "skills_listing": {
      "loaded": true,
      "read": false,
@@ -862,7 +1099,7 @@
     },
     "user_claude_md": {
      "loaded": true,
-     "read": false,
+     "read": true,
      "wrote": true
     }
    },
@@ -892,17 +1129,16 @@
     "total_tokens_reminder": true
    },
    "flags": {
+    "account_memory_read_only": true,
+    "account_memory_writable": true,
+    "cowork_memory_template_stored": true,
     "dispatch_child": true,
     "global_memory_baseline": true,
-    "linked_chat_project": true
+    "linked_chat_project": true,
+    "prompt_other_memory_folder": true
    },
    "side": "desktop-app",
    "stores": {
-    "cowork_memory_rules": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
     "memory_tool_unscoped": {
      "loaded": false,
      "read": true,
@@ -929,6 +1165,11 @@
      "wrote": false
     },
     "user_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_memory_block": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -943,31 +1184,46 @@
   },
   {
    "attachment_types": {
+    "agent_listing_delta": true,
     "auto_mode": true,
+    "command_permissions": true,
+    "compact_file_reference": true,
     "credential_org": true,
     "date": true,
     "deferred_tools_delta": true,
     "deferred_tools_record": true,
+    "edited_text_file": true,
     "environment": true,
+    "file": true,
+    "hook_success": true,
+    "inlined_image_paths": true,
     "mcp_instructions_delta": true,
     "model": true,
     "nested_memory": true,
     "prompt_snapshot": true,
-    "read_truncation_notice": true,
+    "queued_command": true,
     "remote_session_change": true,
     "session_context": true,
     "skill_listing": true,
     "total_tokens_reminder": true
    },
    "flags": {
-    "events_fallback": true,
+    "account_memory_writable": true,
+    "compaction": true,
     "linked_chat_project": true,
     "memory_mode_enabled": true,
+    "memory_saved_without_session_write": true,
     "peer_message": true,
-    "post_turn_memory": true
+    "post_turn_memory": true,
+    "session_start_hook_silent": true
    },
    "side": "cloud-sandbox",
    "stores": {
+    "memory_saved_notice": {
+     "loaded": false,
+     "read": false,
+     "wrote": true
+    },
     "memory_tool_unscoped": {
      "loaded": false,
      "read": true,
@@ -978,17 +1234,17 @@
      "read": false,
      "wrote": false
     },
-    "project_agents_md": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    },
-    "session_start_hook_context": {
+    "skills_listing": {
      "loaded": true,
      "read": false,
      "wrote": false
     },
-    "skills_listing": {
+    "user_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_preferences_block": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -1003,39 +1259,34 @@
     "batching_reminder_sent": true,
     "command_permissions": true,
     "credential_org": true,
-    "critical_system_reminder": true,
     "date": true,
     "deferred_tools_delta": true,
     "deferred_tools_record": true,
     "edited_text_file": true,
     "environment": true,
-    "file": true,
     "hook_additional_context": true,
     "hook_success": true,
     "hook_system_message": true,
     "instructions": true,
     "mcp_instructions_delta": true,
     "model": true,
-    "nested_memory": true,
     "prompt_snapshot": true,
     "queued_command": true,
-    "read_truncation_notice": true,
     "remote_session_change": true,
     "session_context": true,
     "silent_turn_reminder": true,
     "skill_listing": true,
-    "task_status": true,
     "thinking_drop": true,
     "total_tokens_reminder": true
    },
    "flags": {
-    "compaction": true,
-    "coordinator_relay": true,
     "cross_session_message": true,
     "desktop_scheduled_task": true,
-    "project_wake_envelope": true,
+    "path_probe_unverified": true,
+    "prompt_auto_memory_folder": true,
     "remote_control": true,
-    "system_note": true
+    "remote_control_spawn": true,
+    "steered_by_remote_client": true
    },
    "side": "windows",
    "stores": {
@@ -1049,16 +1300,6 @@
      "read": false,
      "wrote": false
     },
-    "nested_claude_md": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "other_hook_context": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
     "project_agents_md": {
      "loaded": true,
      "read": true,
@@ -1066,17 +1307,7 @@
     },
     "project_claude_md": {
      "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "project_files": {
-     "loaded": false,
      "read": true,
-     "wrote": false
-    },
-    "project_uploads_block": {
-     "loaded": true,
-     "read": false,
      "wrote": false
     },
     "session_start_hook_context": {
@@ -1096,7 +1327,7 @@
     },
     "user_claude_md": {
      "loaded": true,
-     "read": false,
+     "read": true,
      "wrote": false
     }
    },
@@ -1120,6 +1351,8 @@
     "skill_listing": true
    },
    "flags": {
+    "desktop_app_remote_host": true,
+    "prompt_auto_memory_folder": true,
     "remote_control": true
    },
    "side": "wsl",
@@ -1144,29 +1377,42 @@
   },
   {
    "attachment_types": {
+    "agent_listing_delta": true,
+    "async_hook_response": true,
     "auto_mode": true,
+    "command_permissions": true,
     "credential_org": true,
+    "critical_system_reminder": true,
     "date": true,
     "deferred_tools_delta": true,
     "deferred_tools_record": true,
     "environment": true,
     "mcp_instructions_delta": true,
     "model": true,
+    "projects_instructions": true,
+    "projects_thread_ask": true,
     "prompt_snapshot": true,
     "queued_command": true,
+    "relevant_memories": true,
     "remote_session_change": true,
+    "routine_fire": true,
     "session_context": true,
+    "silent_turn_reminder": true,
     "skill_listing": true,
-    "task_reminder": true
+    "task_reminder": true,
+    "thinking_drop": true
    },
    "flags": {
+    "account_memory_writable": true,
     "compaction": true,
     "coordinator_relay": true,
-    "events_fallback": true,
     "export_transcript": true,
     "memory_mcp_tagged": true,
     "memory_path_prefixes": true,
+    "memory_saved_without_session_write": true,
+    "no_main_transcript": true,
     "no_start_folder": true,
+    "path_probe_unverified": true,
     "peer_message": true,
     "post_turn_memory": true,
     "project_wake_envelope": true,
@@ -1175,10 +1421,16 @@
     "routine_channel_reads": true,
     "routine_reads_recent_conversation": true,
     "routine_shared_notes": true,
-    "system_note": true
+    "system_note": true,
+    "transcript_unserved": true
    },
    "side": "cloud-ccs",
    "stores": {
+    "memory_saved_notice": {
+     "loaded": false,
+     "read": false,
+     "wrote": true
+    },
     "memory_tool_account": {
      "loaded": false,
      "read": true,
@@ -1192,6 +1444,151 @@
     "memory_tool_unscoped": {
      "loaded": false,
      "read": true,
+     "wrote": true
+    },
+    "other_project_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_agents_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "project_claude_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "project_files": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "project_instructions_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_memory_recall": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_uploads_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "recent_chat_tool": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "session_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "user_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_preferences_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    }
+   },
+   "surface": "duet"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": true,
+    "auto_mode": true,
+    "command_permissions": true,
+    "context_sections": true,
+    "credential_org": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "environment": true,
+    "hook_additional_context": true,
+    "hook_success": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "relevant_memories": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "silent_turn_reminder": true,
+    "skill_listing": true,
+    "task_reminder": true,
+    "total_tokens_reminder": true
+   },
+   "flags": {
+    "account_memory_writable": true,
+    "compaction": true,
+    "coordinator_relay": true,
+    "export_transcript": true,
+    "init_auto_memory_path": true,
+    "init_team_memory_path": true,
+    "memory_mcp_tagged": true,
+    "memory_path_prefixes": true,
+    "memory_saved_without_session_write": true,
+    "no_event_extract": true,
+    "no_main_transcript": true,
+    "path_probe_unverified": true,
+    "peer_message": true,
+    "post_turn_memory": true,
+    "project_wake_envelope": true,
+    "prompt_team_memory_folder": true,
+    "repo_clone_outside_start_folder": true,
+    "routine_account_reads": true,
+    "routine_channel_reads": true,
+    "routine_reads_recent_conversation": true,
+    "routine_shared_notes": true,
+    "system_note": true,
+    "transcript_unserved": true
+   },
+   "side": "cloud-sandbox",
+   "stores": {
+    "memory_saved_notice": {
+     "loaded": false,
+     "read": false,
+     "wrote": true
+    },
+    "memory_tool_channel_private": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "memory_tool_unscoped": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "other_hook_context": {
+     "loaded": true,
+     "read": false,
      "wrote": false
     },
     "other_project_memory_block": {
@@ -1202,9 +1599,158 @@
     "project_agents_md": {
      "loaded": false,
      "read": true,
-     "wrote": false
+     "wrote": true
     },
     "project_claude_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "project_files": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "project_instructions_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_memory_recall": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_memory_tool": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "project_uploads_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "recent_chat_tool": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "sandbox_team_memory": {
+     "loaded": true,
+     "read": true,
+     "wrote": true
+    },
+    "session_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_start_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "user_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_preferences_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    }
+   },
+   "surface": "duet"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": true,
+    "auto_mode": true,
+    "command_permissions": true,
+    "credential_org": true,
+    "critical_system_reminder": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "environment": true,
+    "inlined_image_paths": true,
+    "invoked_skills": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "projects_instructions": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "silent_turn_reminder": true,
+    "skill_listing": true,
+    "task_reminder": true
+   },
+   "flags": {
+    "account_memory_writable": true,
+    "compaction": true,
+    "export_transcript": true,
+    "memory_mcp_tagged": true,
+    "memory_path_prefixes": true,
+    "memory_saved_without_session_write": true,
+    "no_main_transcript": true,
+    "no_start_folder": true,
+    "peer_message": true,
+    "post_turn_memory": true,
+    "project_wake_envelope": true,
+    "repo_clone_outside_start_folder": true,
+    "system_note": true
+   },
+   "side": "cloud-ccs",
+   "stores": {
+    "memory_saved_notice": {
+     "loaded": false,
+     "read": false,
+     "wrote": true
+    },
+    "memory_tool_account": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "memory_tool_channel_private": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "memory_tool_unscoped": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "other_project_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_agents_md": {
      "loaded": false,
      "read": true,
      "wrote": false
@@ -1227,7 +1773,7 @@
     "project_memory_tool": {
      "loaded": false,
      "read": true,
-     "wrote": false
+     "wrote": true
     },
     "project_uploads_block": {
      "loaded": true,
@@ -1248,40 +1794,69 @@
      "loaded": false,
      "read": true,
      "wrote": false
+    },
+    "user_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_preferences_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
     }
    },
-   "surface": "duet"
+   "surface": "duet-own-chat"
   },
   {
-   "attachment_types": {},
+   "attachment_types": {
+    "agent_listing_delta": true,
+    "auto_mode": true,
+    "command_permissions": true,
+    "context_sections": true,
+    "credential_org": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "environment": true,
+    "hook_additional_context": true,
+    "hook_success": true,
+    "inlined_image_paths": true,
+    "instructions": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "session_context": true,
+    "silent_turn_reminder": true,
+    "skill_listing": true,
+    "task_reminder": true,
+    "thinking_drop": true,
+    "total_tokens_reminder": true
+   },
    "flags": {
+    "account_memory_writable": true,
     "compaction": true,
-    "coordinator_relay": true,
-    "events_fallback": true,
     "export_transcript": true,
-    "memory_mcp_tagged": true,
-    "memory_path_prefixes": true,
-    "no_event_extract": true,
+    "init_auto_memory_path": true,
+    "init_team_memory_path": true,
+    "memory_saved_without_session_write": true,
     "peer_message": true,
     "post_turn_memory": true,
     "project_wake_envelope": true,
-    "repo_clone_outside_start_folder": true,
-    "routine_account_reads": true,
-    "routine_channel_reads": true,
-    "routine_reads_recent_conversation": true,
-    "routine_shared_notes": true,
+    "prompt_team_memory_folder": true,
     "system_note": true
    },
    "side": "cloud-sandbox",
    "stores": {
-    "memory_tool_channel_private": {
+    "memory_saved_notice": {
      "loaded": false,
-     "read": true,
+     "read": false,
      "wrote": true
     },
-    "memory_tool_unscoped": {
-     "loaded": false,
-     "read": true,
+    "other_hook_context": {
+     "loaded": true,
+     "read": false,
      "wrote": false
     },
     "other_project_memory_block": {
@@ -1289,20 +1864,10 @@
      "read": false,
      "wrote": false
     },
-    "project_agents_md": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    },
-    "project_claude_md": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    },
     "project_files": {
      "loaded": false,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "project_instructions_block": {
      "loaded": true,
@@ -1320,131 +1885,6 @@
      "wrote": false
     },
     "sandbox_team_memory": {
-     "loaded": false,
-     "read": true,
-     "wrote": true
-    },
-    "session_context": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "session_start_hook_context": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "session_start_hook_names_claude_md": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    }
-   },
-   "surface": "duet"
-  },
-  {
-   "attachment_types": {},
-   "flags": {
-    "compaction": true,
-    "events_fallback": true,
-    "export_transcript": true,
-    "memory_mcp_tagged": true,
-    "memory_path_prefixes": true,
-    "no_start_folder": true,
-    "peer_message": true,
-    "post_turn_memory": true,
-    "project_wake_envelope": true,
-    "system_note": true
-   },
-   "side": "cloud-ccs",
-   "stores": {
-    "memory_tool_account": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    },
-    "memory_tool_channel_private": {
-     "loaded": false,
-     "read": true,
-     "wrote": true
-    },
-    "memory_tool_unscoped": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    },
-    "other_project_memory_block": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "project_files": {
-     "loaded": false,
-     "read": true,
-     "wrote": true
-    },
-    "project_instructions_block": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "project_memory_block": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "project_memory_tool": {
-     "loaded": false,
-     "read": true,
-     "wrote": true
-    },
-    "project_uploads_block": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "session_context": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    }
-   },
-   "surface": "duet-own-chat"
-  },
-  {
-   "attachment_types": {},
-   "flags": {
-    "compaction": true,
-    "events_fallback": true,
-    "export_transcript": true,
-    "peer_message": true,
-    "post_turn_memory": true,
-    "project_wake_envelope": true,
-    "system_note": true
-   },
-   "side": "cloud-sandbox",
-   "stores": {
-    "other_project_memory_block": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "project_files": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    },
-    "project_instructions_block": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "project_memory_tool": {
-     "loaded": false,
-     "read": true,
-     "wrote": true
-    },
-    "project_uploads_block": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -1460,6 +1900,26 @@
      "wrote": false
     },
     "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_preferences_block": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -1486,7 +1946,9 @@
     "skill_listing": true,
     "total_tokens_reminder": true
    },
-   "flags": {},
+   "flags": {
+    "prompt_auto_memory_folder": true
+   },
    "side": "windows",
    "stores": {
     "auto_memory_index": {
@@ -1537,7 +1999,6 @@
     "command_permissions": true,
     "compact_file_reference": true,
     "credential_org": true,
-    "critical_system_reminder": true,
     "date": true,
     "date_change": true,
     "deferred_tools_delta": true,
@@ -1546,9 +2007,7 @@
     "dynamic_skill": true,
     "edited_text_file": true,
     "environment": true,
-    "file": true,
     "hook_additional_context": true,
-    "hook_blocking_error": true,
     "hook_cancelled": true,
     "hook_non_blocking_error": true,
     "hook_success": true,
@@ -1572,7 +2031,6 @@
     "silent_turn_reminder": true,
     "skill_listing": true,
     "task_reminder": true,
-    "task_status": true,
     "thinking_drop": true,
     "todo_reminder": true,
     "total_tokens_reminder": true,
@@ -1582,11 +2040,11 @@
    },
    "flags": {
     "compaction": true,
-    "coordinator_relay": true,
     "cross_session_message": true,
-    "project_wake_envelope": true,
-    "remote_control": true,
-    "system_note": true
+    "path_probe_unverified": true,
+    "prompt_auto_memory_folder": true,
+    "prompt_other_memory_folder": true,
+    "remote_control": true
    },
    "side": "wsl",
    "stores": {
@@ -1603,7 +2061,7 @@
     "claude_local_md": {
      "loaded": true,
      "read": false,
-     "wrote": false
+     "wrote": true
     },
     "nested_claude_md": {
      "loaded": true,
@@ -1623,12 +2081,7 @@
     "project_claude_md": {
      "loaded": true,
      "read": true,
-     "wrote": false
-    },
-    "project_files": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
+     "wrote": true
     },
     "session_start_hook_context": {
      "loaded": true,
@@ -1645,9 +2098,14 @@
      "read": false,
      "wrote": false
     },
+    "user_agents_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": false
+    },
     "user_claude_md": {
      "loaded": true,
-     "read": false,
+     "read": true,
      "wrote": false
     }
    },
@@ -1671,7 +2129,6 @@
     "deferred_tools_record": true,
     "edited_text_file": true,
     "environment": true,
-    "hook_additional_context": true,
     "hook_blocking_error": true,
     "hook_success": true,
     "instructions": true,
@@ -1689,8 +2146,7 @@
    },
    "flags": {
     "compaction": true,
-    "coordinator_relay": true,
-    "project_wake_envelope": true,
+    "prompt_auto_memory_folder": true,
     "remote_control": true
    },
    "side": "wsl",
@@ -1710,6 +2166,11 @@
      "read": false,
      "wrote": false
     },
+    "project_agents_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
     "session_start_hook_context": {
      "loaded": true,
      "read": false,
@@ -1725,6 +2186,11 @@
      "read": false,
      "wrote": false
     },
+    "user_agents_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
     "user_claude_md": {
      "loaded": true,
      "read": false,
@@ -1735,31 +2201,42 @@
   },
   {
    "attachment_types": {
+    "agent_listing_delta": true,
+    "async_hook_response": true,
+    "at_mention_reference": true,
     "auto_mode": true,
+    "command_permissions": true,
     "credential_org": true,
+    "critical_system_reminder": true,
     "date": true,
     "deferred_tools_delta": true,
     "deferred_tools_record": true,
     "environment": true,
+    "file": true,
+    "inlined_image_paths": true,
     "mcp_instructions_delta": true,
     "model": true,
     "prompt_snapshot": true,
+    "queued_command": true,
+    "relevant_memories": true,
     "remote_session_change": true,
     "session_context": true,
+    "silent_turn_reminder": true,
     "skill_listing": true,
     "task_reminder": true,
+    "thinking_drop": true,
     "total_tokens_reminder": true
    },
    "flags": {
     "compaction": true,
     "cross_session_message": true,
-    "events_fallback": true,
     "export_transcript": true,
     "memory_mcp_tagged": true,
     "memory_path_prefixes": true,
     "no_start_folder": true,
     "peer_message": true,
     "project_wake_envelope": true,
+    "prompt_project_memory_section": true,
     "repo_clone_outside_start_folder": true,
     "system_note": true
    },
@@ -1785,6 +2262,11 @@
      "read": false,
      "wrote": false
     },
+    "project_memory_recall": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
     "project_memory_tool": {
      "loaded": false,
      "read": true,
@@ -1804,20 +2286,34 @@
      "loaded": true,
      "read": false,
      "wrote": false
+    },
+    "user_preferences_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
     }
    },
    "surface": "project-coordinator"
   },
   {
    "attachment_types": {
-    "auto_mode": true,
+    "agent_listing_delta": true,
+    "context_sections": true,
     "credential_org": true,
     "date": true,
     "deferred_tools_delta": true,
     "environment": true,
+    "hook_additional_context": true,
+    "hook_blocking_error": true,
+    "hook_non_blocking_error": true,
+    "hook_success": true,
+    "inlined_image_paths": true,
+    "instructions": true,
     "mcp_instructions_delta": true,
     "model": true,
     "prompt_snapshot": true,
+    "queued_command": true,
+    "relevant_memories": true,
     "remote_session_change": true,
     "session_context": true,
     "skill_listing": true,
@@ -1825,17 +2321,26 @@
    },
    "flags": {
     "cross_session_message": true,
-    "events_fallback": true,
     "export_transcript": true,
+    "init_auto_memory_path": true,
+    "init_team_memory_path": true,
     "peer_message": true,
     "project_wake_envelope": true,
+    "prompt_project_memory_section": true,
+    "prompt_team_memory_folder": true,
+    "session_start_hook_silent": true,
     "system_note": true
    },
    "side": "cloud-sandbox",
    "stores": {
-    "project_files": {
-     "loaded": false,
-     "read": true,
+    "other_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_memory_recall": {
+     "loaded": true,
+     "read": false,
      "wrote": false
     },
     "project_memory_tool": {
@@ -1849,9 +2354,9 @@
      "wrote": false
     },
     "sandbox_team_memory": {
-     "loaded": false,
-     "read": true,
-     "wrote": true
+     "loaded": true,
+     "read": false,
+     "wrote": false
     },
     "session_context": {
      "loaded": true,
@@ -1863,7 +2368,22 @@
      "read": false,
      "wrote": false
     },
+    "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
     "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_preferences_block": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -1900,12 +2420,21 @@
     "silent_turn_reminder": true,
     "skill_listing": true,
     "task_status": true,
-    "thinking_drop": true
+    "thinking_drop": true,
+    "total_tokens_reminder": true
    },
    "flags": {
     "compaction": true,
     "coordinator_relay": true,
+    "path_probe_unverified": true,
+    "project_session_unmarked": true,
     "project_wake_envelope": true,
+    "prompt_auto_memory_folder": true,
+    "prompt_project_memory_section": true,
+    "prompt_remote_control_project": true,
+    "remote_control": true,
+    "remote_control_spawn": true,
+    "steered_by_remote_client": true,
     "system_note": true
    },
    "side": "windows",
@@ -1935,9 +2464,24 @@
      "read": true,
      "wrote": true
     },
+    "project_claude_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
     "project_files": {
      "loaded": false,
      "read": true,
+     "wrote": false
+    },
+    "project_instructions_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_uploads_block": {
+     "loaded": true,
+     "read": false,
      "wrote": false
     },
     "session_start_hook_context": {
@@ -1979,6 +2523,7 @@
     "environment": true,
     "file": true,
     "hook_additional_context": true,
+    "hook_blocking_error": true,
     "hook_cancelled": true,
     "hook_success": true,
     "instructions": true,
@@ -1991,14 +2536,25 @@
     "read_truncation_notice": true,
     "remote_session_change": true,
     "session_context": true,
+    "silent_turn_reminder": true,
     "skill_listing": true,
+    "task_reminder": true,
     "task_status": true,
-    "thinking_drop": true
+    "thinking_drop": true,
+    "total_tokens_reminder": true
    },
    "flags": {
     "compaction": true,
     "coordinator_relay": true,
+    "cross_session_message": true,
+    "path_probe_unverified": true,
+    "project_session_unmarked": true,
     "project_wake_envelope": true,
+    "prompt_auto_memory_folder": true,
+    "prompt_project_memory_section": true,
+    "prompt_remote_control_project": true,
+    "remote_control": true,
+    "routine_fire_payload": true,
     "system_note": true
    },
    "side": "wsl",
@@ -2028,20 +2584,30 @@
      "read": true,
      "wrote": true
     },
+    "project_claude_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
     "project_files": {
      "loaded": false,
      "read": true,
-     "wrote": true
+     "wrote": false
+    },
+    "project_instructions_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
     },
     "project_uploads_block": {
      "loaded": true,
      "read": false,
      "wrote": false
-    },
-    "sandbox_team_memory": {
-     "loaded": false,
-     "read": true,
-     "wrote": true
     },
     "session_start_hook_context": {
      "loaded": true,
@@ -2058,14 +2624,14 @@
      "read": false,
      "wrote": false
     },
-    "user_claude_md": {
-     "loaded": true,
-     "read": false,
+    "user_agents_md": {
+     "loaded": false,
+     "read": true,
      "wrote": false
     },
-    "user_memory_block": {
+    "user_claude_md": {
      "loaded": true,
-     "read": false,
+     "read": true,
      "wrote": false
     }
    },
@@ -2073,33 +2639,50 @@
   },
   {
    "attachment_types": {
+    "agent_listing_delta": true,
+    "async_hook_response": true,
+    "at_mention_reference": true,
     "auto_mode": true,
+    "command_permissions": true,
+    "context_sections": true,
     "credential_org": true,
     "critical_system_reminder": true,
     "date": true,
     "deferred_tools_delta": true,
     "deferred_tools_record": true,
+    "edited_text_file": true,
     "environment": true,
+    "hook_additional_context": true,
+    "hook_success": true,
+    "instructions": true,
+    "invoked_skills": true,
     "mcp_instructions_delta": true,
     "model": true,
+    "projects_thread_ask": true,
+    "prompt_render_point": true,
     "prompt_snapshot": true,
     "queued_command": true,
-    "read_truncation_notice": true,
+    "relevant_memories": true,
     "remote_session_change": true,
     "session_context": true,
     "skill_listing": true,
-    "task_reminder": true
+    "task_reminder": true,
+    "thinking_drop": true
    },
    "flags": {
     "compaction": true,
     "coordinator_relay": true,
-    "events_fallback": true,
+    "cross_session_message": true,
     "export_transcript": true,
+    "init_auto_memory_path": true,
+    "init_team_memory_path": true,
     "memory_mcp_tagged": true,
     "memory_path_prefixes": true,
     "no_start_folder": true,
     "peer_message": true,
     "project_wake_envelope": true,
+    "prompt_project_memory_section": true,
+    "prompt_team_memory_folder": true,
     "system_note": true
    },
    "side": "cloud-ccs",
@@ -2109,9 +2692,19 @@
      "read": true,
      "wrote": true
     },
-    "memory_tool_unscoped": {
-     "loaded": false,
+    "other_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_agents_md": {
+     "loaded": true,
      "read": true,
+     "wrote": false
+    },
+    "project_claude_md": {
+     "loaded": true,
+     "read": false,
      "wrote": false
     },
     "project_files": {
@@ -2125,6 +2718,11 @@
      "wrote": false
     },
     "project_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_memory_recall": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -2144,6 +2742,307 @@
      "read": false,
      "wrote": false
     },
+    "session_start_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": false
+    },
+    "user_preferences_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    }
+   },
+   "surface": "project-thread"
+  },
+  {
+   "attachment_types": {
+    "agent_ask_notice": true,
+    "agent_listing_delta": true,
+    "auto_mode": true,
+    "batching_reminder_sent": true,
+    "command_permissions": true,
+    "compact_file_reference": true,
+    "context_sections": true,
+    "credential_org": true,
+    "critical_system_reminder": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "edited_text_file": true,
+    "environment": true,
+    "file": true,
+    "hook_additional_context": true,
+    "hook_blocking_error": true,
+    "hook_success": true,
+    "hook_system_message": true,
+    "inlined_image_paths": true,
+    "instructions": true,
+    "invoked_skills": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "nested_memory": true,
+    "projects_instructions": true,
+    "projects_thread_ask": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "read_truncation_notice": true,
+    "relevant_memories": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "skill_listing": true,
+    "task_reminder": true,
+    "task_status": true,
+    "thinking_drop": true,
+    "total_tokens_reminder": true
+   },
+   "flags": {
+    "compaction": true,
+    "coordinator_relay": true,
+    "cross_session_message": true,
+    "export_transcript": true,
+    "init_auto_memory_path": true,
+    "init_team_memory_path": true,
+    "memory_mcp_tagged": true,
+    "memory_path_prefixes": true,
+    "path_probe_unverified": true,
+    "peer_message": true,
+    "project_wake_envelope": true,
+    "prompt_project_memory_section": true,
+    "prompt_team_memory_folder": true,
+    "repo_clone_outside_start_folder": true,
+    "session_start_hook_silent": true,
+    "system_note": true
+   },
+   "side": "cloud-sandbox",
+   "stores": {
+    "memory_tool_channel_private": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "nested_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "other_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_agents_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": true
+    },
+    "project_claude_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": true
+    },
+    "project_files": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "project_instructions_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_memory_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_memory_recall": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_uploads_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "sandbox_team_memory": {
+     "loaded": true,
+     "read": true,
+     "wrote": true
+    },
+    "session_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_start_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": false
+    },
+    "user_preferences_block": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    }
+   },
+   "surface": "project-thread"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": true,
+    "auto_mode": true,
+    "command_permissions": true,
+    "compact_file_reference": true,
+    "credential_org": true,
+    "critical_system_reminder": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "edited_text_file": true,
+    "environment": true,
+    "hook_additional_context": true,
+    "hook_non_blocking_error": true,
+    "hook_success": true,
+    "hook_system_message": true,
+    "instructions": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "nested_memory": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "remote_session_change": true,
+    "routine_fire": true,
+    "session_context": true,
+    "silent_turn_reminder": true,
+    "skill_listing": true,
+    "task_reminder": true,
+    "thinking_drop": true,
+    "todo_reminder": true,
+    "total_tokens_reminder": true
+   },
+   "flags": {
+    "compaction": true,
+    "no_main_transcript": true,
+    "path_probe_unverified": true,
+    "repo_clone_outside_start_folder": true,
+    "routine_fire_payload": true,
+    "session_start_hook_silent": true
+   },
+   "side": "cloud-sandbox",
+   "stores": {
+    "nested_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_agents_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": true
+    },
+    "project_claude_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": false
+    },
+    "session_start_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "session_start_hook_names_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": false
+    }
+   },
+   "surface": "routine"
+  },
+  {
+   "attachment_types": {
+    "auto_mode": true,
+    "credential_org": true,
+    "critical_system_reminder": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "environment": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "read_truncation_notice": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "skill_listing": true,
+    "task_reminder": true,
+    "total_tokens_reminder": true
+   },
+   "flags": {},
+   "side": "cloud-ccs",
+   "stores": {
+    "memory_tool_channel_private": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "memory_tool_unscoped": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "project_agents_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "project_files": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
     "skills_listing": {
      "loaded": true,
      "read": false,
@@ -2155,7 +3054,7 @@
      "wrote": false
     }
    },
-   "surface": "project-thread"
+   "surface": "subagent"
   },
   {
    "attachment_types": {
@@ -2165,6 +3064,7 @@
     "credential_org": true,
     "critical_system_reminder": true,
     "date": true,
+    "date_change": true,
     "deferred_tools_delta": true,
     "deferred_tools_record": true,
     "dynamic_skill": true,
@@ -2189,31 +3089,16 @@
     "total_tokens_reminder": true
    },
    "flags": {
-    "compaction": true,
-    "coordinator_relay": true,
-    "cross_session_message": true,
-    "events_fallback": true,
-    "export_transcript": true,
-    "memory_mcp_tagged": true,
-    "memory_path_prefixes": true,
-    "peer_message": true,
-    "project_wake_envelope": true,
-    "repo_clone_outside_start_folder": true,
-    "system_note": true
+    "compaction": true
    },
    "side": "cloud-sandbox",
    "stores": {
-    "auto_memory_files": {
+    "claude_rules": {
      "loaded": false,
-     "read": true,
+     "read": false,
      "wrote": true
     },
     "memory_tool_channel_private": {
-     "loaded": false,
-     "read": true,
-     "wrote": true
-    },
-    "memory_tool_other_server": {
      "loaded": false,
      "read": true,
      "wrote": false
@@ -2228,6 +3113,11 @@
      "read": false,
      "wrote": false
     },
+    "other_hook_context": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
     "project_agents_md": {
      "loaded": true,
      "read": true,
@@ -2235,45 +3125,20 @@
     },
     "project_claude_md": {
      "loaded": true,
-     "read": false,
-     "wrote": false
+     "read": true,
+     "wrote": true
     },
     "project_files": {
      "loaded": false,
      "read": true,
      "wrote": true
     },
-    "project_instructions_block": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "project_memory_block": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "project_uploads_block": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
     "sandbox_team_memory": {
      "loaded": false,
      "read": true,
-     "wrote": true
-    },
-    "session_context": {
-     "loaded": true,
-     "read": false,
      "wrote": false
     },
     "session_start_hook_context": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "session_start_hook_names_claude_md": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -2285,77 +3150,34 @@
     },
     "user_claude_md": {
      "loaded": true,
+     "read": true,
+     "wrote": true
+    },
+    "user_memory_block": {
+     "loaded": true,
      "read": false,
      "wrote": false
     }
    },
-   "surface": "project-thread"
+   "surface": "subagent"
   },
   {
-   "attachment_types": {
-    "auto_mode": true,
-    "credential_org": true,
-    "date": true,
-    "deferred_tools_delta": true,
-    "deferred_tools_record": true,
-    "edited_text_file": true,
-    "environment": true,
-    "instructions": true,
-    "mcp_instructions_delta": true,
-    "model": true,
-    "nested_memory": true,
-    "prompt_snapshot": true,
-    "queued_command": true,
-    "remote_session_change": true,
-    "session_context": true,
-    "skill_listing": true,
-    "task_reminder": true,
-    "total_tokens_reminder": true
-   },
-   "flags": {
-    "events_fallback": true,
-    "repo_clone_outside_start_folder": true,
-    "routine_fire_payload": true
-   },
-   "side": "cloud-sandbox",
+   "attachment_types": {},
+   "flags": {},
+   "side": "cloud-unknown",
    "stores": {
-    "nested_claude_md": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
     "project_agents_md": {
-     "loaded": true,
+     "loaded": false,
      "read": true,
      "wrote": false
     },
     "project_claude_md": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "session_start_hook_context": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "session_start_hook_names_claude_md": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "skills_listing": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "user_claude_md": {
-     "loaded": true,
-     "read": false,
+     "loaded": false,
+     "read": true,
      "wrote": false
     }
    },
-   "surface": "routine"
+   "surface": "subagent"
   },
   {
    "attachment_types": {
@@ -2373,10 +3195,17 @@
     "task_reminder": true,
     "total_tokens_reminder": true
    },
-   "flags": {},
+   "flags": {
+    "account_memory_read_only": true
+   },
    "side": "desktop-app",
    "stores": {
     "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_memory_block": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -2388,6 +3217,74 @@
    "attachment_types": {
     "agent_listing_delta": true,
     "auto_mode": true,
+    "command_permissions": true,
+    "credential_org": true,
+    "date": true,
+    "deferred_tools_delta": true,
+    "deferred_tools_record": true,
+    "dynamic_skill": true,
+    "edited_text_file": true,
+    "environment": true,
+    "instructions": true,
+    "mcp_instructions_delta": true,
+    "model": true,
+    "nested_memory": true,
+    "plan_mode": true,
+    "prompt_snapshot": true,
+    "queued_command": true,
+    "read_truncation_notice": true,
+    "remote_session_change": true,
+    "session_context": true,
+    "skill_listing": true,
+    "structured_output": true,
+    "total_tokens_reminder": true
+   },
+   "flags": {},
+   "side": "remote-control-device",
+   "stores": {
+    "auto_memory_index": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "nested_claude_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "project_agents_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": true
+    },
+    "project_claude_md": {
+     "loaded": false,
+     "read": true,
+     "wrote": false
+    },
+    "skills_listing": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_agents_md": {
+     "loaded": true,
+     "read": false,
+     "wrote": false
+    },
+    "user_claude_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": false
+    }
+   },
+   "surface": "subagent"
+  },
+  {
+   "attachment_types": {
+    "agent_listing_delta": true,
+    "auto_mode": true,
+    "command_permissions": true,
     "compact_file_reference": true,
     "credential_org": true,
     "date": true,
@@ -2396,6 +3293,7 @@
     "edited_text_file": true,
     "environment": true,
     "instructions": true,
+    "invoked_skills": true,
     "mcp_instructions_delta": true,
     "model": true,
     "nested_memory": true,
@@ -2410,14 +3308,15 @@
     "total_tokens_reminder": true
    },
    "flags": {
-    "compaction": true
+    "compaction": true,
+    "path_probe_unverified": true
    },
    "side": "windows",
    "stores": {
     "auto_memory_files": {
      "loaded": false,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "auto_memory_index": {
      "loaded": true,
@@ -2493,6 +3392,7 @@
    "flags": {
     "compaction": true,
     "coordinator_relay": true,
+    "path_probe_unverified": true,
     "project_wake_envelope": true
    },
    "side": "wsl",
@@ -2500,7 +3400,7 @@
     "auto_memory_files": {
      "loaded": false,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "auto_memory_index": {
      "loaded": true,
@@ -2520,21 +3420,21 @@
     "project_claude_md": {
      "loaded": true,
      "read": true,
-     "wrote": false
-    },
-    "project_files": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
+     "wrote": true
     },
     "skills_listing": {
      "loaded": true,
      "read": false,
      "wrote": false
     },
+    "user_agents_md": {
+     "loaded": true,
+     "read": true,
+     "wrote": true
+    },
     "user_claude_md": {
      "loaded": true,
-     "read": false,
+     "read": true,
      "wrote": false
     }
    },
@@ -2542,9 +3442,9 @@
   }
  ],
  "modes": {
-  "loaded": "the harness injected it (an instructions attachment, a hook, a wrapped block)",
-  "read": "a tool call in the session read it",
-  "wrote": "a tool call in the session wrote it"
+  "loaded": "the harness injected it (an instructions attachment, a hook, a wrapped block, a system prompt section)",
+  "read": "a tool call in the session named it as its target and did not fail",
+  "wrote": "a tool call in the session wrote to it and did not fail"
  },
  "schema_version": 2,
  "time_zone": "America/New_York"

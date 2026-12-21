@@ -14,19 +14,31 @@ It writes, under ``--state DIR`` (keep it outside any repository):
   union of the four listings ai-usage-dashboard makes (the default listing
   leaves out Projects, Cowork and routine sessions), plus the rows of earlier
   runs for sessions the service no longer lists;
-* ``transcripts/<id>.jsonl``: a session's transcript rows (the payloads of its
-  ``teleport-events``), which ``observe_memory.py --cloud-transcripts`` reads.
-  Sessions on the ``ccs`` runtime (Claude Duet's threads and routines) answer
-  ``teleport-events`` with 403 or with no events; for those, and for any other
-  session that does, the rows come from ``v1/code/sessions/<id>/events``
-  instead, and the file's first line is the marker
-  ``{"type": "fetch_source", "source": "events-fallback"}``. That endpoint
-  carries no attachment or hook records, so a reader must treat their absence
-  in such a file as missing, not as not having happened;
+* ``transcripts/<id>.jsonl``: everything the API serves about one session, as
+  ``observe_memory.py --cloud-transcripts`` reads it. The first line is the
+  layout marker ``{"type": "fetch_layout", "version": 2}``. Up to three
+  sections follow, each a marker line ``{"type": "fetch_source", "source":
+  NAME}`` and then one event payload per line:
+
+  - ``teleport-events``: the session's own transcript (its main thread), with
+    the records a local transcript has: ``instructions`` attachments, hook
+    attachments, the skills listing, the system prompt snapshot;
+  - ``teleport-events-subagents``: the transcripts of the subagents the
+    session started (the same endpoint with ``subagents=true``; every record
+    in it is a sidechain record with an ``agentId``);
+  - ``events``: the session's event stream (``v1/code/sessions/<id>/events``):
+    the start-up ``init`` event, hook responses, memory recalls, control
+    requests and the environment's own log.
+
+  A section the API does not serve (HTTP 403 or 404) or that has no events is
+  left out. Duet's own chat, for one, serves only ``events``. Files written
+  before layout 2 held one stream only: the subagent transcripts (no marker)
+  or the event stream (after an ``events-fallback`` marker). A run refetches
+  them;
 * ``fetched.json``: the ``updated_at`` each transcript was fetched at, so a
   later run fetches only sessions that changed. A session whose fetch gave no
   events is never in it, so a later run tries it again;
-* ``empty.json``: the ``updated_at`` at which neither endpoint last served a
+* ``empty.json``: the ``updated_at`` at which no endpoint last served a
   session (no events, or an HTTP error other than a login or rate-limit one).
   Such sessions are tried again only after every session not yet tried at its
   ``updated_at``, so they cannot crowd the others out of ``--max-sessions``,
@@ -35,7 +47,7 @@ It writes, under ``--state DIR`` (keep it outside any repository):
 At most ``--max-sessions`` transcripts are fetched per run, newest first; the
 rest wait for the next run. On HTTP 429 it waits for Retry-After (at most
 ``--max-wait`` seconds) up to three times, then stops and keeps what it has.
-A session that neither endpoint serves is skipped for this run; the number of
+A session that no endpoint serves is skipped for this run; the number of
 those, by HTTP status, goes to stderr (never an id or title), not to the
 status line.
 
@@ -62,9 +74,22 @@ from typing import Any
 PAGE_LIMIT = 100
 EVENTS_LIMIT = 1000
 MAX_RETRIES = 3
-FALLBACK_SOURCE = "events-fallback"
-# First line of a transcript fetched from the fallback endpoint; observe_memory.py reads it.
-FALLBACK_MARKER = json.dumps({"source": FALLBACK_SOURCE, "type": "fetch_source"}, sort_keys=True)
+LAYOUT_VERSION = 2
+# First line of a transcript file; observe_memory.py reads it and the section markers.
+LAYOUT_MARKER = json.dumps({"type": "fetch_layout", "version": LAYOUT_VERSION}, sort_keys=True)
+# (section name, query after v1/code/sessions/<id>/), in file order.
+STREAMS = (
+    ("teleport-events", "teleport-events?limit={n}&from_first_event=true"),
+    ("teleport-events-subagents", "teleport-events?limit={n}&from_first_event=true&subagents=true"),
+    ("events", "events?limit={n}"),
+)
+# An endpoint that answers one of these does not serve this session; that is not a failure.
+UNSERVED_STATUSES = (403, 404)
+
+
+def section_marker(name: str) -> str:
+    return json.dumps({"source": name, "type": "fetch_source"}, sort_keys=True)
+
 
 # (status, headers, body) for one GET of a path under the API base.
 Fetch = Callable[[str], tuple[int, dict[str, str], bytes]]
@@ -213,25 +238,30 @@ def fetch_events(fetch: Fetch, base: str, max_wait: int, sleep: Callable[[float]
 
 def fetch_transcript(fetch: Fetch, session_id: str, max_wait: int,
                      sleep: Callable[[float], None]) -> tuple[list[str], str]:
-    """A session's transcript lines and the endpoint they came from.
+    """A session's transcript file lines, and why there are none when there are none.
 
-    ``teleport-events`` first. When it answers 403 or has no events (the ``ccs``
-    runtime does both), ``events`` instead, whose lines start with the
-    fallback marker. Either endpoint's other failures raise ``ApiError``; an
-    empty list means neither had an event.
+    Every stream in ``STREAMS`` is read: the session's own transcript, its
+    subagents' transcripts and its event stream. Each stream with events
+    becomes a section (a marker line, then its lines) after the layout marker.
+    A 403 or 404 means the endpoint does not serve this session; any other
+    failure raises ``ApiError``, so the session is tried again later rather
+    than saved without a stream it has. With no section at all the list is
+    empty and the reason is the last such status, or ``no events``.
     """
-    quoted = "v1/code/sessions/" + urllib.parse.quote(session_id, safe="")
-    try:
-        lines = fetch_events(fetch, quoted + "/teleport-events?limit=" + str(EVENTS_LIMIT)
-                             + "&from_first_event=true&subagents=true", max_wait, sleep)
-    except ApiError as err:
-        if err.status != 403:
-            raise
-        lines = []
-    if lines:
-        return lines, "teleport-events"
-    lines = fetch_events(fetch, quoted + "/events?limit=" + str(EVENTS_LIMIT), max_wait, sleep)
-    return ([FALLBACK_MARKER] + lines if lines else []), FALLBACK_SOURCE
+    quoted = "v1/code/sessions/" + urllib.parse.quote(session_id, safe="") + "/"
+    out: list[str] = []
+    reason = "no events"
+    for name, query in STREAMS:
+        try:
+            lines = fetch_events(fetch, quoted + query.format(n=EVENTS_LIMIT), max_wait, sleep)
+        except ApiError as err:
+            if err.status not in UNSERVED_STATUSES:
+                raise
+            reason = "http " + str(err.status)
+            continue
+        if lines:
+            out += [section_marker(name)] + lines
+    return ([LAYOUT_MARKER] + out if out else []), reason
 
 
 def write_atomic(path: Path, text: str) -> None:
@@ -249,19 +279,22 @@ def read_ledger(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def requeue_empty(state: Path, fetched: dict[str, Any]) -> bool:
-    """Drop from ``fetched`` every session whose saved transcript is empty.
+def requeue_old_layout(state: Path, fetched: dict[str, Any]) -> bool:
+    """Drop from ``fetched`` every session whose saved transcript is not in the current layout.
 
-    Earlier versions marked a session fetched even when ``teleport-events`` gave
-    no events, so it was never read again. Returns whether anything changed.
+    Earlier versions saved one stream per session (its subagents' transcripts,
+    or its event stream) and never the session's own transcript, and the
+    earliest marked a session fetched with an empty file. Such a session is
+    read again. Returns whether anything changed.
     """
     changed = False
     for session_id in list(fetched):
         try:
-            empty = (state / "transcripts" / (session_id + ".jsonl")).stat().st_size == 0
+            with (state / "transcripts" / (session_id + ".jsonl")).open(encoding="utf-8") as handle:
+                current = handle.readline().rstrip("\n") == LAYOUT_MARKER
         except (OSError, ValueError):
-            empty = False
-        if empty:
+            current = True  # no file to judge: leave the ledger entry alone
+        if not current:
             del fetched[session_id]
             changed = True
     return changed
@@ -283,7 +316,7 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
     empty_path = state / "empty.json"
     fetched = read_ledger(fetched_path)
     empty = read_ledger(empty_path)
-    if requeue_empty(state, fetched):
+    if requeue_old_layout(state, fetched):
         write_atomic(fetched_path, json.dumps(fetched, sort_keys=True))
     due = [r for r in rows if fetched.get(r["id"]) != r.get("updated_at")]
     due.sort(key=lambda r: str(r.get("updated_at") or ""), reverse=True)
@@ -296,7 +329,7 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
     try:
         for row in due[:max_sessions]:
             try:
-                lines, _source = fetch_transcript(fetch, row["id"], max_wait, sleep)
+                lines, reason = fetch_transcript(fetch, row["id"], max_wait, sleep)
             except RateLimited:
                 status = "partial (rate limited)"
                 break
@@ -306,7 +339,7 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
                 write_atomic(empty_path, json.dumps(empty, sort_keys=True))
                 continue
             if not lines:
-                failed["no events"] += 1
+                failed[reason] += 1
                 empty[row["id"]] = row.get("updated_at")
                 write_atomic(empty_path, json.dumps(empty, sort_keys=True))
                 continue

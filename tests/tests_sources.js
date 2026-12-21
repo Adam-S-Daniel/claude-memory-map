@@ -73,3 +73,14 @@ test('every quote marked shown appears on the built page, and the retired claim 
       assert.ok(built.includes(normalize(q.text)), `index.html no longer shows ${src.id}/${q.id}`);
   assert.ok(!/memory is chat-only/i.test(built), 'index.html still carries the retired chat-only claim');
 });
+
+test('a quote is marked shown exactly when the built page carries it', () => {
+  // the flag is what the weekly source report tells the reader ("the page shows this sentence"), so it may not drift
+  // either way: a quote the map started citing in a link's details is shown, and one it stopped citing is not
+  const built = normalize(fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), { keepScripts: true });
+  const wrong = [];
+  for (const src of loadSources().sources)
+    for (const q of src.quotes)
+      if (built.includes(normalize(q.text)) !== q.shown) wrong.push(`${src.id}/${q.id} is ${q.shown ? '' : 'not '}marked shown`);
+  assert.deepStrictEqual(wrong, []);
+});

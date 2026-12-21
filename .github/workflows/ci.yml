@@ -15,6 +15,13 @@ permissions:
 # `test` is meant to be a REQUIRED status check on main (cms-platform#437) —
 # keep it a plain job id with no `name:`, no matrix, no `concurrency` group,
 # and no `timeout-minutes`, and keep it present on every pull request to main.
+#
+# There is no salient-path scope step, on purpose. A required check cannot use
+# `on.paths`, and nearly every tracked path is read by a step below: src/, data/
+# and index.html by the build, the drift check and the browser suites;
+# README.md, docs/ and prototypes/SPEC.md as data by tests/tests_map.js;
+# scripts/ and tests/ by the suites themselves; .github/ by the lockfile checks.
+# A change the job could safely skip is too rare to be worth a second code path.
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -35,9 +42,6 @@ jobs:
 
       - name: Check workflow lockfile pins
         run: npm run test:workflows
-
-      - name: Check generated Mermaid suite
-        run: npm run test:suite
 
       - name: Test the observed-memory collector
         run: npm run test:observe

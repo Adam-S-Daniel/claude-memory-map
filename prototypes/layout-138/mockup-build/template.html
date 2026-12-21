@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mockup: Claude Memory Map, redesigned (issue 138)</title>
+<style>
+__FONTCSS__
+:root{
+  --paper:#FDFBF7; --paper2:#F7F3EA; --ink:#3D3A34; --muted:#6B675E; --line:#E4DFD4; --line2:#D6CFC0;
+  --acct:#4A6B8F; --plum:#8F5C82; --web:#8A8478; --wsl:#54805C; --win:#B06A4F; --mac:#5B6B7F; --amber:#9A6F33;
+  --seen:#2E7A70; --seen-bg:#E6F2EF; --doc:#9A9486; --setup:#A8507A; --setup-bg:#F9E8EF; --setup-line:#E3B9CC;
+  --serif:'MM Serif', Charter, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --sans:'MM Sans', 'MM Glyphs', 'Lato', 'Gill Sans', 'Segoe UI', sans-serif;
+  --mono:'MM Mono', 'MM Glyphs', 'Cascadia Code', Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#ECE7DC;color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.4;
+     -webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+code,.mono{font-family:var(--mono);font-size:.86em}
+
+/* ---------- mockup controls (not part of the page) ---------- */
+#mockctl{background:#2B2924;color:#EFE9DD;padding:10px 18px 12px;display:flex;flex-wrap:wrap;gap:8px 22px;
+         align-items:center;font-size:13px;border-bottom:3px dashed #8A8478}
+#mockctl .tag{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#C9C0AE;
+              border:1px solid #6B675E;padding:2px 7px;border-radius:3px}
+#mockctl fieldset{border:0;display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+#mockctl legend{float:left;margin-right:8px;color:#C9C0AE}
+#mockctl button{background:transparent;border:1px solid #6B675E;color:#EFE9DD;border-radius:4px;padding:4px 9px;cursor:pointer}
+#mockctl button[aria-pressed=true]{background:#EFE9DD;color:#2B2924;border-color:#EFE9DD}
+#mockctl button:disabled{opacity:.35;cursor:default}
+#mockctl button:focus-visible{outline:2px solid #F2C57C;outline-offset:2px}
+#mockctl .note{color:#C9C0AE;font-size:12px}
+#stage-wrap{padding:22px 0 60px}
+body.shot #mockctl{display:none}
+body.shot #stage-wrap{padding:0}
+
+/* ---------- the mock page ---------- */
+.mock{container:mock / inline-size;background:var(--paper);margin:0 auto;max-width:1640px;position:relative;
+      box-shadow:0 0 0 1px var(--line2)}
+.mock.phone{width:390px;max-width:390px;box-shadow:0 0 0 1px #B9B1A1, 0 0 0 9px #2B2924, 0 0 0 10px #6B675E;border-radius:2px}
+body.shot .mock{max-width:none;box-shadow:none}
+body.shot .mock.phone{width:100%;max-width:none;box-shadow:none}
+.mock *:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+header.mh{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;padding:16px 24px 14px;border-bottom:1px solid var(--line)}
+.brand{margin-right:auto;min-width:0}
+.eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:var(--serif);font-weight:normal;font-size:25px;line-height:1.15;letter-spacing:-.005em}
+.scopewrap{font-size:13.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
+select{font:inherit;font-size:13.5px;color:var(--ink);background:#FFF;border:1px solid var(--line2);border-radius:5px;padding:5px 6px;min-height:34px}
+.count{font-size:13.5px;color:var(--muted)}
+.linkbtn{background:none;border:0;color:var(--acct);text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-size:13.5px;padding:6px 2px}
+
+/* view toggle */
+.viewtoggle{display:inline-flex;border:1px solid var(--line2);border-radius:6px;background:#FFF;padding:2px}
+.viewtoggle button{border:0;background:none;padding:6px 12px;border-radius:4px;cursor:pointer;font-size:13.5px;color:var(--muted);min-height:32px}
+.viewtoggle button[aria-checked=true]{background:var(--ink);color:var(--paper)}
+.viewtoggle button.setupbtn[aria-checked=true]{background:var(--setup);color:#FFF}
+.viewtoggle button .g{font-family:'MM Glyphs';margin-right:4px}
+
+.layout{display:grid;grid-template-columns:330px minmax(0,1fr);gap:26px;padding:20px 24px 48px}
+
+/* picker */
+.picker .lede{font-size:14px;color:var(--muted);margin:0 2px 14px}
+.pgroup{border-top:1px solid var(--line);padding:10px 0 6px}
+.pgroup:first-of-type{border-top:0;padding-top:0}
+.pgroup > summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:4px 2px}
+.pgroup > summary::-webkit-details-marker{display:none}
+.pgroup > summary .ph{font-family:var(--serif);font-size:17px}
+.pgroup > summary .ps{font-size:12.5px;color:var(--muted)}
+.pc{font-size:12px;color:var(--muted);background:var(--paper2);border-radius:9px;padding:0 7px}
+.pgroup > summary .pc{font-size:12px;color:var(--muted);background:var(--paper2);border-radius:9px;padding:0 7px}
+.psub{font-size:12.5px;font-style:italic;color:var(--muted);margin:8px 4px 2px 6px}
+.pplat{font-size:13.5px;font-weight:bold;margin:6px 0 2px 0;padding:6px 2px;cursor:pointer;list-style:none;display:flex;gap:6px;align-items:baseline;min-height:36px}
+.pplat::-webkit-details-marker{display:none}
+.pplat::before{content:'\25B8';font-family:'MM Glyphs';color:var(--muted);transition:transform .12s}
+details[open]>.pplat::before{transform:rotate(90deg)}
+.pplat .pc{font-weight:normal}
+.prow{display:flex;align-items:flex-start;gap:9px;min-height:38px;padding:7px 8px;border-radius:5px;cursor:pointer;font-size:14px;line-height:1.3}
+.prow:hover{background:#F5F1E7}
+.prow:has(input:checked){background:#EEF3EE}
+.prow.i1{margin-left:12px}.prow.i2{margin-left:22px}
+.prow input{accent-color:var(--ink);width:17px;height:17px;flex:0 0 auto;margin-top:1px;cursor:pointer}
+.prow.kbd{outline:2px solid var(--ink);outline-offset:-1px}
+.prow .tick{width:3px;align-self:stretch;border-radius:2px;flex:0 0 auto}
+.prow .rl{flex:1;min-width:0}
+.prow .rn{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.newtag{font-size:10.5px;letter-spacing:.06em;border:1px solid var(--line2);color:var(--muted);border-radius:8px;padding:0 5px;margin-left:5px;white-space:nowrap;vertical-align:1px}
+.t-acct{--acc:var(--acct)}.t-plum{--acc:var(--plum)}.t-web{--acc:var(--web)}.t-wsl{--acc:var(--wsl)}
+.t-win{--acc:var(--win)}.t-mac{--acc:var(--mac)}.t-amber{--acc:var(--amber)}.t-quiet{--acc:#C9C3B6}
+.tick{background:var(--acc)}
+.pickfoot{font-size:12px;color:var(--muted);margin-top:12px;font-style:italic}
+
+/* canvas */
+.canvasbar{display:flex;align-items:baseline;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+h2{font-family:var(--serif);font-weight:normal;font-size:20px;margin-right:auto}
+.smallbtn{border:1px solid var(--line2);background:#FFF;border-radius:5px;padding:5px 10px;font-size:13px;cursor:pointer;min-height:32px}
+.hint{font-size:13px;color:var(--amber);margin:0 0 8px}
+
+.sync{display:grid;grid-template-columns:1fr 1.4fr;gap:6px 26px;border-top:2px solid var(--ink);border-bottom:1px solid var(--line);
+      padding:10px 2px 12px;margin-bottom:18px;font-size:13.5px}
+.sync h3{font-size:12px;letter-spacing:.07em;text-transform:uppercase;font-weight:bold;margin-bottom:4px}
+.sync .ins h3{color:var(--wsl)} .sync .sep h3{color:var(--win)}
+.sync ul{list-style:none}
+.sync li{padding:2px 0}
+.sync li .who{color:var(--muted);font-size:12.5px}
+.sync .none{color:var(--muted)}
+.sync .notes{grid-column:1/-1;font-size:12.5px;font-style:italic;color:var(--muted)}
+.sync .notes p{margin-top:3px}
+
+/* stores on top */
+.tops{display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.store{border:1px solid var(--line2);border-left:3px solid var(--acc);background:#FFF;border-radius:4px;padding:8px 12px;flex:1 1 280px;min-width:0}
+.store .st{font-family:var(--serif);font-size:15.5px}
+.store .ss{font-size:12.5px;color:var(--muted);margin-top:2px}
+
+/* setup row */
+.setuprow{border:1px solid var(--setup-line);background:var(--setup-bg);border-radius:4px;padding:10px 12px 12px;margin-bottom:16px}
+.setuprow .st{font-family:var(--serif);font-size:16px;color:#6E2F4C}
+.setuprow .ss{font-size:12.5px;color:#7A4A60;margin:2px 0 8px}
+.setupitems{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.setupitem{text-align:left;background:#FFF;border:1px solid var(--setup-line);border-radius:4px;padding:6px 9px;cursor:pointer}
+.setupitem b{display:block;font-size:13.5px;color:#6E2F4C}
+.setupitem span{font-size:12px;color:#7A4A60}
+.setupitem[aria-expanded=true]{outline:2px solid var(--setup);outline-offset:1px}
+
+/* the map grid */
+.mapwrap{position:relative}
+.map{display:grid;column-gap:10px;row-gap:0;position:relative}
+.split{display:flex;align-items:baseline;gap:12px;border-bottom:2px solid var(--ink);padding-bottom:4px;margin-bottom:10px;min-width:0}
+.split b{font-family:var(--serif);font-weight:normal;font-size:17px;white-space:nowrap}
+.split{flex-wrap:wrap;row-gap:0}
+.split span{font-size:12.5px;color:var(--muted)}
+.colbg{border:1px solid color-mix(in srgb, var(--acc) 45%, #FFF);border-top:3px solid var(--acc);border-radius:4px;
+       background:color-mix(in srgb, var(--acc) 5%, #FFFDF9);z-index:0}
+.colbg.fresh{box-shadow:0 0 0 3px color-mix(in srgb, var(--acc) 22%, transparent)}
+.cell{position:relative;z-index:1;padding:0 9px;min-width:0}
+.colhead{padding-top:10px}
+.colhead .ct{font-family:var(--serif);font-size:16.5px;line-height:1.2}
+.colhead .cs{font-size:12.5px;color:var(--muted);line-height:1.3}
+.justadded{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--acc);margin-left:6px;font-family:var(--sans)}
+.cards{padding-top:8px;padding-bottom:10px}
+.scard{display:flex;align-items:baseline;gap:6px;width:100%;text-align:left;border:0;border-top:1px solid color-mix(in srgb, var(--acc) 28%, #FFF);
+       background:none;padding:6px 2px;font-size:13.5px;line-height:1.25}
+.scard:first-child{border-top:0}
+.scard .ck{font-family:'MM Glyphs';font-size:11px;color:var(--acc);width:12px;flex:0 0 auto}
+.scard .sn{flex:1;min-width:0}
+.scard .sb{display:block;font-size:12px;color:var(--muted)}
+.scard.off{color:#A39D90;cursor:pointer}
+.scard.off .ck{color:#C9C3B6}
+.scard.off:hover{color:var(--ink)}
+.scard .newtag{margin-left:auto}
+.rcband{z-index:1;margin:2px 9px 12px;background:#FBF4E4;border:1px solid #E1CB9F;border-left:3px solid var(--amber);border-radius:4px;padding:7px 10px;font-size:12.5px;line-height:1.4}
+.rcband b{font-weight:bold}
+.rcband.dim{opacity:.55}
+.bandlabel{z-index:2;display:flex;align-items:baseline;gap:10px;border-top:1px dashed #BDB5A5;margin:0 0 0;padding:7px 9px 6px;
+           font-size:11.5px;font-weight:bold;letter-spacing:.08em;text-transform:uppercase;color:#5A564D;position:relative}
+.bandlabel i{font-style:normal;font-weight:normal;letter-spacing:0;text-transform:none;color:var(--muted);font-size:12.5px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;align-content:flex-start;padding-bottom:12px}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:12px;padding:2px 9px 3px;font-size:12.5px;line-height:1.25;cursor:pointer;
+      border:1.3px solid var(--seen);background:var(--seen-bg);color:#1F4F49;text-align:left;max-width:100%}
+.chip.doc{border:1.3px dashed var(--doc);background:#FFFDF9;color:#55514A}
+.chip.setup{border-color:var(--setup);background:var(--setup-bg);color:#6E2F4C}
+.chip .g{font-family:'MM Glyphs';font-size:.92em}
+.chip.dim{opacity:.4;background:transparent}
+.chip.dim:hover,.chip.dim:focus-visible{opacity:.85}
+.chip[aria-expanded=true]{outline:2px solid var(--ink);outline-offset:1px;opacity:1}
+.chip.twin{box-shadow:0 0 0 2px #FFF, 0 0 0 4px color-mix(in srgb, var(--ink) 35%, transparent)}
+.nochips{font-size:12.5px;color:#A39D90;font-style:italic;padding:0 0 10px}
+.under{z-index:1;min-height:30px;position:relative}
+.under .vline{position:absolute;top:0;bottom:0;width:0;border-left:1.5px solid #8A8478}
+.under .dotbox{position:relative;margin:16px 0 14px 0;width:min(100%,170px);background:#FFF;border:1px solid var(--line2);border-top:3px solid var(--acc);border-radius:4px;padding:6px 9px;font-size:12.5px}
+.under .dotbox::before{content:'';position:absolute;left:28px;top:-19px;height:16px;border-left:1.5px solid #8A8478}
+.under .dotbox .dt{font-family:var(--mono);font-size:13px;margin-bottom:2px}
+.repoband{z-index:1;background:#FBF4E4;border:1px solid #E1CB9F;border-top:3px solid var(--amber);border-radius:4px;padding:8px 12px;font-size:14px}
+.repoband .rt{font-family:var(--serif);font-size:15.5px}
+.repoband .rs{font-size:12.5px;color:var(--muted)}
+
+/* chip entrance */
+@keyframes chipIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes colIn{from{opacity:0}to{opacity:1}}
+.anim .chip{animation:chipIn .34s cubic-bezier(.2,.7,.3,1) both;animation-delay:calc(var(--i,0) * 22ms)}
+.anim .chip.dim{animation-name:chipInDim}
+@keyframes chipInDim{from{opacity:0;transform:translateY(4px)}to{opacity:.4;transform:none}}
+.anim .colbg,.anim .colhead,.anim .cards{animation:colIn .3s ease-out both}
+@media (prefers-reduced-motion: reduce){.anim .chip,.anim .colbg,.anim .colhead,.anim .cards{animation:none}}
+body.shot .anim .chip,body.shot .anim .colbg,body.shot .anim .colhead,body.shot .anim .cards{animation:none}
+
+/* legend + notes */
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;margin-top:22px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.legend .chip{cursor:default;pointer-events:none}
+.legend .li{display:inline-flex;align-items:center;gap:7px}
+.foot{font-size:12.5px;color:var(--muted);margin-top:10px;max-width:980px}
+.foot p{margin-top:5px}
+
+/* empty state */
+.empty{border:1px dashed var(--line2);border-radius:4px;padding:28px 28px 30px;background:#FFFDF9}
+.ghost{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px}
+.ghost .gs{border-bottom:2px solid #D9D2C3;padding-bottom:4px;font-family:var(--serif);font-size:16px;color:#A39D90}
+.ghost .gb{grid-column:1/-1;border-top:1px dashed #D9D2C3;padding-top:6px;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#B3AC9E;font-weight:bold}
+.empty h3{font-family:var(--serif);font-weight:normal;font-size:22px;margin-bottom:6px}
+.empty p{font-size:14.5px;color:var(--muted);max-width:620px}
+.empty .starts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center}
+.empty .starts span{font-size:13.5px;color:var(--muted);margin-right:4px}
+.startbtn{border:1px solid var(--line2);background:#FFF;border-radius:5px;padding:8px 12px;font-size:14px;cursor:pointer;min-height:40px}
+.startbtn:hover{border-color:var(--ink)}
+.empty .legendmini{margin-top:22px;font-size:13px;color:var(--muted);display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+
+/* detail popover */
+.detail{position:absolute;z-index:20;width:400px;background:#FFFEFB;border:1px solid #BDB5A5;border-radius:5px;
+        box-shadow:0 10px 30px -12px rgba(61,58,52,.35);padding:14px 16px 14px;font-size:13.5px}
+.detail .caret{position:absolute;top:-7px;width:12px;height:12px;background:#FFFEFB;border-left:1px solid #BDB5A5;border-top:1px solid #BDB5A5;transform:rotate(45deg)}
+.detail h4{font-family:var(--serif);font-weight:normal;font-size:19px;line-height:1.2;padding-right:70px}
+.detail .kind{display:flex;align-items:center;gap:7px;margin:5px 0 10px;font-size:13px;color:var(--muted)}
+.detail .kind .chip{pointer-events:none}
+.detail .closebtn{position:absolute;right:10px;top:10px;border:1px solid var(--line2);background:#FFF;border-radius:4px;padding:3px 9px;font-size:13px;cursor:pointer;min-height:30px}
+.detail dl{display:grid;grid-template-columns:96px 1fr;gap:7px 12px}
+.detail dt{font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:bold;padding-top:2px}
+.detail dd ul{list-style:none}
+.detail dd li{margin-bottom:3px}
+.detail .colname{font-weight:bold}
+.detail .notpicked{color:#A39D90}
+.detail .ev li{margin-bottom:5px}
+.detail code{font-style:normal}
+.detail .ev code{background:var(--paper2);border-radius:3px;padding:0 4px}
+.detail .modes{color:var(--muted)}
+.detail blockquote{border-left:3px solid var(--line2);padding:2px 0 2px 10px;margin:4px 0 6px;font-family:var(--serif);font-size:14.5px;line-height:1.35}
+.detail blockquote a{display:block;font-family:var(--sans);font-size:12px;color:var(--acct);margin-top:2px;word-break:break-all}
+.detail .fn{margin-top:10px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:8px}
+.detail .inferred{font-style:italic;color:#5A564D}
+.detail.sheet{position:fixed;width:auto;border-radius:10px 10px 0 0;bottom:0;max-height:72vh;overflow:auto;padding:10px 16px 22px;box-shadow:0 -10px 30px -10px rgba(61,58,52,.35)}
+.detail.sheet .grab{width:40px;height:4px;border-radius:2px;background:#CFC8B9;margin:0 auto 10px}
+.detail.sheet .closebtn{min-height:44px;min-width:64px;top:16px}
+.detail.sheet dl{grid-template-columns:1fr;gap:2px}
+.detail.sheet dt{margin-top:8px}
+.scrim{position:fixed;inset:0;background:rgba(43,41,36,.28);z-index:19}
+
+/* ---------- narrow page: phone ---------- */
+@container mock (max-width: 640px){
+  header.mh{padding:14px 16px 12px;gap:10px}
+  h1{font-size:22px}
+  .brand{flex-basis:100%}
+  .scopewrap{flex-basis:100%;flex-wrap:wrap}
+  .scopewrap select{flex:1;min-height:44px}
+  .viewtoggle{flex-basis:100%}
+  .viewtoggle button{flex:1;min-height:44px}
+  .count{margin-right:auto}
+  .linkbtn{min-height:44px}
+  .layout{grid-template-columns:minmax(0,1fr);padding:14px 14px 40px;gap:16px}
+  .prow{min-height:44px;align-items:center}
+  .picks-sum{display:flex}
+  .smallbtn{min-height:44px}
+  .sync{grid-template-columns:1fr;gap:10px}
+  .setupitems{grid-template-columns:1fr 1fr}
+  .setupitem{min-height:44px}
+  .chip{min-height:44px;padding:4px 12px;border-radius:22px;font-size:13.5px}
+  .chips{gap:6px}
+  .scard{min-height:44px;align-items:center}
+  .legend .chip{min-height:0}
+  .empty{padding:18px}
+  .ghost{grid-template-columns:1fr}
+}
+.picks-sum{display:none}
+/* phone map: stacked sections */
+.stack .ssec{border:1px solid color-mix(in srgb, var(--acc) 45%, #FFF);border-top:3px solid var(--acc);border-radius:4px;
+             background:color-mix(in srgb, var(--acc) 5%, #FFFDF9);padding:10px 12px 4px;margin-bottom:12px}
+.stack .split{margin-top:8px}
+.stack .split span{white-space:normal}
+.stack .split{flex-wrap:wrap}
+.stack .sband{font-size:11px;font-weight:bold;letter-spacing:.08em;text-transform:uppercase;color:#5A564D;border-top:1px dashed #BDB5A5;padding:8px 0 6px}
+.stack .rcband{margin:0 0 12px}
+.stack .dotbox{position:relative;margin:-4px 0 16px 22px;background:#FFF;border:1px solid var(--line2);border-top:3px solid var(--acc);border-radius:4px;padding:6px 10px;font-size:13px;width:200px}
+.stack .dotbox::before{content:'';position:absolute;left:20px;top:-12px;height:9px;border-left:1.5px solid #8A8478}
+.stack .dotbox .dt{font-family:var(--mono);font-size:13px}
+.stack .repoband{margin-top:6px}
+</style>
+</head>
+<body>
+<div id="mockctl" role="region" aria-label="Mockup controls">
+  <span class="tag">Mockup controls · not part of the page</span>
+  <fieldset id="ctl-scen"><legend>Scenario</legend></fieldset>
+  <fieldset id="ctl-stage"><legend>Stage</legend></fieldset>
+  <span class="note" id="ctl-note"></span>
+</div>
+<div id="stage-wrap"><div class="mock" id="mock"></div></div>
+<script>
+const D = __DATA__;
+</script>
+<script>
+(function(){
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const GL = s => s.replace(/([✎⚙↳])/g, '<span class="g">$1</span>');
+
+// ---------- the picker tree (today's tree, with this design's new rows) ----------
+const NEW = true;
+const PICKER = [
+ {id:'chat', head:'Claude chat', sub:'claude.ai · the mobile app · the desktop app', open:true, rows:[
+   {id:'ch_standalone', t:'Chats not inside a project (standalone chats)', tick:'acct'},
+   {id:'ch_project', t:'Classic project chats', n:'Anthropic is moving Pro and Max projects to the new version in stages', tick:'acct'},
+   {id:'duet_chat', t:'Claude Duet: your chat with it', tick:'plum', isNew:NEW},
+   {id:'duet_own', t:'Claude Duet: work it does on its own', n:'threads and scheduled runs', tick:'plum', isNew:NEW}]},
+ {id:'proj', head:'Claude Projects', sub:'a coordinator and threads, in public beta', open:true, rows:[
+   {id:'pj_coord', t:'The project conversation (the coordinator)', tick:'plum'},
+   {id:'pj_thread_cloud', t:'Threads in the cloud (the default)', tick:'web'},
+   {sub:'Threads on your computer: a Claude Code session there, through Remote Control'},
+   {id:'pj_thread_local_wsl', t:'In WSL', tick:'wsl', ind:2},
+   {id:'pj_thread_local_win', t:'On Windows', tick:'win', ind:2}]},
+ {id:'cw', head:'Tasks', sub:'work Claude does for you, formerly Claude Cowork', open:true, rows:[
+   {sub:'Tasks in the cloud: every new task on Pro, Max and Ultra'},
+   {id:'cw_remote_project', t:'Inside a project', tick:'acct', ind:2},
+   {id:'cw_remote_noproj', t:'Outside a project', tick:'acct', ind:2},
+   {sub:'Tasks on your computer: older tasks, desktop app only'},
+   {id:'cw_local_project', t:'Inside a project', tick:'win', ind:2},
+   {id:'cw_local_noproj', t:'Outside a project', tick:'win', ind:2}]},
+ {id:'code', head:'Claude Code', sub:'', open:true, rows:[
+   {plat:'On your Mac'},
+   {sub:'In the Claude desktop app'},
+   {id:'mac_app_local', t:'Local sessions', tick:'mac', ind:2},
+   {id:'mac_app_web', t:'Cloud sessions (Claude Code on the web)', tick:'web', ind:2},
+   {id:'mac_cli', t:'In the terminal: the Claude Code CLI', tick:'mac', ind:1},
+   {id:'mac_vscode', t:'In VS Code with the Claude Code extension', tick:'mac', ind:1},
+   {plat:'On your Windows computer'},
+   {sub:'In the Claude desktop app'},
+   {id:'win_app_local', t:'Local sessions (on the Windows side)', tick:'win', ind:2},
+   {id:'win_app_web', t:'Cloud sessions (Claude Code on the web)', tick:'web', ind:2},
+   {id:'win_app_rc_wsl', t:'Remote-controlling a CLI session in WSL', tick:'wsl', ind:2},
+   {sub:'In the terminal: the Claude Code CLI'},
+   {id:'win_cli_native', t:'Native Windows', tick:'win', ind:2},
+   {id:'win_cli_wsl', t:'In WSL', tick:'wsl', ind:2},
+   {id:'wsl_scripted', t:'Scripted, in WSL', n:'claude -p, run by another program', tick:'wsl', ind:2, isNew:NEW},
+   {sub:'In VS Code with the Claude Code extension'},
+   {id:'win_vscode_wsl', t:'Connected to WSL', tick:'wsl', ind:2},
+   {id:'win_vscode_local', t:'Local, not WSL', tick:'win', ind:2},
+   {plat:'From anywhere'},
+   {id:'code_web', t:'Claude Code on the web', n:'claude.ai/code in any browser', tick:'web', ind:1},
+   {id:'routines', t:'Scheduled tasks (routines)', tick:'web', ind:1, isNew:NEW},
+   {id:'rc_phone', t:'Remote Control from the phone app or claude.ai/code', n:'steering a session that runs on your computer', tick:'amber', ind:1},
+   {id:'subagents', t:'Subagents your sessions start', tick:'quiet', ind:1, isNew:NEW}]},
+];
+const ALL_IDS = PICKER.flatMap(g => g.rows.filter(r => r.id).map(r => r.id));
+
+// ---------- scenarios and stages ----------
+const WSLDEV = ['win_cli_wsl','win_vscode_wsl','win_app_local','rc_phone','pj_coord','pj_thread_local_wsl'];
+const SCEN = {
+ 'first-visit': {name:'1 · First visit', stages:{empty:{picks:[]}}},
+ 'chat-only': {name:'2 · Chat only', stages:{
+    assembled:{picks:['ch_standalone','ch_project','cw_remote_project','cw_remote_noproj']},
+    'chip-detail':{picks:['ch_standalone','ch_project','cw_remote_project','cw_remote_noproj'], chip:'chat|your memory'}}},
+ 'mac-dev': {name:'3 · Mac developer', stages:{
+    assembled:{picks:['mac_cli','mac_vscode','code_web']},
+    'chip-detail':{picks:['mac_cli','mac_vscode','code_web'], chip:'mac|AGENTS.md *'}}},
+ 'windows-wsl-dev': {name:'4 · Windows + WSL developer', stages:{
+    picking:{picks:['win_cli_wsl','win_vscode_wsl','pj_coord'], fresh:'proj', kbd:'win_app_local'},
+    assembled:{picks:WSLDEV},
+    'chip-detail':{picks:WSLDEV, chip:'wsl|AGENTS.md *'},
+    'setup-on':{picks:WSLDEV, setup:true}}},
+ 'adam-everything': {name:'5 · Everything, with my setup', stages:{
+    picking:{picks:['ch_standalone','ch_project','cw_remote_noproj','pj_coord','pj_thread_cloud','win_cli_wsl','win_vscode_wsl','code_web'], setup:true, fresh:'cloud', kbd:'win_app_local'},
+    assembled:{picks:ALL_IDS, setup:true},
+    'chip-detail':{picks:ALL_IDS, setup:true, chip:'wsl|auto memory files'},
+    'setup-on':{picks:ALL_IDS, setup:true, setupItem:'Git hooks'}}},
+ 'phone': {name:'6 · Phone (scenario 4)', phone:true, stages:{
+    picking:{picks:['win_cli_wsl','win_vscode_wsl','pj_coord'], fresh:'proj', kbd:'win_app_local', pickerOpen:true},
+    assembled:{picks:WSLDEV},
+    'chip-detail':{picks:WSLDEV, chip:'wsl|auto memory files'},
+    'setup-on':{picks:WSLDEV, setup:true}}},
+};
+const STAGES = ['empty','picking','assembled','chip-detail','setup-on'];
+
+// ---------- state ----------
+const S = {scen:'windows-wsl-dev', stage:'assembled', picks:new Set(), setup:false, scope:'across', full:false,
+           open:null, setupOpen:null, openPlats:new Set(), fresh:null, kbd:null, prevCols:[], pickerOpen:false, shot:false};
+
+function readHash(){
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('s') && SCEN[h.get('s')]) S.scen = h.get('s');
+  const st = h.get('st');
+  S.stage = (st && SCEN[S.scen].stages[st]) ? st : Object.keys(SCEN[S.scen].stages)[0];
+  S.shot = h.get('shot') === '1';
+  document.body.classList.toggle('shot', S.shot);
+}
+function applyStage(){
+  const st = SCEN[S.scen].stages[S.stage];
+  S.picks = new Set(st.picks); S.setup = !!st.setup; S.open = st.chip || null; S.setupOpen = st.setupItem || null;
+  S.fresh = st.fresh || null; S.kbd = st.kbd || null; S.pickerOpen = !!st.pickerOpen; S.prevCols = [];
+  S.scope = 'across'; S.full = false;
+}
+
+// ---------- derived ----------
+const COL = Object.fromEntries(D.cols.map(c => [c.id, c]));
+const cardPicked = (cid, card) => (D.cardPicks[cid][card] || []).some(id => S.picks.has(id));
+function activeCols(){
+  return D.cols.filter(c => c.cards.some(k => k.label !== '↳ subagents' && cardPicked(c.id, k.label))).map(c => c.id);
+}
+const strips = () => D.strips[S.setup ? 'setup' : 'stock'];
+function chipLit(cid, label){
+  const r = D.reach[cid + '|' + label];
+  return r.cards.some(x => cardPicked(cid, x.card) && (x.card !== '↳ subagents' || activeCols().includes(cid)));
+}
+const rcActive = () => ['rc_phone','win_app_rc_wsl','pj_thread_local_wsl','pj_thread_local_win'].some(i => S.picks.has(i));
+const REPO_COLS = ['cloud','wsl','win','mac'];
+
+// ---------- sync summary (today's logic, extended to this design's rows) ----------
+const SESS = Object.fromEntries(D.sessions.map(s => [s.id, s]));
+function syncContexts(){
+  const ctx = [];
+  const add = (name, st) => ctx.push({name, st:st.slice()});
+  const fromModel = id => SESS[id] && add(SESS[id].name, SESS[id].stores);
+  ['ch_standalone','ch_project','pj_coord','pj_thread_cloud','mac_app_local','mac_cli','mac_vscode','win_app_local','win_cli_native',
+   'win_vscode_local','win_cli_wsl','win_vscode_wsl','cw_remote_project','cw_remote_noproj','cw_local_project','cw_local_noproj']
+   .forEach(id => S.picks.has(id) && fromModel(id));
+  if (S.picks.has('duet_chat')) add('Claude Duet: your chat', SESS.duet.stores);
+  if (S.picks.has('duet_own')) add('Claude Duet: its own work', SESS.duet.stores);
+  if (S.picks.has('pj_thread_local_wsl')) add('Project thread in WSL', ['pjins','wslumd','wslauto','repo']);
+  if (S.picks.has('pj_thread_local_win')) add('Project thread on Windows', ['pjins','winumd','winauto','repo']);
+  if (S.picks.has('win_app_rc_wsl')) add('Desktop app, WSL session', ['wslumd','wslauto','repo']);
+  if (S.picks.has('wsl_scripted')) add('Scripted CLI (WSL)', ['wslumd','wslauto','repo']);
+  if (['code_web','mac_app_web','win_app_web'].some(i => S.picks.has(i))) add('Claude Code on the web', ['repo']);
+  if (S.picks.has('routines')) add('Scheduled tasks (routines)', ['repo']);
+  return ctx;
+}
+function syncHTML(){
+  const ctxs = syncContexts();
+  if (!ctxs.length) return '';
+  if (S.scope !== 'both') ctxs.forEach(c => { c.st = c.st.filter(s => D.scopeOf[s] === S.scope); });
+  const cover = {};
+  ctxs.forEach(c => c.st.forEach(s => (cover[s] = cover[s] || []).push(c.name)));
+  const lab = s => esc((S.full ? D.storeFull : D.storeBrief)[s] || D.storeBrief[s]);
+  const ins = [], sep = [];
+  for (const [s, who] of Object.entries(cover)) (who.length === ctxs.length ? ins : sep).push([s, who]);
+  const notes = [];
+  if (ctxs.length === 1) notes.push('Only one of your picks keeps anything here, so there is nothing to sync across yet.');
+  if (cover.repo) notes.push('Repo instructions count as in sync only when the sessions open the same repo.');
+  if (S.picks.has('rc_phone')) notes.push('Remote Control adds no memory of its own: the session runs on that computer, with that computer’s memory.');
+  if (S.picks.has('ch_project')) notes.push('Project chats use the project’s memory alongside your account memory, unless “Use account memory” is off on the project’s page.');
+  if (S.picks.has('pj_thread_local_wsl') || S.picks.has('pj_thread_local_win')) notes.push('A thread on your computer starts with the project’s instructions, but not with its memory files.');
+  return '<section class="sync" aria-label="Sync summary">'
+    + '<div class="ins"><h3>In sync across your selection</h3>' + (ins.length ? '<ul>' + ins.map(([s]) => '<li>' + lab(s) + '</li>').join('') + '</ul>' : '<span class="none">Nothing</span>') + '</div>'
+    + '<div class="sep"><h3>Kept separate</h3>' + (sep.length ? '<ul>' + sep.map(([s, who]) => '<li>' + lab(s) + ' <span class="who">only in ' + esc(who.length > 3 ? who.length + ' sessions: ' + who.slice(0, 2).join(', ') + ' and ' + (who.length - 2) + ' more' : who.join(', ')) + '</span></li>').join('') + '</ul>' : '<span class="none">Nothing</span>') + '</div>'
+    + (notes.length ? '<div class="notes">' + notes.map(n => '<p>' + esc(n) + '</p>').join('') + '</div>' : '')
+    + '</section>';
+}
+
+// ---------- page pieces ----------
+function narrow(){ return SCEN[S.scen].phone || $('#mock').clientWidth <= 640; }
+
+function headerHTML(){
+  const n = S.picks.size;
+  return '<header class="mh"><div class="brand"><div class="eyebrow">Claude Memory Map</div><h1>Which ways do you use Claude?</h1></div>'
+   + '<label class="scopewrap">I’m interested in <select id="scope">'
+   + [['across','remembered across projects and repos'],['within','remembered within one project or repo'],['both','both']]
+       .map(([v,t]) => '<option value="'+v+'"'+(S.scope===v?' selected':'')+'>'+t+'</option>').join('') + '</select></label>'
+   + '<span class="count">' + n + ' picked</span>'
+   + (n ? '<button class="linkbtn" id="clearall">Clear all</button>' : '')
+   + '<div class="viewtoggle" role="radiogroup" aria-label="Which Claude to show">'
+   + '<button role="radio" aria-checked="'+(!S.setup)+'" data-setup="0">Claude as shipped</button>'
+   + '<button role="radio" class="setupbtn" aria-checked="'+S.setup+'" data-setup="1"><span class="g">⚙</span>With my setup</button></div>'
+   + '</header>';
+}
+
+function pickerHTML(){
+  const nar = narrow();
+  const platPicks = (g, i) => { let c = 0; for (let j = i + 1; j < g.rows.length && !g.rows[j].plat; j++) if (g.rows[j].id && S.picks.has(g.rows[j].id)) c++; return c; };
+  const rows = g => { let inPlat = false; return g.rows.map((r, i) => {
+    if (r.sub) return '<div class="psub">' + esc(r.sub) + '</div>';
+    if (r.plat){ const c = platPicks(g, i); const h = (inPlat ? '</details>' : '') + '<details class="platd" data-plat="' + esc(r.plat) + '"' + (c || S.openPlats.has(r.plat) ? ' open' : '') + '><summary class="pplat">' + esc(r.plat) + (c ? '<span class="pc cnt">' + c + '</span>' : '') + '</summary>'; inPlat = true; return h; }
+    const on = S.picks.has(r.id);
+    return '<label class="prow t-' + r.tick + (r.ind ? ' i' + r.ind : '') + (S.kbd === r.id ? ' kbd' : '') + '">'
+      + '<input type="checkbox" data-pick="' + r.id + '"' + (on ? ' checked' : '') + '><span class="tick"></span>'
+      + '<span class="rl">' + esc(r.t) + (r.isNew ? '<span class="newtag">NEW</span>' : '')
+      + (r.n ? '<span class="rn">' + esc(r.n) + '</span>' : '') + '</span></label>';
+  }).join('') + (inPlat ? '</details>' : ''); };
+  const groups = PICKER.map(g => {
+    const c = g.rows.filter(r => r.id && S.picks.has(r.id)).length;
+    return '<details class="pgroup"' + (g.open ? ' open' : '') + '><summary><span class="ph">' + esc(g.head) + '</span>'
+      + (c ? '<span class="pc">' + c + '</span>' : '') + (g.sub ? '<span class="ps">' + esc(g.sub) + '</span>' : '') + '</summary>'
+      + rows(g) + '</details>';
+  }).join('');
+  const body = '<p class="lede">Check every way you use Claude. The map on the right assembles as you go: one column for each kind of session you picked.</p>' + groups
+    + '<p class="pickfoot">NEW marks a row that today’s map does not have.</p>';
+  if (nar && S.picks.size && !S.pickerOpen)
+    return '<details class="picker"><summary class="smallbtn" style="display:flex;align-items:center;justify-content:space-between;list-style:none;cursor:pointer">'
+      + '<span>Your picks: ' + S.picks.size + '</span><span style="color:var(--acct)">Change</span></summary><div style="margin-top:10px">' + body + '</div></details>';
+  return '<div class="picker">' + body + '</div>';
+}
+
+function topStoresHTML(){
+  const ctxs = syncContexts().flatMap(c => c.st);
+  const used = new Set(ctxs);
+  const acct = [['chatmem','Your memory'],['chatsearch','past chats'],['prefs','Instructions for Claude'],['duetnotes','Duet notes']].filter(([k]) => used.has(k));
+  const proj = ['projmem','pjmem','pjins'].some(k => used.has(k));
+  let h = '';
+  if (acct.length) h += '<div class="store t-acct"><div class="st">On your account: ' + acct.map(a => esc(a[1])).join(' · ') + '</div>'
+     + '<div class="ss">Used by ' + esc(usersOf(['chatmem','chatsearch','prefs','duetnotes'])) + '</div></div>';
+  if (proj) h += '<div class="store t-acct"><div class="st">Kept with a project on claude.ai: memory · instructions · files</div>'
+     + '<div class="ss">New-version projects' + (S.picks.has('ch_project') || S.picks.has('cw_remote_project') ? '; classic projects not yet moved keep theirs here too' : '') + '. Used by ' + esc(usersOf(['projmem','pjmem','pjins'])) + '</div></div>';
+  return h ? '<div class="tops">' + h + '</div>' : '';
+}
+function usersOf(keys){
+  const names = syncContexts().filter(c => c.st.some(s => keys.includes(s))).map(c => c.name);
+  return names.length > 3 ? names.slice(0, 3).join(', ') + ' and ' + (names.length - 3) + ' more' : names.join(', ');
+}
+
+const SETUP_ITEMS = [
+ ['Git hooks','fleet hooks in every repo',['git hook messages']],
+ ['Skills registry','adam-agentskills, skills.lock',['your skills']],
+ ['Fleet guidance','_agent-guidance base.md',['fleet guidance']],
+ ['Repo stub','AGENTS.md + @AGENTS.md import',['AGENTS.md (imported)','repo AGENTS.md']],
+ ['Startup hooks','install the above at start',['startup hook output','Stop hook checks']],
+];
+function setupRowHTML(){
+  if (!S.setup) return '';
+  return '<section class="setuprow" aria-label="Your setup"><div class="st"><span class="g" style="font-family:\'MM Glyphs\'">⚙</span> Your setup: the self-improvement system</div>'
+    + '<div class="ss">skills-evals measures each one; keeps, edits or removes it; changes ship to every session</div><div class="setupitems">'
+    + SETUP_ITEMS.map(([n, s]) => '<button class="setupitem" data-setupitem="' + esc(n) + '" aria-expanded="' + (S.setupOpen === n) + '"><b>' + esc(n) + '</b><span>' + esc(s) + '</span></button>').join('')
+    + '</div></section>';
+}
+
+function chipHTML(cid, ch, i){
+  const lit = chipLit(cid, ch.label);
+  const key = cid + '|' + ch.label;
+  const cls = 'chip ' + (ch.kind === 'doc' ? 'doc' : ch.kind === 'setup' ? 'setup' : 'seen') + (lit ? '' : ' dim');
+  const txt = (ch.kind === 'setup' ? '⚙ ' : '') + ch.label + (ch.writes ? ' ✎' : '');
+  const kindWords = {seen:'seen in a real session', doc:'documented, not seen yet', setup:'only because of your setup'}[ch.kind];
+  const aria = ch.label + ': ' + kindWords + (ch.writes ? '; the session also writes it' : '; read only') + (lit ? '' : '; not seen in the sessions you picked');
+  return '<button class="' + cls + '" style="--i:' + i + '" data-chip="' + esc(key) + '" aria-expanded="' + (S.open === key) + '" aria-label="' + esc(aria) + '">' + GL(esc(txt)) + '</button>';
+}
+function cardsHTML(c){
+  return c.cards.map(k => {
+    const on = cardPicked(c.id, k.label) && (k.label !== '↳ subagents' || true);
+    const first = (D.cardPicks[c.id][k.label] || [])[0];
+    return '<button class="scard' + (on ? '' : ' off') + '"' + (on ? ' tabindex="-1"' : ' data-addpick="' + first + '" title="Add this to your picks"')
+      + '><span class="ck">' + (on ? '✓' : '+') + '</span><span class="sn">' + GL(esc(k.label)) + (k.sub ? '<span class="sb">' + esc(k.sub) + '</span>' : '') + '</span>'
+      + (k.new ? '<span class="newtag">NEW</span>' : '') + '</button>';
+  }).join('');
+}
+const RC_TEXT = '<b>Remote Control:</b> started from a Projects thread (“Work locally”), claude.ai/code or the phone app. Needs the desktop app’s “start sessions here” switch or <code>claude remote-control</code> running here. It runs here, with this machine’s memory. Duet: not documented, not seen.';
+const REPO_TEXT = '<div class="rt">Saved with the project’s files (git): CLAUDE.md <span class="g">✎</span> · AGENTS.md * <span class="g">✎</span> · nested CLAUDE.md</div><div class="rs">the repo each session opens; the same files reach every session that opens it</div>';
+const DOT = cid => '<div class="dt">~/.claude</div><div>user CLAUDE.md' + (cid === 'wsl' ? ' <span class="g">✎</span>' : '') + '</div><div>auto memory <span class="g">✎</span></div>';
+
+function mapGridHTML(cols){
+  const n = cols.length, idx = c => cols.indexOf(c) + 1;
+  const st = strips();
+  let h = '<div class="map anim" style="grid-template-columns:repeat(' + n + ',minmax(0,1fr));max-width:' + (n * 340) + 'px">';
+  // split headings
+  const cloud = cols.filter(c => COL[c].side === 'cloud'), comp = cols.filter(c => COL[c].side === 'computer');
+  if (cloud.length) h += '<div class="split" style="grid-row:1;grid-column:' + idx(cloud[0]) + '/' + (idx(cloud[cloud.length-1]) + 1) + '"><b>Runs in Anthropic’s cloud</b><span>you reach it through claude.ai, the mobile and desktop apps, or the CLI</span></div>';
+  if (comp.length) h += '<div class="split" style="grid-row:1;grid-column:' + idx(comp[0]) + '/' + (idx(comp[comp.length-1]) + 1) + '"><b>Runs on your computer</b><span>the Claude Code setup on that machine</span></div>';
+  const rc = rcActive() && comp.length;
+  cols.forEach(cid => {
+    const c = COL[cid], i = idx(cid), fresh = S.fresh === cid || !S.prevCols.includes(cid) && S.prevCols.length;
+    h += '<div class="colbg t-' + c.tint + (S.fresh === cid ? ' fresh' : '') + '" style="grid-column:' + i + ';grid-row:2/12"></div>';
+    h += '<div class="cell colhead t-' + c.tint + '" style="grid-column:' + i + ';grid-row:2"><div class="ct">' + esc(c.title)
+       + (S.fresh === cid ? '<span class="justadded">just added</span>' : '') + '</div>'
+       + c.subs.map(s => '<div class="cs">' + esc(s) + '</div>').join('') + '</div>';
+    h += '<div class="cell cards t-' + c.tint + '" style="grid-column:' + i + ';grid-row:3">' + cardsHTML(c) + '</div>';
+  });
+  if (rc) h += '<div class="rcband" style="grid-row:4;grid-column:' + idx(comp[0]) + '/' + (idx(comp[comp.length-1]) + 1) + '">' + RC_TEXT + '</div>';
+  D.bands.forEach((b, bi) => {
+    const row = 5 + bi * 2;
+    h += '<div class="bandlabel" style="grid-row:' + row + ';grid-column:1/-1">' + esc(b.label.replace(' — ', ' · ')) + '</div>';
+    cols.forEach(cid => {
+      const items = st[cid][b.key];
+      h += '<div class="cell" style="grid-column:' + idx(cid) + ';grid-row:' + (row + 1) + '">'
+        + (items.length ? '<div class="chips">' + items.map((ch, k) => chipHTML(cid, ch, k + bi * 6)).join('') + '</div>' : '<div class="nochips">nothing on this map</div>') + '</div>';
+    });
+  });
+  h += '<div style="grid-row:11;grid-column:1/-1;height:6px"></div>';
+  const repo = cols.filter(c => REPO_COLS.includes(c));
+  cols.forEach(cid => {
+    const isComp = COL[cid].side === 'computer', usesRepo = REPO_COLS.includes(cid);
+    if (!isComp && !usesRepo) return;
+    h += '<div class="cell under t-' + COL[cid].tint + '" style="grid-column:' + idx(cid) + ';grid-row:12">'
+      + (usesRepo ? '<span class="vline" style="right:22%"></span>' : '')
+      + (isComp ? '<div class="dotbox t-' + COL[cid].tint + '">' + DOT(cid) + '</div>' : '') + '</div>';
+  });
+  if (repo.length) h += '<div class="repoband" style="grid-row:13;grid-column:' + idx(repo[0]) + '/-1">' + REPO_TEXT + '</div>';
+  return h + '</div>';
+}
+
+function mapStackHTML(cols){
+  const st = strips();
+  let h = '<div class="stack anim">', lastSide = null;
+  cols.forEach(cid => {
+    const c = COL[cid];
+    if (c.side !== lastSide){
+      h += c.side === 'cloud' ? '<div class="split"><b>Runs in Anthropic’s cloud</b><span>through claude.ai, the apps or the CLI</span></div>'
+                              : '<div class="split"><b>Runs on your computer</b><span>the Claude Code setup on that machine</span></div>'
+                                + (rcActive() ? '<div class="rcband">' + RC_TEXT + '</div>' : '');
+      lastSide = c.side;
+    }
+    h += '<section class="ssec t-' + c.tint + '"><div class="colhead" style="padding:0"><div class="ct">' + esc(c.title) + ' ' + '<span class="cs" style="display:inline">' + esc(c.subs.join(' · ')) + '</span>'
+      + (S.fresh === cid ? '<span class="justadded">just added</span>' : '') + '</div></div><div class="cards">' + cardsHTML(c) + '</div>';
+    D.bands.forEach((b, bi) => {
+      const items = st[cid][b.key];
+      if (!items.length) return;
+      h += '<div class="sband">' + esc(b.label.split(' — ')[0]) + '</div><div class="chips">' + items.map((ch, k) => chipHTML(cid, ch, k)).join('') + '</div>';
+    });
+    h += '</section>';
+    if (c.side === 'computer') h += '<div class="dotbox t-' + c.tint + '">' + DOT(cid) + '</div>';
+  });
+  if (cols.some(c => REPO_COLS.includes(c))) h += '<div class="repoband">' + REPO_TEXT + '</div>';
+  return h + '</div>';
+}
+
+function legendHTML(){
+  return '<div class="legend">'
+    + '<span class="li"><span class="chip seen">chip</span>seen in a real session</span>'
+    + '<span class="li"><span class="chip doc">chip</span>documented, not seen yet</span>'
+    + (S.setup ? '<span class="li"><span class="chip setup"><span class="g">⚙</span> chip</span>only because of your setup</span>' : '')
+    + '<span class="li"><span class="chip seen dim" style="opacity:.4">chip</span>faded: not seen in the sessions you picked</span>'
+    + '<span class="li"><span class="g" style="font-family:\'MM Glyphs\'">✎</span> the session also writes it; no mark: only read</span>'
+    + '<span class="li"><span class="newtag" style="margin:0">NEW</span> not on today’s map</span></div>'
+    + '<div class="foot"><p>Lines join a column to the stores its sessions use. Chips draw no arrows. Tap a chip to see which of your sessions it reaches and what backs it.</p>'
+    + '<p>* AGENTS.md is read only when the folder and those above it have no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md (Claude Code v2.1.277+). With a CLAUDE.md, it is read only through an @AGENTS.md import in that CLAUDE.md, or when /config → Project instructions is set to read both.'
+    + (S.setup ? ' Your repos import it, so it loads in yours.' : '') + '</p></div>';
+}
+
+function emptyHTML(){
+  return '<div class="empty"><div class="ghost"><div class="gs">Runs in Anthropic’s cloud</div><div class="gs">Runs on your computer</div>'
+    + '<div class="gb">At start · before your first message</div><div class="gb">During the session · when needed</div><div class="gb">After each turn</div></div>'
+    + '<h3>Nothing picked yet</h3>'
+    + '<p>Check each way you use Claude on the left. Each one adds its column here, and the chips in it show what that kind of session reads before your first message, looks up while it works, and saves after each turn.</p>'
+    + '<div class="starts"><span>Or start from a common setup:</span>'
+    + '<button class="startbtn" data-preset="chat-only">I chat on claude.ai</button>'
+    + '<button class="startbtn" data-preset="mac-dev">I code on a Mac</button>'
+    + '<button class="startbtn" data-preset="windows-wsl-dev">I code on Windows with WSL</button></div>'
+    + '<div class="legendmini"><span class="chip seen" style="pointer-events:none">chip</span> seen in a real session <span class="chip doc" style="pointer-events:none">chip</span> documented, not seen yet</div></div>';
+}
+
+function hintsHTML(cols){
+  const hs = [];
+  if (S.picks.has('subagents') && !cols.some(c => c === 'wsl' || c === 'win')) hs.push('Subagents run inside a Claude Code session on your computer. Pick one under Claude Code to see them.');
+  if (S.picks.has('rc_phone') && !cols.some(c => COL[c].side === 'computer')) hs.push('Remote Control steers a session on your computer. Pick the computer under Claude Code to see where it runs.');
+  return hs.map(t => '<p class="hint">' + esc(t) + '</p>').join('');
+}
+
+// ---------- detail panel ----------
+const MODEW = {loaded:'injected by the app', read:'read by a tool call', wrote:'written by a tool call', seen:'seen'};
+function chipDetail(key){
+  const [cid, label] = key.split('|');
+  const st = strips();
+  let ch = null; for (const b of D.bands) for (const x of st[cid][b.key]) if (x.label === label) ch = x;
+  if (!ch) return '';
+  const cols = activeCols();
+  const where = cols.filter(c => D.bands.some(b => st[c][b.key].some(x => x.label === label)));
+  const bandsOf = c => D.bands.filter(b => st[c][b.key].some(x => x.label === label)).map(b => b.label.split(' — ')[0].toLowerCase().replace(/^./, m => m.toUpperCase()));
+  const txt = (ch.kind === 'setup' ? '⚙ ' : '') + label + (ch.writes ? ' ✎' : '');
+  const kind = {seen:'Seen in a real session', doc:'Documented, not seen yet', setup:'Only because of your setup'}[ch.kind];
+  // reaches
+  const reachLis = where.map(c => {
+    const r = D.reach[c + '|' + label];
+    const yes = r.cards.filter(x => cardPicked(c, x.card)).map(x => x.card);
+    const no = r.cards.filter(x => !cardPicked(c, x.card)).map(x => x.card);
+    let kc = null; D.bands.forEach(b => st[c][b.key].forEach(x => { if (x.label === label) kc = x.kind; }));
+    const kmark = kc !== ch.kind ? ' <span class="notpicked">(' + {seen:'seen there', doc:'documented there, not seen', setup:'from your setup there'}[kc] + ')</span>' : '';
+    return '<li><span class="colname">' + esc(COL[c].title + ' ' + COL[c].subs[0]) + ':</span>' + kmark + ' '
+      + (yes.length ? GL(esc(yes.join(', '))) : '<span class="notpicked">none of your picks</span>')
+      + (no.length ? ' <span class="notpicked">· also ' + GL(esc(no.join(', '))) + ' (not picked)</span>' : '') + '</li>';
+  }).join('');
+  // when
+  const whens = [...new Set(where.flatMap(bandsOf))];
+  // evidence
+  const ev = [];
+  const obsLines = [];
+  where.forEach(c => D.reach[c + '|' + label].cards.filter(x => cardPicked(c, x.card)).forEach(x => x.seen.forEach(s => obsLines.push([s.where, s.modes]))));
+  const seenUniq = {}; obsLines.forEach(([w, m]) => { seenUniq[w] = [...new Set([...(seenUniq[w] || []), ...m])]; });
+  const ws = Object.keys(seenUniq);
+  if (ch.kind === 'seen' && ws.length)
+    ev.push('<p>Observed in <b>' + ws.length + '</b> surface' + (ws.length > 1 ? 's' : '') + ' you picked (data/observed-memory.json):</p><ul class="ev">'
+      + Object.entries(ws.reduce((a, w) => { const k = seenUniq[w].map(m => MODEW[m]).join(', '); (a[k] = a[k] || []).push(w); return a; }, {}))
+          .map(([k, list]) => '<li><span class="modes">' + esc(k.replace(/^./, c => c.toUpperCase())) + ':</span> ' + list.map(w => '<code>' + esc(w) + '</code>').join(', ') + '</li>').join('') + '</ul>');
+  if (ch.kind === 'doc' && ws.length)
+    ev.push('<p class="inferred">data/observed-memory.json does record it in ' + ws.map(w => '<code>' + esc(w) + '</code>').join(', ')
+      + '. Those are the map owner’s sessions, in repos that import it (switch to With my setup to see that). As shipped, it has not been seen loading on its own.</p>');
+  if (ch.kind === 'seen' && !ws.length){
+    const el = D.elsewhere[label] || [];
+    ev.push('<p class="inferred">Not seen in the sessions you picked. Seen elsewhere: ' + (el.length ? el.map(w => '<code>' + esc(w) + '</code>').join(', ') : 'none') + '.</p>');
+  }
+  const qids = [...new Set([...(D.chipQuotes[label] || []),
+    ...where.flatMap(c => D.reach[c + '|' + label].cards.filter(x => cardPicked(c, x.card)).flatMap(x => x.quote))])];
+  qids.forEach(q => { const Q = D.quotes[q]; ev.push('<blockquote>“' + esc(Q.text) + '”<a href="' + esc(Q.url) + '">' + esc(Q.url.replace(/^https:\/\//, '')) + '</a></blockquote>'); });
+  if (ch.kind === 'setup') {
+    const item = SETUP_ITEMS.find(s => s[2].includes(label));
+    const el = D.elsewhere[label] || [];
+    ev.push('<p class="inferred">Inferred from your setup' + (item ? ' (' + esc(item[0]) + ': ' + esc(item[1]) + ')' : '') + '.'
+      + (el.length && ws.length ? ' The signal it rides on is seen in ' + ws.slice(0, 4).map(w => '<code>' + esc(w) + '</code>').join(', ') + (ws.length > 4 ? ' and ' + (ws.length - 4) + ' more' : '') + '.' : ' No separate signal for it in data/observed-memory.json.') + '</p>');
+  }
+  if (ch.kind === 'doc' && !qids.length && !ws.length) ev.push('<p class="inferred">Documented by Anthropic for Claude Code on any computer (data/sources.json stores no quote for it); no session here has been recorded with it yet.</p>');
+  if (!ev.length) ev.push('<p class="inferred">Inferred.</p>');
+  const fn = label.startsWith('AGENTS.md') || label === 'repo AGENTS.md'
+    ? '<div class="fn">* AGENTS.md is read only when the folder and those above it have no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md (Claude Code v2.1.277+). With a CLAUDE.md, it is read only through an @AGENTS.md import, or when /config → Project instructions is set to read both.' + (S.setup ? ' Your repos import it, so it loads in yours.' : '') + '</div>' : '';
+  return '<h4 id="dt-title">' + GL(esc(txt)) + '</h4>'
+    + '<div class="kind"><span class="chip ' + (ch.kind === 'doc' ? 'doc' : ch.kind === 'setup' ? 'setup' : 'seen') + '">' + (ch.kind === 'setup' ? '<span class="g">⚙</span>' : '') + 'chip</span>' + kind + '</div>'
+    + '<dl><dt>Reaches</dt><dd><ul>' + reachLis + '</ul></dd>'
+    + '<dt>When</dt><dd>' + esc(whens.join('; ')) + '</dd>'
+    + '<dt>Read or written</dt><dd>' + (ch.writes ? 'Read, and the session also writes it' : 'Only read') + '</dd>'
+    + (D.where[label] ? '<dt>Lives in</dt><dd>' + esc(D.where[label]) + '</dd>' : '')
+    + '<dt>Evidence</dt><dd>' + ev.join('') + '</dd></dl>' + fn;
+}
+function setupDetail(name){
+  const it = SETUP_ITEMS.find(s => s[0] === name);
+  const cols = activeCols(), st = D.strips.setup;
+  const lis = it[2].map(lab => {
+    const inCols = cols.filter(c => D.bands.some(b => st[c][b.key].some(x => x.label === lab)));
+    const when = [...new Set(inCols.flatMap(c => D.bands.filter(b => st[c][b.key].some(x => x.label === lab)).map(b => b.label.split(' — ')[0].toLowerCase())))];
+    return '<li><span class="chip setup" style="pointer-events:none"><span class="g">⚙</span> ' + esc(lab) + '</span> '
+      + (inCols.length ? esc(inCols.map(c => COL[c].title + ' ' + COL[c].subs[0]).join(', ')) + ' <span class="modes">· ' + esc(when.join(', ')) + '</span>' : '<span class="notpicked">none of your picks</span>') + '</li>';
+  }).join('');
+  return '<h4 id="dt-title">' + esc(it[0]) + '</h4><div class="kind"><span class="chip setup"><span class="g">⚙</span>chip</span>Part of your setup: ' + esc(it[1]) + '</div>'
+    + '<dl><dt>Adds</dt><dd><ul>' + lis + '</ul></dd>'
+    + '<dt>Kept by</dt><dd>skills-evals measures it; keeps, edits or removes it. A change ships to every session.</dd>'
+    + (name === 'Git hooks' ? '<dt>Listed</dt><dd>first wherever hooks, skills and guidance are listed together</dd>' : '')
+    + '</dl>';
+}
+
+// ---------- render ----------
+function render(){
+  const mock = $('#mock');
+  mock.classList.toggle('phone', !!SCEN[S.scen].phone);
+  const cols = activeCols();
+  const nar = narrow();
+  let canvas = '';
+  if (!S.picks.size) canvas = '<div class="canvasbar"><h2>What Claude remembers</h2></div>' + emptyHTML();
+  else {
+    canvas = '<div class="canvasbar"><h2>What Claude remembers: your selection</h2><button class="smallbtn" id="fulllabels">' + (S.full ? 'Brief labels' : 'Full labels') + '</button></div>'
+      + syncHTML() + hintsHTML(cols) + setupRowHTML() + topStoresHTML()
+      + '<div class="mapwrap" id="mapwrap">' + (cols.length ? (nar ? mapStackHTML(cols) : mapGridHTML(cols)) : '') + '</div>' + legendHTML();
+  }
+  mock.innerHTML = headerHTML() + '<div class="layout"><div>' + pickerHTML() + '</div><main class="canvas" style="min-width:0">' + canvas + '</main></div>';
+  S.prevCols = cols;
+  placeDetail();
+  renderCtl();
+}
+function placeDetail(){
+  document.querySelectorAll('.detail,.scrim').forEach(e => e.remove());
+  $('#mock').style.minHeight = '';
+  let html = '', anchor = null;
+  if (S.open){ html = chipDetail(S.open); anchor = document.querySelector('[data-chip="' + CSS.escape(S.open) + '"]'); }
+  else if (S.setupOpen){ html = setupDetail(S.setupOpen); anchor = document.querySelector('[data-setupitem="' + CSS.escape(S.setupOpen) + '"]'); }
+  if (!html || !anchor) return;
+  // the same chip in other columns gets a ring: same label, same thing
+  if (S.open) document.querySelectorAll('.chip[data-chip]').forEach(c => { if (c.dataset.chip.split('|')[1] === S.open.split('|')[1] && c.dataset.chip !== S.open) c.classList.add('twin'); });
+  const d = document.createElement('div');
+  d.className = 'detail'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-labelledby', 'dt-title'); d.tabIndex = -1;
+  const mock = $('#mock');
+  if (narrow()){
+    const scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.addEventListener('click', closeDetail);
+    document.body.appendChild(scrim);
+    d.classList.add('sheet');
+    d.innerHTML = '<div class="grab"></div><button class="closebtn" data-close>Close</button>' + html;
+    const r = mock.getBoundingClientRect();
+    d.style.left = Math.max(0, r.left) + 'px'; d.style.width = Math.min(r.width, innerWidth) + 'px';
+    document.body.appendChild(d);
+    const ar = anchor.getBoundingClientRect(); scrollTo(0, scrollY + ar.top - 150);
+  } else {
+    d.innerHTML = '<span class="caret"></span><button class="closebtn" data-close>Close</button>' + html;
+    mock.appendChild(d);
+    const mr = mock.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
+    const w = d.offsetWidth;
+    let left = ar.left - mr.left + ar.width / 2 - 60;
+    left = Math.max(12, Math.min(left, mr.width - w - 12));
+    d.style.left = left + 'px'; d.style.top = (ar.bottom - mr.top + 10) + 'px';
+    mock.style.minHeight = '';
+    const need = d.offsetTop + d.offsetHeight + 40;
+    if (need > mock.offsetHeight) mock.style.minHeight = need + 'px';
+    d.querySelector('.caret').style.left = Math.max(12, Math.min(ar.left - mr.left + ar.width / 2 - left - 6, w - 24)) + 'px';
+  }
+}
+function closeDetail(){
+  const k = S.open, s = S.setupOpen; S.open = null; S.setupOpen = null; render();
+  const el = k ? document.querySelector('[data-chip="' + CSS.escape(k) + '"]') : s ? document.querySelector('[data-setupitem="' + CSS.escape(s) + '"]') : null;
+  if (el) el.focus();
+}
+
+// ---------- events ----------
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-chip],[data-setupitem],[data-close],[data-addpick],[data-preset],[data-setup],#clearall,#fulllabels,[data-scen],[data-stage]');
+  if (!t) return;
+  if (t.dataset.close !== undefined) return closeDetail();
+  if (t.dataset.chip){ const k = t.dataset.chip; S.setupOpen = null; S.open = S.open === k ? null : k; render(); const d = $('.detail'); if (d) d.focus({preventScroll:true}); return; }
+  if (t.dataset.setupitem){ const k = t.dataset.setupitem; S.open = null; S.setupOpen = S.setupOpen === k ? null : k; render(); return; }
+  if (t.dataset.addpick){ S.picks.add(t.dataset.addpick); S.fresh = null; S.kbd = null; render(); return; }
+  if (t.dataset.preset){ S.picks = new Set(SCEN[t.dataset.preset].stages.assembled.picks); render(); return; }
+  if (t.dataset.setup !== undefined){ S.setup = t.dataset.setup === '1'; S.open = null; S.setupOpen = null; render(); return; }
+  if (t.id === 'clearall'){ S.picks.clear(); S.open = null; render(); return; }
+  if (t.id === 'fulllabels'){ S.full = !S.full; render(); return; }
+  if (t.dataset.scen){ S.scen = t.dataset.scen; S.stage = Object.keys(SCEN[S.scen].stages).includes(S.stage) ? S.stage : Object.keys(SCEN[S.scen].stages)[0]; go(); return; }
+  if (t.dataset.stage){ S.stage = t.dataset.stage; go(); return; }
+});
+document.addEventListener('change', e => {
+  if (e.target.dataset.pick){ const id = e.target.dataset.pick; e.target.checked ? S.picks.add(id) : S.picks.delete(id); S.fresh = null; S.kbd = null; S.open = null; render();
+    const el = document.querySelector('[data-pick="' + id + '"]'); if (el) el.focus(); }
+  if (e.target.id === 'scope'){ S.scope = e.target.value; render(); }
+});
+document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.plat) d.open ? S.openPlats.add(d.dataset.plat) : S.openPlats.delete(d.dataset.plat); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && (S.open || S.setupOpen)) closeDetail(); });
+addEventListener('resize', () => { if (S.open || S.setupOpen) placeDetail(); });
+
+function renderCtl(){
+  $('#ctl-scen').innerHTML = '<legend>Scenario</legend>' + Object.entries(SCEN).map(([k, v]) => '<button data-scen="' + k + '" aria-pressed="' + (S.scen === k) + '">' + esc(v.name) + '</button>').join('');
+  $('#ctl-stage').innerHTML = '<legend>Stage</legend>' + STAGES.map(s => '<button data-stage="' + s + '" aria-pressed="' + (S.stage === s) + '"' + (SCEN[S.scen].stages[s] ? '' : ' disabled') + '>' + s + '</button>').join('');
+  $('#ctl-note').textContent = SCEN[S.scen].phone ? 'Shown at 390 px wide.' : 'Everything inside the page is clickable: boxes, chips, the toggle.';
+}
+function go(){
+  history.replaceState(null, '', '#s=' + S.scen + '&st=' + S.stage + (S.shot ? '&shot=1' : ''));
+  applyStage(); render();
+}
+readHash(); applyStage(); render();
+addEventListener('hashchange', () => { readHash(); applyStage(); render(); });
+document.fonts && document.fonts.ready.then(() => { if (S.open || S.setupOpen) placeDetail(); document.body.dataset.ready = '1'; });
+})();
+</script>
+</body>
+</html>

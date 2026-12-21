@@ -18,18 +18,25 @@ Five inputs, all optional but at least one required:
   ``f.chat_project_id``). A listed session with no extract still counts: its
   tags say which memory features the product switched on for it.
 * Cloud session transcripts (``--cloud-transcripts``): ``<dir>/<session id>.jsonl``
-  in the Claude Code transcript shape, as ``fetch_cloud_sessions.py`` writes
-  them from the sessions API. They are scanned like a local transcript and
-  classified by the session list; where the compact extract has the same
-  session, the two are merged. A transcript fetched from the fallback
-  endpoint (it starts with an ``events-fallback`` marker) is flagged
-  ``events_fallback``: it has no attachment or hook records, so a load seen
-  only through those is not visible in it.
+  as ``fetch_cloud_sessions.py`` writes them from the sessions API: a layout
+  marker, then up to three sections, each behind its own marker line. The
+  session's main thread and its subagents' threads are in the Claude Code
+  transcript shape; the event stream is in the SDK event shape. The main
+  thread and the event stream make one session, classified by the session
+  list; the subagents' records (``isSidechain``, or an event with a
+  ``parent_tool_use_id``) make a second record on surface ``subagent`` and the
+  same side, so what a subagent loaded is never reported as what the session
+  loaded. Where the compact extract has the same session, the two are merged.
+  A session with no main-thread section is flagged ``no_main_transcript``. A
+  file from before the layout marker is read by the same rules, record by
+  record; an empty file is a session the API did not serve.
 * The Claude desktop app's own data folder (``--desktop-app-data``): the
   per-session metadata files of Cowork (``local-agent-mode-sessions``) and of
-  desktop Code sessions (``claude-code-sessions``). Cowork's file holds the
-  system prompt the session ran with, which is the one place on the machine
-  that shows what the system prompt carried (user preferences, memory rules).
+  desktop Code sessions (``claude-code-sessions``). Cowork's file names the
+  memory rules template stored for the session (a flag, not a load: only a
+  recorded prompt shows what a session was sent). A desktop Code file says
+  whether the session was a scheduled task, was started or steered from
+  another device, ran on another host, or was adopted from another surface.
 
 * An extracted claude.ai data export (``--claude-export``): the folder that
   holds ``conversations.json``, ``memories/``, ``projects/`` and
@@ -38,7 +45,8 @@ Five inputs, all optional but at least one required:
   harness), seen through the blocks injected into it and its tool calls. The
   account's stored memory, projects and Projects settings become one
   ``claude-ai-account`` group of flags. The cloud parts' Projects session
-  transcripts add tool calls to the cloud sessions of the same id.
+  transcripts carry no mark that tells a subagent's call from the session's
+  own, so they add tool calls only to a session that has no other record.
 
 Three outputs:
 
@@ -72,10 +80,29 @@ transcript. ``"<3"`` means observed; 0 or missing means not observed.
 
 Stdlib only. Deterministic: the same inputs give the same bytes.
 
+What counts, and what does not:
+
+* **loaded** comes from a record the harness wrote: an ``instructions``
+  attachment (each file with its type), a hook's output that is not empty, a
+  recorded system prompt (``prompt_snapshot``) that holds a whole element with
+  a body, a context section, a recalled memory, or a block in a user turn that
+  carries the harness's nonce. A tag without its nonce is a quotation.
+* **read** and **wrote** come from what a tool call targets (a file path, a
+  path word of a shell command outside heredocs and quoted text, a memory
+  tool's own argument), never from text a call carries. A call whose result
+  says it failed is not counted, and when any result reports a store's own
+  folder missing, no call of that session reached the store.
+* The auto memory folder is the documented one under the home folder, or one
+  the session's own ``instructions`` record types ``AutoMem``.
+* A session moved here from another machine keeps that machine's records;
+  they are dropped (``moved_session_earlier_phase``).
+
 Surface rules are vendored from Adam-S-Daniel/ai-usage-dashboard
 ``collector/Timeline.psm1`` (``Get-SessionSurface`` for local transcripts,
 ``Get-CloudKind`` for the cloud session list); see ``local_surface`` and
-``cloud_surface`` below.
+``cloud_surface`` below. One addition: a local session without the
+``projectsSession`` mark is still a project session when its recorded prompt
+or its first prompt says a project started it (``is_project_session``).
 """
 from __future__ import annotations
 
@@ -90,18 +117,19 @@ import sys
 from datetime import datetime, timezone, tzinfo
 from multiprocessing import Pool
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+from collections.abc import Iterator
 
-COLLECTOR_VERSION = "0.5.0"
+COLLECTOR_VERSION = "0.6.1"
 SCHEMA_VERSION = 2
 COUNTS_SCHEMA_VERSION = 1
 SUPPRESS_BELOW = 3
 SUPPRESSED = "<3"
 SIDES = ("wsl", "windows", "linux", "macos", "desktop-app")
 MODES = {
-    "loaded": "the harness injected it (an instructions attachment, a hook, a wrapped block)",
-    "read": "a tool call in the session read it",
-    "wrote": "a tool call in the session wrote it",
+    "loaded": "the harness injected it (an instructions attachment, a hook, a wrapped block, a system prompt section)",
+    "read": "a tool call in the session named it as its target and did not fail",
+    "wrote": "a tool call in the session wrote to it and did not fail",
 }
 ENV_TRANSCRIPTS = "OBSERVE_MEMORY_TRANSCRIPTS"
 ENV_CLOUD_EVENTS = "OBSERVE_MEMORY_CLOUD_EVENTS"
@@ -128,33 +156,52 @@ CLOUD_TAG_FLAGS = {
 # a product-set token; anything else is reported as "other".
 SAFE_TOKEN = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
 
-# Text the harness wraps injected context in. Matched only in user-role text
-# blocks, never in tool results or assistant output.
+# Blocks the harness wraps injected context in. Each opens with the tag name and
+# a nonce attribute; a tag name alone (a session that only writes about these
+# blocks) is not one. Matched only in user-role text and in system prompts,
+# never in tool results or assistant output.
 TEXT_STORES = (
-    ("<user_memory", "user_memory_block"),
-    ("<userMemories", "user_memory_block"),
-    ("<userPreferences", "user_preferences_block"),
-    ("<user_preferences", "user_preferences_block"),
-    ("<project-instructions", "project_instructions_block"),
-    ("<project_instructions", "project_instructions_block"),
-    ("<coordinator-context", "project_instructions_block"),
-    ("<project-memory", "project_memory_block"),
-    ("<other-project-memory", "other_project_memory_block"),
-    ("<session-context", "session_context"),
-    ("<untrusted-uploads", "project_uploads_block"),
+    ("project-instructions", "project_instructions_block"),
+    ("project_instructions", "project_instructions_block"),
+    ("coordinator-context", "project_instructions_block"),
+    ("project-memory", "project_memory_block"),
+    ("other-project-memory", "other_project_memory_block"),
+    ("session-context", "session_context"),
+    ("untrusted-uploads", "project_uploads_block"),
 )
+_TEXT_STORE_RE = re.compile(r"<(" + "|".join(re.escape(tag) for tag, _ in TEXT_STORES) + r') nonce="')
+_TEXT_STORE_OF = dict(TEXT_STORES)
 TEXT_FLAGS = (
-    ("<wake ", "project_wake_envelope"),
-    ("<relay ", "coordinator_relay"),
-    ("<cross-session-message", "cross_session_message"),
-    ("<routine-fire-payload", "routine_fire_payload"),
-    ("<system-note", "system_note"),
+    ('<wake reason="', "project_wake_envelope"),
+    ('<relay from="', "coordinator_relay"),
+    ("<cross-session-message from", "cross_session_message"),
+    ("<routine-fire-payload>", "routine_fire_payload"),
+    ("<system-note>", "system_note"),
 )
 MEMORY_FOLDER_CLASSES = ("channel_private", "channel_public", "account")
-AUTO_MEMORY_RE = r"\.claude/projects/[^/\"'\s]+/memory/"
-PROJECT_FILES_RE = r"/mnt/project-files"
-TEAM_MEMORY_RE = r"/memory/team/"
+MEMORY_NOTICES = ("memory_updated", "sensitive_memory_saved")
+# A home folder as a path starts: POSIX, Windows, Git Bash and WSL spellings.
+_HOME = r"(?:~|\$HOME|\$\{HOME\}|/root|/home/[^/\s\"']+|/Users/[^/\s\"']+|[A-Za-z]:/Users/[^/\s\"']+|/(?:mnt/)?[a-z]/Users/[^/\s\"']+)"
+# Each store is named by where it really sits, anchored at the start of a path:
+# text that only mentions such a path (a document, a test, a search pattern) is not an access.
+AUTO_MEMORY_RE = re.compile(r"^" + _HOME + r"/\.claude/projects/[^/\s\"'<>*]+/memory(?:/|$)")
+PROJECT_FILES_RE = re.compile(r"^/mnt/project-files(?:/|$)")
+TEAM_MEMORY_RE = re.compile(r"^/tmp/claude/memory/team(?:/|$)")
+USER_INSTRUCTIONS_RE = re.compile(r"^" + _HOME + r"/\.claude/(?:CLAUDE|AGENTS)\.md$")
+PATH_STORES = (
+    (AUTO_MEMORY_RE, "auto_memory_files", "/memory"),
+    (PROJECT_FILES_RE, "project_files", "/mnt/project-files"),
+    (TEAM_MEMORY_RE, "sandbox_team_memory", "/memory/team"),
+)
+# Folders that, reported missing by any call, mean the store is not on that machine at all.
+ABSENT_ROOTS = {
+    "project_files": ("/mnt/project-files",),
+    "sandbox_team_memory": ("/tmp/claude/memory/team", "/tmp/claude/memory", "/tmp/claude"),
+}
+_REPORTED_PATH_RE = re.compile(r"/[^\s'\":`]*")
 INSTRUCTION_NAMES = ("CLAUDE.md", "AGENTS.md", "CLAUDE.local.md")
+# What a failed read or write says, wherever the tool reports it.
+_MISSING_RE = re.compile(r"No such file or directory|cannot access|File does not exist|Cannot find path", re.IGNORECASE)
 
 # Lines of a Claude Code transcript worth a JSON parse. Everything else is
 # skipped unparsed, which is what lets the scan cope with many gigabytes.
@@ -162,9 +209,12 @@ _LINE_NEEDLES = tuple(
     n.encode()
     for n in (
         '"attachment"', "compact", "bridge", "mcp__", "memory", "CLAUDE", "AGENTS.md",
-        "/mnt/project-files", ".claude/rules", '"init"', "git clone",
+        "/mnt/project-files", ".claude/rules", '"init"', "git clone", "hook_response", "composer_notice",
+        '"is_error":true', '"is_error": true', "No such file or directory", "cannot access", "File does not exist",
+        "Cannot find path",
+        "wake reason=", "relay from=", "cross-session-message", "routine-fire-payload", "system-note",
     )
-) + tuple(t.encode() for t, _ in TEXT_STORES + TEXT_FLAGS)
+) + tuple(tag.encode() for tag, _ in TEXT_STORES)
 _HEAD_LINES = 40
 
 
@@ -194,11 +244,116 @@ class Record:
         self.flags = set()
         self.attachment_types = set()
         self.unmodeled = set()
-        # cwd of the first SDK init event (events-fallback transcripts); None when there is none
+        # cwd of the first SDK init event (the event stream of a cloud session); None when there is none
         self.start_cwd = None
+        # cwd of the first transcript record that has one
+        self.first_cwd = None
+        # tool calls waiting for their result: tool_use id -> [(store, mode, what a failure names, proof needed)]
+        self.pending: dict[str, list[tuple[str, str, str, str]]] = {}
+        # results seen before their call (some streams are not in order): id -> (failed, lines that report a missing path)
+        self.early: dict[str, tuple[bool, str]] = {}
+        # accesses by path, held until the end of the scan: store -> modes; and stores a result said are not there
+        self.by_path: dict[str, set[str]] = {}
+        self.absent: set[str] = set()
+        # accesses whose own command could not show a failure: store -> modes; and stores a call did show reached
+        self.unverified: dict[str, set[str]] = {}
+        self.reached: set[str] = set()
+        # whether a record has yet said which machine this part of the file was written on
+        self.phase_known = False
+        # True while the records come from another machine's phase of a moved session
+        self.foreign_phase = False
+        self.environment_seen = False
+        self.records = 0
+        # whether the main thread's first prompt is a project's envelope; None until that prompt is read
+        self.first_prompt: bool | None = None
+        # auto memory folders the session's own records name (a setting can put one anywhere)
+        self.memory_dirs: set[str] = set()
 
     def add(self, store: str, mode: str) -> None:
         self.stores[store].add(mode)
+
+    def settle(self, tool_id: object, failed: bool, output: str) -> None:
+        """Count a waiting tool call's accesses, unless its result says it failed.
+
+        An access by path waits for the end of the scan: a result that reports
+        the store's own folder missing means no call in this session reached it,
+        the ones that hid their errors included.
+        """
+        missing = [line for line in output.splitlines() if _MISSING_RE.search(line)]
+        for store, mode, root, proof in self.pending.pop(tool_id, ()) if isinstance(tool_id, str) else ():
+            if store in ABSENT_ROOTS:
+                reported = {path.rstrip("/*") for line in missing for path in _REPORTED_PATH_RE.findall(line)}
+                if reported & set(ABSENT_ROOTS[store]):
+                    self.absent.add(store)
+            if failed or any(root in line for line in missing):
+                continue
+            if proof == "output" and output.strip():
+                proof = ""
+            self.count(store, mode, root, proof)
+
+    def count(self, store: str, mode: str, root: str, proof: str) -> None:
+        """One access that did not fail. With proof still owed it waits for the session to show the store is there."""
+        if proof:
+            self.unverified.setdefault(store, set()).add(mode)
+            return
+        if root != "\0":
+            self.reached.add(store)
+        if store in ABSENT_ROOTS and root != "\0":
+            self.by_path.setdefault(store, set()).add(mode)
+        else:
+            self.add(store, mode)
+
+    def result(self, tool_id: object, failed: bool, output: str) -> None:
+        """A tool result: settle its call, or keep what matters of it until the call turns up."""
+        if not isinstance(tool_id, str) or not tool_id:
+            return
+        if tool_id in self.pending:
+            self.settle(tool_id, failed, output)
+        elif len(self.early) < 4096:
+            missing = "\n".join(line[:400] for line in output.splitlines() if _MISSING_RE.search(line))
+            if failed or missing:
+                self.early[tool_id] = (failed, missing[:4000])
+
+    def set_phase(self, foreign: bool) -> None:
+        """Say which machine the records that follow were written on.
+
+        A session moved here from another machine keeps that machine's records.
+        When the first evidence in the file says "elsewhere", everything read so
+        far was written there too, so it is dropped.
+        """
+        if foreign and not self.phase_known:
+            self.stores.clear()
+            self.flags.clear()
+            self.attachment_types.clear()
+            self.unmodeled.clear()
+            self.pending.clear()
+            self.early.clear()
+            self.by_path.clear()
+            self.absent.clear()
+            self.unverified.clear()
+            self.reached.clear()
+            self.first_prompt = None
+            self.memory_dirs.clear()
+        self.phase_known = True
+        self.foreign_phase = foreign
+        if foreign:
+            self.flags.add("moved_session_earlier_phase")
+
+    def settle_all(self) -> None:
+        """A call whose result never came is counted: nothing says it failed."""
+        for tool_id in list(self.pending):
+            self.settle(tool_id, False, "")
+        for store, modes in self.by_path.items():
+            if store not in self.absent:
+                self.stores[store].update(modes)
+        self.by_path.clear()
+        for store, modes in self.unverified.items():
+            # a call that could not show its own failure counts once another call, or the harness, shows the store
+            if store not in self.absent and (store in self.reached or "loaded" in self.stores.get(store, ())):
+                self.stores[store].update(modes)
+            else:
+                self.flags.add("path_probe_unverified")
+        self.unverified.clear()
 
     def as_dict(self, tz: tzinfo) -> dict[str, Any]:
         return {
@@ -235,6 +390,30 @@ def local_surface(side: str, entrypoint: str | None, projects_session: bool, is_
     if not entry:
         return "no-entrypoint"
     return "entrypoint:" + safe_token(entry)
+
+
+# What marks a Claude Code session on this machine as one a project started,
+# besides the transcript's own ``projectsSession`` mark (older sessions lack it).
+PROJECT_SESSION_FLAGS = ("prompt_remote_control_project", "prompt_project_memory_section")
+_ENVELOPE_START_RE = re.compile(r'\s*<(?:wake reason|relay from)="[a-z-]+"[ >]')
+REMOTE_CONTROL_PROJECT = "over Remote Control from a Claude Code project conversation"
+
+
+def is_project_session(rec: Record) -> bool:
+    """Whether a local main thread was started from a project.
+
+    The product's own mark settles it. Without the mark, the recorded system
+    prompt does (it says the session was started over Remote Control from a
+    project conversation, or it carries the project's memory section), or the
+    session's very first prompt does (the project's wake or relay envelope).
+    A later message that quotes an envelope proves nothing.
+    """
+    if rec.projects_session:
+        return True
+    if rec.first_prompt or any(flag in rec.flags for flag in PROJECT_SESSION_FLAGS):
+        rec.flags.add("project_session_unmarked")
+        return True
+    return False
 
 
 CLOUD_ORIGINS = {
@@ -295,10 +474,12 @@ def classify_instruction_file(rec: Record, entry: object) -> None:
         rec.add("claude_rules", "loaded")
     elif kind == "AutoMem" or base == "MEMORY.md":
         rec.add("auto_memory_index", "loaded")
+        if kind == "AutoMem" and "/" in path.rstrip("/"):
+            rec.memory_dirs.add(path.rsplit("/", 1)[0])
     elif kind == "Local" or base == "CLAUDE.local.md":
         rec.add("claude_local_md", "loaded")
     elif kind == "User":
-        rec.add("user_claude_md", "loaded")
+        rec.add("user_agents_md" if base == "AGENTS.md" else "user_claude_md", "loaded")
     elif kind == "Project":
         if base == "AGENTS.md":
             rec.add("project_agents_md", "loaded")
@@ -313,22 +494,305 @@ def classify_instruction_file(rec: Record, entry: object) -> None:
         rec.unmodeled.add("instructions-type:" + safe_token(kind.lower()))
 
 
-def bash_mode(command: str, needle_re: str) -> str:
-    """`wrote` when the command redirects, tees, copies or moves INTO the path."""
-    target = r"[\"']?[^\s|;&\"']*" + needle_re
-    if re.search(r"(>>?|\btee\b(\s+-a)?)\s*" + target, command):
-        return "wrote"
-    if re.search(r"\b(cp|mv|rsync|install)\b[^|;&]*\s" + target + r"[^\s|;&]*\s*($|[|;&])", command):
-        return "wrote"
-    return "read"
+_HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_]\w*)\1.*?\n\s*\2\b", re.DOTALL)
+_SHELL_PATH_RE = re.compile(r"(?:~|\$HOME|\$\{HOME\}|/|[A-Za-z]:[\\/])[^\s\"'|;&<>()]*")
+_INPUT_KEY_RE = re.compile(r'"(file_path|notebook_path|path|command|glob|pattern)":\s*"((?:[^"\\]|\\.)*)')
 
 
-def classify_tool(rec: Record, name: object, tool_input: object) -> None:
-    """One tool call: which store it names and whether it reads or writes."""
+def real_input(tool_input: object) -> object:
+    """A tool input as a dict. The compact extract stores some as serialized, possibly cut, text."""
+    if not isinstance(tool_input, dict) or not isinstance(tool_input.get("_s"), str):
+        return tool_input
+    try:
+        parsed = json.loads(tool_input["_s"])
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, dict):
+        return parsed
+    found = {}
+    for key, value in _INPUT_KEY_RE.findall(tool_input["_s"]):
+        try:
+            found.setdefault(key, json.loads('"' + value + '"'))
+        except ValueError:
+            found.setdefault(key, value)
+    return found
+
+
+_QUOTED_RE = re.compile(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'', re.DOTALL)
+
+
+def open_quote(text: str, upto: int) -> int:
+    """Where the shell quote that is still open at ``upto`` began; -1 when none is."""
+    state, opened, i = "", -1, 0
+    while i < upto:
+        char = text[i]
+        if state == "'":
+            if char == "'":
+                state = ""
+        elif char == "\\":
+            i += 1
+        elif state == '"':
+            if char == '"':
+                state = ""
+        elif char in "'\"":
+            state, opened = char, i
+        i += 1
+    return opened if state else -1
+
+
+# A command that throws its error messages away cannot show that its path was missing.
+_ERRORS_DISCARDED_RE = re.compile(
+    r"(?:2>>?|&>>?)\s*/dev/null|2>&-|>\s*/dev/null\s+2>&1|2>\s*\$null"
+    r"|-ErrorAction\s+(?:SilentlyContinue|Ignore)|-ea\s+(?:0|SilentlyContinue|Ignore)", re.IGNORECASE)
+_EXISTENCE_TEST_RE = re.compile(r"^\s*(?:(?:el)?if\s|while\s|until\s)?\s*!?\s*(?:\[\[?\s|test\s)|\bTest-Path\b", re.IGNORECASE)
+_COMMAND_BREAK_RE = re.compile(r"\|\||&&|[;\n|(){}`]")
+_OTHER_COMMANDS_RE = re.compile(r"\|\||&&|[;\n(){}`]")
+# Commands that print nothing when their file is missing and its error is thrown away,
+# and filters that print nothing when nothing reaches them.
+_SILENT_WHEN_MISSING = frozenset((
+    "ls", "cat", "head", "tail", "find", "grep", "egrep", "fgrep", "rg", "stat", "nl", "sed",
+    "get-content", "gc", "get-childitem", "dir", "type",
+))
+_PASS_THROUGH = frozenset((
+    "head", "tail", "sort", "uniq", "cat", "grep", "egrep", "fgrep", "rg", "cut", "tr", "sed", "nl", "column", "fold",
+))
+
+
+def mask_quotes(text: str) -> str:
+    """The text with each quoted string blanked, every offset kept."""
+    return _QUOTED_RE.sub(lambda match: match.group(0)[0] + " " * (len(match.group(0)) - 2) + match.group(0)[-1], text)
+
+
+def first_verb(stage: str) -> str:
+    """The command a pipeline stage runs: its first word past prefixes and assignments, lower case."""
+    for word in stage.split():
+        if word.lower() in _COMMAND_PREFIXES or re.match(r"^\w+=", word):
+            continue
+        return word.rsplit("/", 1)[-1].lower()
+    return ""
+
+
+def names_one_file(stage: str, verb: str) -> bool:
+    """Whether a command names exactly one file or folder, so that its output can only come from that one."""
+    words = stage.split()
+    while words and (words[0].lower() in _COMMAND_PREFIXES or re.match(r"^\w+=", words[0])):
+        words = words[1:]
+    named = 0
+    for word in words[1:]:
+        if re.match(r"^(?:\d*>>?|&>>?)", word) or word in ("/dev/null", "$null"):
+            continue
+        if verb == "find" and (word.startswith("-") or word in ("!", "\\(")):
+            break
+        if not word.startswith("-") and not word.isdigit():
+            named += 1
+    pattern_first = verb in _PATTERN_FIRST and not any(word in ("-e", "-f") for word in words)
+    return named == (2 if pattern_first else 1)
+
+
+def pipeline_prints_only_what_it_read(masked: str) -> bool:
+    """Whether a whole command is one pipeline whose output can only be what its first stage read from one file."""
+    if _OTHER_COMMANDS_RE.search(masked.strip()):
+        return False
+    stages = masked.split("|")
+    verbs = [first_verb(stage) for stage in stages]
+    return (verbs[0] in _SILENT_WHEN_MISSING and names_one_file(stages[0], verbs[0])
+            and all(verb in _PASS_THROUGH for verb in verbs[1:]))
+
+
+def proof_needed(masked: str, start: int, end: int) -> str:
+    """What a path word of a shell command still owes before it shows the path was reached.
+
+    ``""`` when the command would show its own failure. ``"output"`` when it
+    throws its errors away but is the whole command and prints only what it
+    read, so any output shows a read. ``"hidden"`` when nothing the call
+    returns can show it: errors thrown away among other commands, or a bare
+    existence test.
+    """
+    breaks = list(_COMMAND_BREAK_RE.finditer(masked))
+    left = max((match.end() for match in breaks if match.end() <= start), default=0)
+    right = min((match.start() for match in breaks if match.start() >= end), default=len(masked))
+    own = masked[left:right]
+    if _EXISTENCE_TEST_RE.search(own):
+        return "hidden"
+    if not _ERRORS_DISCARDED_RE.search(own):
+        return ""
+    if pipeline_prints_only_what_it_read(masked) and "|" not in masked[:start]:
+        return "output"
+    return "hidden"
+
+
+_BLANKS_RE = re.compile(r"[^\S\n]*")
+# one redirection: to a file (> out, 2>> err, &> all) or to another descriptor (2>&1, >&-)
+_REDIRECT_RE = re.compile(r"(?:\d*>>?|&>>?)[^\S\n]*(?:&(?:\d+|-)|[^\s|;&<>]+)[^\S\n]*")
+
+
+def only_redirections_follow(after: str) -> bool:
+    """True when nothing but redirections stands between a path and the end of its command.
+
+    ``after`` is the text that follows the path. This walks it with one flat
+    pattern per redirection. One nested pattern for the whole tail backtracks
+    exponentially on a long run of ``>`` and other characters, and a transcript
+    can hold any text.
+    """
+    pos = 1 if after[:1] in ('"', "'") else 0
+    pos = _BLANKS_RE.match(after, pos).end()  # type: ignore[union-attr]  # the pattern matches the empty string
+    while found := _REDIRECT_RE.match(after, pos):
+        pos = found.end()
+    return pos == len(after) or after[pos] in "|;&\n"
+
+
+def shell_accesses(command: str) -> list[tuple[str, str, str]]:
+    """The path words of a shell command, each with ``read`` or ``wrote`` and the proof it still owes.
+
+    Heredoc bodies are left out, and so is a path inside a quoted string that
+    began before the path did (prose, a pattern, a program passed with ``-c``):
+    all are text about a path, not a use of it. A path that is itself quoted
+    counts. ``wrote`` is a redirect or ``tee`` into the path, the destination of
+    ``cp``, ``mv``, ``rsync`` or ``install``, or the target of ``rm`` or ``sed -i``.
+    """
+    text = _HEREDOC_RE.sub("\n", command)
+    masked = mask_quotes(text)
+    found = []
+    for match in _SHELL_PATH_RE.finditer(text):
+        before = text[: match.start()]
+        if before and before[-1] not in " \t\n\"'=(<>|;&":
+            continue
+        if open_quote(text, match.start()) not in (-1, match.start() - 1):
+            continue
+        line = before.rsplit("\n", 1)[-1]
+        after = text[match.end():]
+        mode = "read"
+        if re.search(r"(>>?|\btee\b(\s+-a)?)\s*[\"']?$", before):
+            mode = "wrote"
+        elif re.search(r"\b(cp|mv|rsync|install)\b[^|;&\n]*\s[\"']?$", line) and only_redirections_follow(after):
+            mode = "wrote"
+        elif re.search(r"\b(rm|sed\s+-i\S*)\b[^|;&\n]*\s[\"']?$", line):
+            mode = "wrote"
+        proof = proof_needed(masked, match.start(), match.end())
+        found.append((norm(match.group(0)), mode, "hidden" if proof and mode == "wrote" else proof))
+    return found
+
+
+# The ampersand of a redirect (``2>&1``, ``&>file``) does not end a command.
+_SEGMENT_RE = re.compile(r"\|\||&&|(?<![>&])&(?![>&])|[|;()\n]")
+_COMMAND_PREFIXES = frozenset(("sudo", "time", "command", "exec", "nice", "env"))
+# Commands whose file arguments they read, and those that take a pattern or script first.
+_FILE_READERS = frozenset((
+    "cat", "head", "tail", "less", "more", "nl", "tac", "bat", "wc", "diff", "cmp", "sed", "awk", "grep", "egrep",
+    "fgrep", "rg", "get-content", "gc", "type", "select-string",
+))
+_PATTERN_FIRST = frozenset(("sed", "awk", "grep", "egrep", "fgrep", "rg", "select-string"))
+
+
+def shell_instruction_accesses(command: str) -> list[tuple[str, str, str]]:
+    """The instruction files a shell command reads or writes, each with its mode and the proof it still owes.
+
+    A file counts when it is an argument of a command that reads files
+    (``cat``, ``head``, ``grep`` after its pattern, ...) or the target of a
+    redirect or of ``cp``, ``mv``, ``rm``, ``tee`` or ``sed -i``. A quoted word
+    is a pattern or prose, and a heredoc body is text, so neither counts; nor
+    does a command that only names the file (``git add``, ``ls``, ``echo``).
+    """
+    found = []
+    # a quoted string is a pattern, prose or a program: emptied, so nothing in it reads as a command or a file
+    emptied = _QUOTED_RE.sub('""', _HEREDOC_RE.sub("\n", command))
+    shows_reads = pipeline_prints_only_what_it_read(emptied)
+    for position, segment in enumerate(_SEGMENT_RE.split(emptied)):
+        hidden = ""
+        if _ERRORS_DISCARDED_RE.search(segment):
+            hidden = "output" if shows_reads and position == 0 else "hidden"
+        lexer = shlex.shlex(segment, posix=False)
+        lexer.whitespace_split = True
+        try:
+            words = list(lexer)
+        except ValueError:
+            continue
+        while words and (words[0].lower() in _COMMAND_PREFIXES or re.match(r"^\w+=", words[0])):
+            words = words[1:]
+        if not words:
+            continue
+        verb = words[0].rsplit("/", 1)[-1].lower()
+        in_place = verb == "sed" and any(re.match(r"^-[a-zA-Z]*i", word) or word.startswith("--in-place") for word in words)
+        skip_pattern = verb in _PATTERN_FIRST and not any(word in ("-e", "-f") for word in words)
+        redirect = False
+        arguments = []
+        for word in words[1:]:
+            if re.match(r"^\d*>>?$", word):
+                redirect = True
+                continue
+            target = re.match(r"^\d*>>?(.+)$", word)
+            if redirect or target:
+                redirect = False
+                name = norm(target.group(1) if target else word)
+                if name.rsplit("/", 1)[-1] in INSTRUCTION_NAMES:
+                    found.append((name, "wrote", "hidden" if hidden else ""))
+                continue
+            if word.startswith("-"):
+                continue
+            if skip_pattern:
+                # the first word that is not an option is the pattern or script, quoted or not
+                skip_pattern = False
+                continue
+            if word[0] in "\"'`$<" and not re.match(r"^\$(HOME|\{HOME\})/", word):
+                # quoted words (patterns, prose) and substitutions; ~ and plain paths pass
+                continue
+            arguments.append(norm(word))
+        for index, name in enumerate(arguments):
+            if name.rsplit("/", 1)[-1] not in INSTRUCTION_NAMES:
+                continue
+            if in_place or verb in ("rm", "tee", "set-content", "add-content", "out-file"):
+                found.append((name, "wrote", "hidden" if hidden else ""))
+            elif verb in ("cp", "mv", "install", "rsync"):
+                found.append((name, "wrote" if index == len(arguments) - 1 else "read", "hidden" if hidden else ""))
+            elif verb in _FILE_READERS:
+                found.append((name, "read", hidden))
+    return found
+
+
+def instruction_store(path: str) -> str | None:
+    """The store an instruction file's path names; None when it is not one."""
+    base = path.rstrip("/").rsplit("/", 1)[-1]
+    if "/.claude/rules/" in path:
+        return "claude_rules"
+    if base == "CLAUDE.local.md":
+        return "claude_local_md"
+    if USER_INSTRUCTIONS_RE.search(path):
+        return "user_agents_md" if base == "AGENTS.md" else "user_claude_md"
+    if base in INSTRUCTION_NAMES:
+        return "project_agents_md" if base == "AGENTS.md" else "project_claude_md"
+    return None
+
+
+def tool_targets(name: str, tool_input: dict[str, Any]) -> list[tuple[str, str | None, str]]:
+    """The paths one file or shell tool call names as its target, never its content.
+
+    Each comes with a mode, or None where the tool's own kind decides it, and
+    with the proof a shell command still owes (see ``proof_needed``).
+    """
+    if name in ("Bash", "PowerShell"):
+        command = tool_input.get("command")
+        return shell_accesses(command) if isinstance(command, str) else []
+    if name == "Grep":
+        keys = ("path", "glob")
+    elif name == "Glob":
+        keys = ("path", "pattern")
+    else:
+        keys = ("file_path", "notebook_path", "path")
+    return [(norm(tool_input[key]), None, "") for key in keys if isinstance(tool_input.get(key), str) and tool_input[key]]
+
+
+def classify_tool(rec: Record, name: object, tool_input: object, tool_id: object = None) -> None:
+    """One tool call: which store it names and whether it reads or writes.
+
+    With a ``tool_id`` the accesses wait for the call's result (``Record.settle``)
+    so that a call that failed is not counted; without one they count at once.
+    """
     if not isinstance(name, str):
         return
-    serialized = norm(tool_input if isinstance(tool_input, str) else json.dumps(tool_input, sort_keys=True))
+    tool_input = real_input(tool_input)
+    accesses: list[tuple[str, str, str, str]] = []
     if name.startswith("mcp__"):
+        serialized = norm(tool_input if isinstance(tool_input, str) else json.dumps(tool_input, sort_keys=True))
         parts = name.split("__")
         server = parts[1] if len(parts) > 1 else ""
         tool = "__".join(parts[2:]).lower()
@@ -337,44 +801,56 @@ def classify_tool(rec: Record, name: object, tool_input: object) -> None:
             if server == "memory":
                 classes = [c for c in MEMORY_FOLDER_CLASSES if "/" + c + "/" in serialized]
                 for folder in classes:
-                    rec.add("memory_tool_" + folder, mode)
+                    accesses.append(("memory_tool_" + folder, mode, "\0", ""))
                 if not classes:
-                    rec.add("memory_tool_unscoped", mode)
+                    accesses.append(("memory_tool_unscoped", mode, "\0", ""))
             elif server == "hearthbot":
-                rec.add("project_memory_tool", mode)
+                accesses.append(("project_memory_tool", mode, "\0", ""))
             else:
-                rec.add("memory_tool_other_server", mode)
+                accesses.append(("memory_tool_other_server", mode, "\0", ""))
         if "project_file" in tool:
-            rec.add("project_files", "read" if re.search(r"read|list|get", tool) else "wrote")
-        return
-    if name in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
-        mode = "wrote"
-    elif name in ("Read", "Grep", "Glob"):
-        mode = "read"
-    elif name == "Bash":
-        mode = None
-    else:
-        return
-    for needle_re, store in (
-        (AUTO_MEMORY_RE, "auto_memory_files"),
-        (PROJECT_FILES_RE, "project_files"),
-        (TEAM_MEMORY_RE, "sandbox_team_memory"),
-    ):
-        if re.search(needle_re, serialized):
-            rec.add(store, mode or bash_mode(serialized, needle_re))
-    if mode is None or not isinstance(tool_input, dict):
-        return
-    path = norm(str(tool_input.get("file_path") or tool_input.get("path") or tool_input.get("_s") or ""))
-    base = path.rstrip('"} ').rsplit("/", 1)[-1]
-    if "/.claude/rules/" in path:
-        rec.add("claude_rules", mode)
-    elif base in INSTRUCTION_NAMES:
-        if base == "CLAUDE.local.md":
-            rec.add("claude_local_md", mode)
-        elif path.endswith("/.claude/" + base):
-            rec.add("user_claude_md", mode)
+            accesses.append(("project_files", "read" if re.search(r"read|list|get", tool) else "wrote", "\0", ""))
+        if server == "hearthbot" and tool.startswith("recent_chat"):
+            # a scheduled run asking for the recent messages of the conversation it belongs to
+            accesses.append(("recent_chat_tool", "read", "\0", ""))
+    elif isinstance(tool_input, dict):
+        if name in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+            kind_mode = "wrote"
+        elif name in ("Read", "Grep", "Glob"):
+            kind_mode = "read"
+        elif name in ("Bash", "PowerShell"):
+            kind_mode = None
         else:
-            rec.add("project_agents_md" if base == "AGENTS.md" else "project_claude_md", mode)
+            return
+        for path, mode, proof in tool_targets(name, tool_input):
+            mode = mode or kind_mode or "read"
+            # the harness loaded an index from this folder, so the folder is there
+            known = any(path == d or path.startswith(d + "/") for d in rec.memory_dirs)
+            for pattern, store, root in PATH_STORES:
+                if pattern.search(path):
+                    accesses.append((store, mode, root, "" if known and store == "auto_memory_files" else proof))
+            if known and not AUTO_MEMORY_RE.search(path):
+                accesses.append(("auto_memory_files", mode, "/memory", ""))
+            store = instruction_store(path) if kind_mode else None
+            if store:
+                accesses.append((store, mode, path.rstrip("/").rsplit("/", 1)[-1], ""))
+        if kind_mode is None and isinstance(tool_input.get("command"), str):
+            for path, mode, proof in shell_instruction_accesses(tool_input["command"]):
+                store = instruction_store(path)
+                if store:
+                    accesses.append((store, mode, path.rsplit("/", 1)[-1], proof))
+    if not accesses:
+        return
+    if isinstance(tool_id, str) and tool_id:
+        rec.pending.setdefault(tool_id, []).extend(accesses)
+        if tool_id in rec.early:
+            rec.settle(tool_id, *rec.early.pop(tool_id))
+        elif len(rec.pending) > 256:
+            rec.settle(next(iter(rec.pending)), False, "")
+    else:
+        # no id to match a result to: nothing can show output, so proof owed stays owed
+        for store, mode, root, proof in accesses:
+            rec.count(store, mode, root, proof)
 
 
 # git clone options that take the next word as their value
@@ -432,19 +908,242 @@ def flag_clone_outside_start(rec: Record, command: object) -> None:
 def scan_user_text(rec: Record, text: object) -> None:
     if not isinstance(text, str) or "<" not in text:
         return
-    for needle, store in TEXT_STORES:
-        if needle in text:
-            rec.add(store, "loaded")
+    for tag in set(_TEXT_STORE_RE.findall(text)):
+        rec.add(_TEXT_STORE_OF[tag], "loaded")
     for needle, flag in TEXT_FLAGS:
         if needle in text:
             rec.flags.add(flag)
 
 
+# Elements a system prompt carries account context in, and the store each one is.
+PROMPT_BLOCKS = (
+    ("user_preferences", "user_preferences_block"),
+    ("user_memory", "user_memory_block"),
+    ("userMemories", "chat_memory_summary_block"),
+    ("userStyle", "user_style_block"),
+    ("user_style", "user_style_block"),
+)
+_MEMORY_DIR_RE = re.compile(r"file-based memory (?:system )?at `([^`]+)`")
+_AUTO_MEMORY_DIR_RE = re.compile(r"/\.claude/projects/[^/]+/memory/?$")
+
+
+def flat_text(value: object) -> str:
+    """The text of a system prompt, whether one string or a list of parts."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return "\n".join(flat_text(part) for part in value)
+    if isinstance(value, dict):
+        return flat_text(value.get("text"))
+    return ""
+
+
+def memory_path_store(path: object) -> str:
+    """The recall store a recalled memory's path belongs to."""
+    path = norm(str(path or ""))
+    if path.startswith("/channel_private/") or TEAM_MEMORY_RE.search(path):
+        return "project_memory_recall"
+    if path.startswith("/account/"):
+        return "account_memory_recall"
+    if AUTO_MEMORY_RE.search(path):
+        return "auto_memory_recall"
+    return "memory_recall_other"
+
+
+def block_body(text: str, tag: str) -> str | None:
+    """The body of the first ``<tag>...</tag>`` element in ``text`` that has one.
+
+    The element is the innermost pair, so prose that names the opening tag
+    before the real element is not taken for its start. None when every
+    element is empty or there is none.
+    """
+    if "</" + tag + ">" not in text:
+        return None
+    pair = re.compile("<" + tag + ">((?:(?!<" + tag + ">).)*?)</" + tag + ">", re.DOTALL)
+    for match in pair.finditer(text):
+        if match.group(1).strip():
+            return match.group(1)
+    return None
+
+
+def scan_system_prompt(rec: Record, text: str) -> None:
+    """What a recorded system prompt carried: preferences, account memory, memory folders.
+
+    Only a whole element with a body counts, so a prompt that merely names a
+    block, or carries it empty, is not read as holding one. No text of the
+    prompt is kept.
+    """
+    for tag, store in PROMPT_BLOCKS:
+        body = block_body(text, tag)
+        if body is None:
+            continue
+        rec.add(store, "loaded")
+        if tag == "user_memory":
+            rec.flags.add("account_memory_read_only" if "cannot write to it" in body else "account_memory_writable")
+    for tag in set(_TEXT_STORE_RE.findall(text)):
+        rec.add(_TEXT_STORE_OF[tag], "loaded")
+    if "\n## Project memory\n" in text:
+        rec.flags.add("prompt_project_memory_section")
+    if REMOTE_CONTROL_PROJECT in text:
+        rec.flags.add("prompt_remote_control_project")
+    for found in _MEMORY_DIR_RE.findall(text):
+        folder = norm(found)
+        if TEAM_MEMORY_RE.search(folder):
+            rec.flags.add("prompt_team_memory_folder")
+        elif _AUTO_MEMORY_DIR_RE.search(folder):
+            rec.flags.add("prompt_auto_memory_folder")
+        else:
+            rec.flags.add("prompt_other_memory_folder")
+
+
 # ---------- Claude Code transcripts ----------
+
+_HOME_OF_RE = re.compile(r"^(/root|/home/[^/]+|/Users/[^/]+|[A-Za-z]:/Users/[^/]+)(?:/|$)")
+
+
+def home_of(path: object) -> str | None:
+    """The home folder a path sits in (lower case, so Windows spellings agree); None outside any."""
+    match = _HOME_OF_RE.match(norm(str(path or "")))
+    return match.group(1).lower() if match else None
+
+
+def elsewhere(path: object, cwd: object) -> bool:
+    """True when ``path`` cannot be on the machine whose working folder is ``cwd``.
+
+    One is a Windows path and the other a POSIX one, or both sit under a home
+    folder and the homes differ.
+    """
+    there, here = norm(str(path or "")), norm(str(cwd or ""))
+    if not there or not here:
+        return False
+    windows = [bool(re.match(r"^[A-Za-z]:/", text)) for text in (there, here)]
+    if windows[0] != windows[1]:
+        return there.startswith("/") or here.startswith("/")
+    homes = home_of(there), home_of(here)
+    return None not in homes and homes[0] != homes[1]
+
+
+def checks_phase(rec: Record) -> bool:
+    """Only a Claude Code transcript on this machine can hold another machine's records.
+
+    A session moved here from the cloud keeps the cloud phase's records, each
+    rewritten with the local working folder. What those records themselves
+    name (the environment's working folder, the user-level files) still sits
+    on the other machine. A cloud sandbox, in contrast, works in one home and
+    keeps its user files in another as a matter of course.
+    """
+    return rec.source == "transcript" and rec.side != "desktop-app"
+
+
+def foreign_instructions(files: list[Any], cwd: object) -> bool:
+    """True when every user-level file of an ``instructions`` record sits on another machine than ``cwd``."""
+    paths = [entry.get("path") for entry in files if isinstance(entry, dict) and entry.get("type") == "User"]
+    return bool(paths) and all(elsewhere(path, cwd) for path in paths)
+
+
+def session_start_hook(rec: Record, shown: str) -> None:
+    """A SessionStart hook that ran: what it printed joins the session; one that printed nothing adds nothing."""
+    if not shown.strip():
+        rec.flags.add("session_start_hook_silent")
+        return
+    rec.add("session_start_hook_context", "loaded")
+    if "CLAUDE.md" in shown:
+        rec.add("session_start_hook_names_claude_md", "loaded")
+
+
+def _apply_attachment(rec: Record, obj: dict[str, Any], att: dict[str, Any]) -> None:
+    att_type = att.get("type")
+    files = att.get("files") if att_type == "instructions" and isinstance(att.get("files"), list) else []
+    if checks_phase(rec):
+        snapshot = att.get("snapshot") if att_type == "environment" and isinstance(att.get("snapshot"), dict) else {}
+        if snapshot.get("workingDirectory") and obj.get("cwd"):
+            rec.environment_seen = True
+            rec.set_phase(elsewhere(snapshot["workingDirectory"], obj["cwd"]))
+        elif att_type == "instructions" and not rec.environment_seen:
+            # no environment record has spoken yet: the user-level files say where this was written
+            rec.set_phase(foreign_instructions(files, obj.get("cwd")))
+    if rec.foreign_phase:
+        return
+    if isinstance(att_type, str):
+        rec.attachment_types.add(safe_token(att_type))
+    if att_type == "instructions":
+        for entry in files:
+            classify_instruction_file(rec, entry)
+    elif att_type == "nested_memory":
+        rec.add("nested_claude_md", "loaded")
+    elif att_type == "skill_listing":
+        rec.add("skills_listing", "loaded")
+    elif att_type in ("hook_success", "hook_additional_context", "hook_system_message"):
+        shown = flat_text(att.get("content")) + str(att.get("stdout") or "")
+        if att.get("hookEvent") == "SessionStart":
+            session_start_hook(rec, shown)
+        elif att_type == "hook_additional_context" and shown.strip():
+            rec.add("other_hook_context", "loaded")
+    elif att_type == "prompt_snapshot":
+        scan_system_prompt(rec, flat_text(att.get("systemPrompt")))
+    elif att_type == "projects_instructions":
+        # the project's instructions sent as a record of their own; empty when the project has none
+        blocks = att.get("blocks") if isinstance(att.get("blocks"), list) else []
+        if any(isinstance(block, str) and block.strip() for block in blocks):
+            rec.add("project_instructions_block", "loaded")
+    elif att_type == "context_sections":
+        for section in att.get("sections") if isinstance(att.get("sections"), list) else []:
+            text = section.get("text") if isinstance(section, dict) else None
+            if not isinstance(text, str):
+                continue
+            if any(TEAM_MEMORY_RE.search(norm(folder)) for folder in _MEMORY_DIR_RE.findall(text)):
+                rec.flags.add("prompt_team_memory_folder")
+                if "<memory path=" in text:
+                    # the folder's MEMORY.md index, sent with the section
+                    rec.add("sandbox_team_memory", "loaded")
+    elif att_type == "relevant_memories":
+        for memory in att.get("memories") if isinstance(att.get("memories"), list) else []:
+            if not isinstance(memory, dict):
+                continue
+            rec.add(memory_path_store(memory.get("path")), "loaded")
+            content = memory.get("content")
+            block = _TEXT_STORE_RE.match(content.lstrip()) if isinstance(content, str) else None
+            if block:
+                rec.add(_TEXT_STORE_OF[block.group(1)], "loaded")
+
+
+def _apply_system(rec: Record, obj: dict[str, Any]) -> None:
+    subtype = obj.get("subtype")
+    if subtype == "compact_boundary":
+        rec.flags.add("compaction")
+    elif subtype == "bridge_status":
+        rec.flags.add("remote_control")
+    elif subtype == "init":
+        if isinstance(obj.get("cwd"), str):
+            if rec.start_cwd is None:
+                rec.start_cwd = obj["cwd"]
+            if not obj["cwd"]:
+                # Claude Code loads CLAUDE.md and AGENTS.md from the working folder up; with none, nothing.
+                rec.flags.add("no_start_folder")
+        paths = obj.get("memory_paths")
+        if isinstance(paths, dict):
+            for name in ("auto", "team"):
+                if isinstance(paths.get(name), str) and paths[name]:
+                    rec.flags.add("init_" + name + "_memory_path")
+    elif subtype == "hook_response":
+        # the SDK event stream's form of a hook's output
+        if obj.get("outcome") not in (None, "success") or obj.get("exit_code") not in (None, 0):
+            return
+        shown = str(obj.get("stdout") or "") + str(obj.get("output") or "")
+        if obj.get("hook_event") == "SessionStart":
+            session_start_hook(rec, shown)
+        elif obj.get("hook_event") == "UserPromptSubmit" and str(obj.get("stdout") or "").strip():
+            rec.add("other_hook_context", "loaded")
+    elif subtype == "memory_recall":
+        for memory in obj.get("memories") if isinstance(obj.get("memories"), list) else []:
+            if isinstance(memory, dict):
+                rec.add(memory_path_store(memory.get("path")), "loaded")
+
 
 def _apply_transcript_line(rec: Record, obj: object) -> None:
     if not isinstance(obj, dict):
         return
+    rec.records += 1
     if rec.entrypoint is None and isinstance(obj.get("entrypoint"), str):
         rec.entrypoint = obj["entrypoint"]
     if rec.cc_version is None and isinstance(obj.get("version"), str):
@@ -454,59 +1153,72 @@ def _apply_transcript_line(rec: Record, obj: object) -> None:
     if obj.get("projectsSession") is True:
         rec.projects_session = True
     kind = obj.get("type")
+    if rec.first_cwd is None and kind != "system" and isinstance(obj.get("cwd"), str) and obj["cwd"]:
+        rec.first_cwd = obj["cwd"]
+    if rec.foreign_phase and not (
+        kind == "attachment" and isinstance(obj.get("attachment"), dict)
+        and obj["attachment"].get("type") in ("instructions", "environment")
+    ):
+        # Another machine's phase of a moved session: nothing in it happened on this side.
+        return
     if kind == "attachment" and isinstance(obj.get("attachment"), dict):
-        att = obj["attachment"]
-        att_type = att.get("type")
-        if isinstance(att_type, str):
-            rec.attachment_types.add(safe_token(att_type))
-        if att_type == "instructions":
-            for entry in att.get("files") or []:
-                classify_instruction_file(rec, entry)
-        elif att_type == "nested_memory":
-            rec.add("nested_claude_md", "loaded")
-        elif att_type == "skill_listing":
-            rec.add("skills_listing", "loaded")
-        elif att_type in ("hook_success", "hook_additional_context", "hook_system_message"):
-            if att.get("hookEvent") == "SessionStart":
-                rec.add("session_start_hook_context", "loaded")
-                shown = str(att.get("content") or "") + str(att.get("stdout") or "")
-                if "CLAUDE.md" in shown:
-                    rec.add("session_start_hook_names_claude_md", "loaded")
-            elif att_type == "hook_additional_context":
-                rec.add("other_hook_context", "loaded")
+        _apply_attachment(rec, obj, obj["attachment"])
     elif kind == "system":
-        if obj.get("subtype") == "compact_boundary":
-            rec.flags.add("compaction")
-        elif obj.get("subtype") == "bridge_status":
-            rec.flags.add("remote_control")
-        elif obj.get("subtype") == "init" and isinstance(obj.get("cwd"), str):
-            if rec.start_cwd is None:
-                rec.start_cwd = obj["cwd"]
-            if not obj["cwd"]:
-                # Claude Code loads CLAUDE.md and AGENTS.md from the working folder up; with none, nothing.
-                rec.flags.add("no_start_folder")
+        _apply_system(rec, obj)
     elif kind == "bridge-session":
         rec.flags.add("remote_control")
-    elif kind == "fetch_source" and obj.get("source") == "events-fallback":
-        # fetch_cloud_sessions.py's marker: this endpoint has no attachment or hook records.
-        rec.flags.add("events_fallback")
+    elif kind == "composer_notice":
+        # the product telling the person that memory was saved, whoever saved it
+        if obj.get("notice_key") in MEMORY_NOTICES:
+            rec.add("memory_saved_notice", "wrote")
     elif kind == "user":
         if obj.get("isCompactSummary"):
             rec.flags.add("compaction")
         content = (obj.get("message") or {}).get("content") if isinstance(obj.get("message"), dict) else None
+        if rec.first_prompt is None and not obj.get("isMeta") and not obj.get("isSidechain"):
+            prompt = first_text(content)
+            if prompt.strip():
+                rec.first_prompt = bool(_ENVELOPE_START_RE.match(prompt))
         if isinstance(content, str):
             scan_user_text(rec, content)
         elif isinstance(content, list):
             for block in content:
-                if isinstance(block, dict) and block.get("type") == "text":
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "text":
                     scan_user_text(rec, block.get("text"))
+                elif block.get("type") == "tool_result":
+                    rec.result(block.get("tool_use_id"), block.get("is_error") is True, flat_text(block.get("content")))
     elif kind == "assistant":
         content = (obj.get("message") or {}).get("content") if isinstance(obj.get("message"), dict) else None
         for block in content if isinstance(content, list) else []:
             if isinstance(block, dict) and block.get("type") == "tool_use":
-                classify_tool(rec, block.get("name"), block.get("input"))
+                classify_tool(rec, block.get("name"), block.get("input"), block.get("id"))
                 if block.get("name") == "Bash" and isinstance(block.get("input"), dict):
                     flag_clone_outside_start(rec, block["input"].get("command"))
+
+
+def first_text(content: object) -> str:
+    """The text a user record opens with: its string, or its first text block."""
+    if isinstance(content, str):
+        return content
+    for block in content if isinstance(content, list) else []:
+        if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str):
+            return block["text"]
+    return ""
+
+
+def wanted(rec: Record, number: int, raw: bytes) -> bool:
+    """Whether a transcript line is worth a JSON parse.
+
+    The head, a needle, a waited-for tool result, and every user record until
+    the session's first prompt has been read.
+    """
+    if number < _HEAD_LINES or any(n in raw for n in _LINE_NEEDLES):
+        return True
+    if rec.first_prompt is None and b'"user"' in raw:
+        return True
+    return any(tool_id.encode() in raw for tool_id in rec.pending)
 
 
 def scan_transcript(task: tuple[str, str]) -> Record:
@@ -518,7 +1230,7 @@ def scan_transcript(task: tuple[str, str]) -> Record:
     try:
         with Path(path).open("rb") as handle:
             for number, raw in enumerate(handle):
-                if number >= _HEAD_LINES and not any(n in raw for n in _LINE_NEEDLES):
+                if not wanted(rec, number, raw):
                     continue
                 try:
                     _apply_transcript_line(rec, json.loads(raw))
@@ -526,7 +1238,13 @@ def scan_transcript(task: tuple[str, str]) -> Record:
                     continue
     except OSError:
         rec.flags.add("unreadable")
-    rec.surface = local_surface(side, rec.entrypoint, rec.projects_session, is_subagent)
+    rec.settle_all()
+    project = not is_subagent and side != "desktop-app" and is_project_session(rec)
+    rec.surface = local_surface(side, rec.entrypoint, project, is_subagent)
+    if side == "windows" and (rec.first_cwd or "").startswith("/"):
+        # The desktop app's copy of a session it ran on another host (WSL or SSH): not a Windows session.
+        rec.side = "remote-host"
+        rec.flags.add("remote_host_copy")
     return rec
 
 
@@ -584,11 +1302,17 @@ def load_cloud_list(path: str) -> dict[str, dict[str, Any]]:
     return sessions
 
 
-def scan_cloud_events(task: tuple[str, dict[str, Any] | None]) -> Record:
+def scan_cloud_events(task: tuple[str, dict[str, Any] | None]) -> list[Record]:
+    """A session's compact extract: the session's record, then its subagents' if the extract has any.
+
+    The extract marks a subagent's event with ``sc``; those go to a second
+    record on surface ``subagent``, as with the API transcripts.
+    """
     path, meta = task
     name = Path(path).name
     session_id = name.split(".jsonl")[0]
-    rec = Record("cloud-extract", path, session_id, "cloud-unknown")
+    main = Record("cloud-extract", path, session_id, "cloud-unknown")
+    subs = Record("cloud-extract-subagents", path, session_id, "cloud-unknown")
     opener = gzip.open if path.endswith(".gz") else open
     try:
         with opener(path, "rt", encoding="utf-8", errors="replace") as handle:
@@ -599,6 +1323,8 @@ def scan_cloud_events(task: tuple[str, dict[str, Any] | None]) -> Record:
                     continue
                 if not isinstance(event, dict):
                     continue
+                rec = subs if event.get("sc") else main
+                rec.records += 1
                 if rec.timestamp is None and event.get("ts") is not None:
                     rec.timestamp = event["ts"]
                 kind = event.get("k")
@@ -607,18 +1333,31 @@ def scan_cloud_events(task: tuple[str, dict[str, Any] | None]) -> Record:
                     if event.get("origin") == "peer":
                         rec.flags.add("peer_message")
                 elif kind == "t":
-                    classify_tool(rec, event.get("name"), event.get("inp"))
+                    classify_tool(rec, event.get("name"), event.get("inp"), event.get("id"))
+                elif kind == "r":
+                    rec.result(event.get("id"), event.get("err") is True, str(event.get("out") or ""))
                 elif kind == "h":
-                    if event.get("event") == "SessionStart":
-                        rec.add("session_start_hook_context", "loaded")
-                        if "CLAUDE.md" in str(event.get("out") or ""):
-                            rec.add("session_start_hook_names_claude_md", "loaded")
+                    if event.get("event") == "SessionStart" and event.get("type") in (
+                            None, "hook_success", "hook_additional_context", "hook_system_message"):
+                        session_start_hook(rec, str(event.get("out") or ""))
                 elif kind == "c":
                     rec.flags.add("compaction")
     except (OSError, EOFError):
-        rec.flags.add("unreadable")
-    apply_cloud_meta(rec, meta)
-    return rec
+        main.flags.add("unreadable")
+    main.settle_all()
+    subs.settle_all()
+    apply_cloud_meta(main, meta)
+    return [main] + _subagent_record(subs, meta)
+
+
+def _subagent_record(subs: Record, meta: dict[str, Any] | None) -> list[Record]:
+    """A cloud session's subagent record, classified: same side, surface ``subagent``; nothing when it saw no record."""
+    if not subs.records:
+        return []
+    apply_cloud_meta(subs, meta)
+    subs.flags.intersection_update({"compaction"})
+    subs.surface = "subagent"
+    return [subs]
 
 
 def apply_cloud_meta(rec: Record, meta: dict[str, Any] | None) -> None:
@@ -656,9 +1395,6 @@ def find_cloud_events(root: str | Path) -> list[str]:
 
 # ---------- desktop app metadata ----------
 
-_PREFS_RE = re.compile(r"<user_preferences>(.*?)</user_preferences>", re.S)
-
-
 def _read_json(path: Path) -> dict[str, Any] | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -672,7 +1408,12 @@ def _text_of(value: object) -> str:
 
 
 def scan_cowork_meta(path: Path) -> Record | None:
-    """A Cowork session's metadata file: what its system prompt carried."""
+    """A Cowork session's metadata file: what its system prompt carried.
+
+    The file also holds a file-memory template and a switch for it. Neither is
+    a load: the template is flagged as stored, and a prompt that really gives
+    the session a memory folder says so itself (``scan_system_prompt``).
+    """
     data = _read_json(path)
     if data is None:
         return None
@@ -682,16 +1423,11 @@ def scan_cowork_meta(path: Path) -> Record | None:
     if isinstance(data.get("createdAt"), (str, int, float)):
         rec.timestamp = data["createdAt"]
     prompt = _text_of(data.get("systemPrompt"))
-    prefs = _PREFS_RE.search(prompt)
-    if prefs and prefs.group(1).strip():
-        rec.add("user_preferences_block", "loaded")
-    if "<userMemories" in prompt or "<user_memory" in prompt:
-        rec.add("user_memory_block", "loaded")
-    if "<userStyle" in prompt or "<user_style" in prompt:
-        rec.add("user_style_block", "loaded")
+    scan_system_prompt(rec, prompt)
     template = _text_of(data.get("memoryGuidelinesTemplate"))
     if data.get("memoryEnabled") is True and template:
-        rec.add("cowork_memory_rules", "loaded")
+        # The app keeps the template beside the session; only the prompt shows whether a session got it.
+        rec.flags.add("cowork_memory_template_stored")
     if data.get("globalMemoryBaselineHash"):
         rec.flags.add("global_memory_baseline")
     if data.get("userSelectedProjectUuids"):
@@ -702,7 +1438,12 @@ def scan_cowork_meta(path: Path) -> Record | None:
 
 
 def scan_desktop_code_meta(path: Path) -> Record | None:
-    """A desktop Code session's metadata file: scheduling and Remote Control."""
+    """A desktop Code session's metadata file: scheduling and Remote Control.
+
+    ``remote_control`` says the session was connected to Remote Control (it has
+    a bridge session), not that anyone steered it from elsewhere; the app's own
+    ``steeredByRemoteClient`` and ``remoteControlSpawn`` fields say that.
+    """
     data = _read_json(path)
     if data is None:
         return None
@@ -717,6 +1458,14 @@ def scan_desktop_code_meta(path: Path) -> Record | None:
         rec.flags.add("desktop_scheduled_task")
     if data.get("bridgeSessionIds") or data.get("remoteControlUserEnabled") is True:
         rec.flags.add("remote_control")
+    if data.get("steeredByRemoteClient") is True:
+        rec.flags.add("steered_by_remote_client")
+    if data.get("remoteControlSpawn"):
+        rec.flags.add("remote_control_spawn")
+    if data.get("wslConfig") or data.get("sshRemoteProcessId"):
+        rec.flags.add("desktop_app_remote_host")
+    if data.get("adoptedFromOtherSurface"):
+        rec.flags.add("adopted_from_other_surface")
     return rec
 
 
@@ -744,13 +1493,20 @@ def find_desktop_meta(root: str) -> list[Record]:
 def merge_metadata(recs: list[Record], meta: list[Record]) -> list[Record]:
     """Fold each metadata record into the transcript of the same session.
 
-    A metadata file whose session has no transcript in this run stays a
-    record of its own, so its facts are not lost.
+    The transcript's own surface stands: the desktop app also keeps a metadata
+    file for a project session it ran and for a CLI session it adopted, and
+    neither is a second, desktop Code session. A metadata file whose session
+    has no transcript in this run stays a record of its own, so its facts are
+    not lost.
     """
     by_key = {(r.session_id, r.surface): r for r in recs if r.source == "transcript"}
+    by_id: dict[str, Record] = {}
+    for r in recs:
+        if r.source == "transcript" and r.surface != "subagent":
+            by_id.setdefault(r.session_id, r)
     extra = []
     for m in meta:
-        target = by_key.get((m.session_id, m.surface))
+        target = by_key.get((m.session_id, m.surface)) or by_id.get(m.session_id)
         if target is None:
             extra.append(m)
             continue
@@ -881,6 +1637,7 @@ def scan_export_transcripts(root: Path) -> list[Record]:
 
     The export names every part file ``channel_session_transcripts.json``, so
     each zip is extracted into its own folder; every copy under ``root`` is read.
+    Its rows do not say whether a subagent or the session itself made a call.
     """
     by_id: dict[str, Record] = {}
     for path in sorted(root.rglob("channel_session_transcripts.json")):
@@ -905,6 +1662,8 @@ def scan_export_transcripts(root: Path) -> list[Record]:
                     classify_tool(rec, block.get("name"), tool_input)
                 elif block.get("type") == "text" and row.get("role") == "user":
                     scan_user_text(rec, block.get("text"))
+    for rec in by_id.values():
+        rec.settle_all()
     return [by_id[k] for k in sorted(by_id)]
 
 
@@ -926,13 +1685,18 @@ def collect_export(root: str, recs: list[Record], listed: dict[str, dict[str, An
             if rec.surface == "cloud-unlisted":
                 # Only Projects (and Duet) sessions are in this file of the export.
                 rec.surface = "projects-unlisted"
-            rec.flags.add("export_transcript")
+            rec.flags.update({"export_transcript", "thread_kind_unknown"})
             out.append(rec)
             continue
-        for store, modes in rec.stores.items():
-            target.stores[store].update(modes)
-        target.flags.update(rec.flags | {"export_transcript"})
-        target.flags.discard("no_event_extract")
+        target.flags.add("export_transcript")
+        if target.source == "cloud-list":
+            # the export is all there is for this session: its calls count, with the caveat flagged
+            for store, modes in rec.stores.items():
+                target.stores[store].update(modes)
+            target.flags.update(rec.flags | {"thread_kind_unknown"})
+            target.flags.discard("no_event_extract")
+        # otherwise the session's own records say what its main thread did; the export cannot tell
+        # a subagent's call from the session's, so its calls are not added
     return out
 
 
@@ -1070,6 +1834,7 @@ def presence_from_counts(counts: dict[str, Any]) -> dict[str, Any]:
 # The columns of the findings table in docs/observed-memory.md, in order.
 TABLE_STORES = (
     ("user_claude_md", "User CLAUDE.md"),
+    ("user_agents_md", "User AGENTS.md"),
     ("project_claude_md", "Project CLAUDE.md"),
     ("project_agents_md", "Project AGENTS.md"),
     ("auto_memory_index", "Auto memory index"),
@@ -1078,9 +1843,12 @@ TABLE_STORES = (
     ("session_start_hook_context", "SessionStart hook"),
     ("session_start_hook_names_claude_md", "Hook names CLAUDE.md"),
     ("skills_listing", "Skills listing"),
+    ("user_preferences_block", "Instructions for Claude in prompt"),
+    ("user_memory_block", "Account memory section in prompt"),
     ("session_context", "Session-context block"),
     ("project_instructions_block", "Project instructions block"),
     ("project_memory_block", "Project-memory block"),
+    ("project_memory_recall", "Project memory recalled"),
     ("project_memory_tool", "Project memory tool"),
     ("memory_tool_channel_private", "Memory tool /channel_private/"),
     ("memory_tool_account", "Memory tool /account/"),
@@ -1090,6 +1858,7 @@ TABLE_STORES = (
     ("chat_memory_files", "Chat memory files"),
     ("past_chat_search", "Past-chat search"),
     ("chat_project_knowledge", "Chat project knowledge"),
+    ("recent_chat_tool", "Recent-chat tool"),
 )
 TABLE_MODES = (("loaded", "L"), ("read", "R"), ("wrote", "W"))
 NOT_OBSERVED = "\u00b7"
@@ -1178,21 +1947,83 @@ def load_time_zone(name: str) -> tzinfo:
         raise SystemExit("observe_memory: time zone '" + name + "' is not available on this machine") from None
 
 
-def scan_cloud_transcript(task: tuple[str, dict[str, Any] | None]) -> Record:
-    """A cloud session's transcript from the sessions API, classified by the list."""
+LAYOUT_PREFIX = b'{"type": "fetch_layout"'
+SECTION_PREFIX = b'{"source": "'
+MAIN_SECTION = "teleport-events"
+SUBAGENT_SECTION = "teleport-events-subagents"
+# The marker of the fetcher's first layout: a file that held the event stream only.
+LEGACY_EVENTS_SECTION = "events-fallback"
+
+
+def scan_cloud_transcript(task: tuple[str, dict[str, Any] | None]) -> list[Record]:
+    """A cloud session's saved streams: the session's record, then its subagents' if it had any.
+
+    A record is the main thread's unless its section is the subagents' or it
+    says so itself (``isSidechain`` in a transcript, a ``parent_tool_use_id``
+    in the event stream), so the same rule reads the current layout and the
+    files saved before it. An empty file is a session the API did not serve:
+    it is reported as listed only.
+    """
     path, meta = task
-    rec = scan_transcript((path, "cloud-unknown"))
-    rec.source = "cloud-transcript"
-    apply_cloud_meta(rec, meta)
-    return rec
+    session_id = Path(path).stem
+    main = Record("cloud-transcript", path, session_id, "cloud-unknown")
+    subs = Record("cloud-subagents", path, session_id, "cloud-unknown")
+    sections: set[str] = set()
+    section = ""
+    layout = 0
+    in_section = 0
+    try:
+        with Path(path).open("rb") as handle:
+            for number, raw in enumerate(handle):
+                if number == 0 and raw.startswith(LAYOUT_PREFIX):
+                    layout = 2
+                    continue
+                if raw.startswith(SECTION_PREFIX) and b'"fetch_source"' in raw[:160]:
+                    try:
+                        section = str(json.loads(raw).get("source"))
+                    except ValueError:
+                        section = ""
+                    sections.add(section)
+                    in_section = 0
+                    continue
+                in_section += 1
+                if not (wanted(main, in_section - 1, raw) or wanted(subs, _HEAD_LINES, raw)):
+                    continue
+                try:
+                    obj = json.loads(raw)
+                except (ValueError, RecursionError):
+                    continue
+                if not isinstance(obj, dict):
+                    continue
+                side_thread = (section == SUBAGENT_SECTION or obj.get("isSidechain") is True
+                               or obj.get("parent_tool_use_id") is not None)
+                _apply_transcript_line(subs if side_thread else main, obj)
+    except OSError:
+        main.flags.add("unreadable")
+    main.settle_all()
+    subs.settle_all()
+    if not main.records and not subs.records and "unreadable" not in main.flags:
+        rec = Record("cloud-list", "", session_id, "cloud-unknown")
+        rec.flags.add("transcript_unserved")
+        apply_cloud_meta(rec, meta)
+        return [rec]
+    if (layout == 2 and MAIN_SECTION not in sections) or (layout == 0 and (LEGACY_EVENTS_SECTION in sections or not main.records)):
+        main.flags.add("no_main_transcript")
+    if "memory_saved_notice" in main.stores and not any(
+            "wrote" in modes for store, modes in main.stores.items() if store.startswith(("memory_tool_", "project_memory_tool"))):
+        # memory was saved in a session whose own tool calls wrote none: the save came from outside its turns
+        main.flags.add("memory_saved_without_session_write")
+    apply_cloud_meta(main, meta)
+    return [main] + _subagent_record(subs, meta)
 
 
 def merge_same_session(recs: list[Record]) -> list[Record]:
-    """Fold a compact-extract record into the cloud transcript of the same session."""
-    transcripts = {r.session_id: r for r in recs if r.source == "cloud-transcript"}
+    """Fold a compact-extract record into the cloud transcript record of the same session and thread kind."""
+    pair = {"cloud-extract": "cloud-transcript", "cloud-extract-subagents": "cloud-subagents"}
+    transcripts = {(r.session_id, r.source): r for r in recs if r.source in pair.values()}
     out = []
     for rec in recs:
-        target = transcripts.get(rec.session_id) if rec.source == "cloud-extract" else None
+        target = transcripts.get((rec.session_id, pair.get(rec.source, "")))
         if target is None:
             out.append(rec)
             continue
@@ -1200,6 +2031,15 @@ def merge_same_session(recs: list[Record]) -> list[Record]:
             target.stores[store].update(modes)
         target.flags.update(rec.flags)
     return out
+
+
+def drop_local_noise(recs: list[Record]) -> list[Record]:
+    """Local transcripts worth a record: not an empty file, not a second copy of a remote-host session."""
+    here = {(r.session_id, r.surface) for r in recs if r.side != "remote-host"}
+    return [
+        r for r in recs
+        if (r.records or "unreadable" in r.flags) and not (r.side == "remote-host" and (r.session_id, r.surface) in here)
+    ]
 
 
 def collect(
@@ -1223,12 +2063,14 @@ def collect(
         api_tasks.append((str(path), listed.get(path.stem)))
     if jobs > 1:
         with Pool(jobs) as pool:
-            recs = pool.map(scan_transcript, transcript_tasks, chunksize=16)
-            recs += pool.map(scan_cloud_events, cloud_tasks, chunksize=16)
-            recs += pool.map(scan_cloud_transcript, api_tasks, chunksize=16)
+            recs = drop_local_noise(pool.map(scan_transcript, transcript_tasks, chunksize=16))
+            cloud = pool.map(scan_cloud_events, cloud_tasks, chunksize=16)
+            cloud += pool.map(scan_cloud_transcript, api_tasks, chunksize=16)
     else:
-        recs = [scan_transcript(t) for t in transcript_tasks] + [scan_cloud_events(t) for t in cloud_tasks]
-        recs += [scan_cloud_transcript(t) for t in api_tasks]
+        recs = drop_local_noise([scan_transcript(t) for t in transcript_tasks])
+        cloud = [scan_cloud_events(t) for t in cloud_tasks]
+        cloud += [scan_cloud_transcript(t) for t in api_tasks]
+    recs += [rec for found in cloud for rec in found]
     recs = merge_same_session(recs)
     recs += [listed_record(session_id, meta) for session_id, meta in sorted(listed.items()) if session_id not in seen]
     if desktop_app:
@@ -1326,8 +2168,7 @@ def main(argv: list[str] | None = None) -> int:
 
     Path(private).parent.mkdir(parents=True, exist_ok=True)
     with Path(private).open("w", encoding="utf-8") as handle:
-        for rec in records:
-            handle.write(json.dumps(rec, sort_keys=True) + "\n")
+        handle.writelines(json.dumps(rec, sort_keys=True) + "\n" for rec in records)
     counts = build_counts(records, tz)
     write_json(counts_out, counts)
     public = presence_from_counts(counts)

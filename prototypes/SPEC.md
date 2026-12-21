@@ -32,7 +32,7 @@ inspect it."
    paper-toned aesthetic as a starting point (`--paper:#FDFBF7 --ink:#3D3A34
    --line:#E4DFD4`, accent colors below) but you may evolve it.
 
-## Canonical data model (single source of truth: src/build_picker2.py + build_picker3.py)
+## Canonical data model (at the time of the spike: src/build_picker2.py + build_picker3.py; the map now reads data/model.json through src/build_map.py)
 
 > **The tables below predate four changes the picker has since made**, and the
 > prototypes still inline the older model: account memory is one store across
@@ -152,4 +152,4 @@ web/cloud gray `#8A8478` · paper `#FDFBF7` · ink `#3D3A34` · line `#E4DFD4`.
 `prototypes/screenshots/<file>-desktop.png` (1400×900) and
 `<file>-mobile.png` (390×844), loading the page with `?demo`. Requires
 `npm install` to have run (puppeteer-core; auto-detects Chrome under
-`~/.cache/puppeteer`, same resolution as tests/tests_picker.js).
+`~/.cache/puppeteer`, same resolution as tests/tests_map.js).

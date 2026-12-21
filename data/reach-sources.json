@@ -1,0 +1,79 @@
+{
+  "about": "The hand-written part of the page’s second way in, “start from a memory source”. A source is what a reader picks there: a set of chips from data/model.json, and its reach is the reach entries of those chips, nothing else. Every chip is one source by itself (src/build_map.py makes those from model.chips: the chip’s id, label and full text) unless a merged source below folds it together with others. merged lists those: {id, label, chips}; the build writes a merged source’s full text by joining its chips’ own full texts, so nothing here restates what a chip says. A chip belongs to at most one merged source, and every chip named must exist in the model or the build fails. A source id travels in the address (src=, ids joined by dots), so it uses only lowercase letters, digits and underscores. sourceMode holds the sentences the mode shows (lede, perPlace, notShared, absence, setupOnly, stockOnly, related), the sources offered on its empty state (starts), which chips carry which footnote of the model (footnoteChips), and which other sources a source’s summary points to (relatedSources: a chip that stands for more than one file is its own source, and the sources for those files point to it).",
+  "merged": [
+    {
+      "id": "your_memory",
+      "label": "your memory",
+      "chips": [
+        "your_memory",
+        "memory_tool",
+        "post_turn_memory"
+      ]
+    },
+    {
+      "id": "project_memory",
+      "label": "project memory",
+      "chips": [
+        "project_memory",
+        "memory_mcp_server",
+        "team_memory",
+        "project_memory_recall"
+      ]
+    },
+    {
+      "id": "duet_notes",
+      "label": "Duet working notes",
+      "chips": [
+        "duet_notes",
+        "duet_notes_tool",
+        "duet_notes_folder",
+        "duet_notes_recall"
+      ]
+    },
+    {
+      "id": "agents_md",
+      "label": "AGENTS.md",
+      "chips": [
+        "agents_md",
+        "agents_md_imported"
+      ]
+    },
+    {
+      "id": "auto_memory",
+      "label": "auto memory",
+      "chips": [
+        "auto_memory_index",
+        "auto_memory_files"
+      ]
+    }
+  ],
+  "sourceMode": {
+    "lede": "Check the memory sources you want to follow. The map then shows every kind of session each one reaches, whichever ways of using Claude you checked before. Ways in that the map draws together, such as the CLI and the VS Code extension on one computer, count as one kind of session here.",
+    "perPlace": "Kept separately in each place below. The map treats each as its own store, and shows it reaching only the sessions listed under it.",
+    "notShared": "Not a shared store: each session gets its own.",
+    "absence": "The map draws only what a real session showed or what Anthropic documents. A kind of session listed here may still be reached: the map has no evidence either way.",
+    "setupOnly": "The map shows this only in “With an example setup”: it comes from the example setup described there, so “Claude as shipped” shows nothing for it.",
+    "stockOnly": "The map shows this only in “Claude as shipped”. Turn that view on to see what it reaches.",
+    "related": "Also on this map, as a source of its own:",
+    "starts": [
+      "agents_md",
+      "user_claude_md",
+      "your_memory",
+      "project_instructions"
+    ],
+    "footnoteChips": {
+      "agents": [
+        "agents_md",
+        "agents_md_imported"
+      ]
+    },
+    "relatedSources": {
+      "repo_claude_md": [
+        "repo_instructions_opened"
+      ],
+      "agents_md": [
+        "repo_instructions_opened"
+      ]
+    }
+  }
+}
