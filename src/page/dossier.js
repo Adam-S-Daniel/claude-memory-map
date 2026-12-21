@@ -57,7 +57,8 @@
   const EV_WORDS = {observed: 'seen', quote: 'documented', inferred: 'inferred'};
   MM.EV_WORDS = EV_WORDS;
   MM.KIND_WORDS = KIND_WORDS;
-  const kindChip = kind => '<span class="chip ' + kind + ' sample" aria-hidden="true">' + (kind === 'setup' ? '<span class="g">⚙</span> ' : '') + 'chip</span>';
+  // a swatch in the chip's own style, with no text of its own: the words beside it say what the style means
+  const kindChip = kind => '<span class="kchip ' + kind + '" aria-hidden="true">' + (kind === 'setup' ? '<span class="g">⚙</span>' : '') + '</span>';
   const head = (title, sub) => '<h2 id="dossier-title" tabindex="-1">' + title + '</h2>' + (sub ? '<div class="kind">' + sub + '</div>' : '');
   const agentsNote = chipId => (chipId.startsWith('agents_md') || chipId === 'repo_agents_md')
     ? '<div class="fn">* ' + esc(D.footnotes.agents.text) + (S.setup ? ' ' + esc(D.footnotes.agents.setupText) : '')
@@ -214,6 +215,17 @@
       + '<dt>About</dt><dd>' + esc(D.setup.sub) + '</dd></dl>';
   }
 
+  // a box above the columns: the stores kept in one place online, and which of your sessions share each
+  function topDossier(gid) {
+    const T = D.topStores[gid];
+    if (!T) return '';
+    const {cover} = MM.syncCompute();
+    const ids = Object.keys(D.stores).filter(id => D.stores[id].top === gid && cover.has(id));
+    if (!ids.length) return '';
+    return head(esc(T.title), '<span class="sw t-' + T.tint + '" aria-hidden="true"></span>Where this memory is kept')
+      + '<dl>' + ids.map(id => '<dt>' + esc(D.stores[id].brief) + '</dt><dd><p class="full">' + esc(D.stores[id].full) + '</p>' + syncSentence(id) + '</dd>').join('') + '</dl>';
+  }
+
   function rcDossier() {
     const rc = D.remoteControl;
     const cols = MM.rcCols();
@@ -234,6 +246,7 @@
     if (type === 'node') return nodeDossier(a);
     if (type === 'setup') return setupDossier(a);
     if (type === 'rc') return rcDossier();
+    if (type === 'top') return topDossier(a);
     return '';
   };
 })();

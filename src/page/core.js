@@ -255,6 +255,9 @@ const MM = (window.MM = {});
       const key = d.dataset.group || 'plat:' + d.dataset.plat;
       if (key in wasOpen) d.open = wasOpen[key];
     });
+    // one link per group, so the Claude Code rows are a click away from the top of the list
+    $('#picker-jump').innerHTML = '<span class="pjl">Go to:</span> ' + D.picker.groups.map(g => '<button type="button" class="linkbtn" data-jump="' + g.id + '">'
+      + esc(g.head) + '</button>').join('<span class="sepdot" aria-hidden="true"> · </span>');
     const c = D.picker.classic;
     $('#classic-row').innerHTML = '<input type="checkbox" id="classic"' + (S.classic ? ' checked' : '') + '><span class="tick" aria-hidden="true"></span>'
       + '<span class="rl">' + esc(c.label) + '<span class="rn">' + esc(c.note) + '</span></span>';
@@ -277,7 +280,8 @@ const MM = (window.MM = {});
     const n = S.picks.size;
     $('#selcount').textContent = n + ' picked';
     $('#picker-summary').textContent = n ? n + (n === 1 ? ' way' : ' ways') + ' picked' : 'nothing picked yet';
-    $('#clearall').hidden = !n;
+    $('#clearall').classList.toggle('idle', !n);
+    $('#clearall').disabled = !n;
     $('#picker-done').hidden = !n;
     $('#picker-done').textContent = 'Show the map (' + n + ' picked)';
   }
@@ -288,6 +292,8 @@ const MM = (window.MM = {});
     $('#picker-toggle-label').textContent = open ? 'Hide the list' : 'Change your picks';
     $('#picker-body').hidden = !open;
     if (S.view === 'constellation' && MM.graph) MM.graph.resize();
+    const a = S.open && S.opener && S.opener.isConnected ? S.opener : document.activeElement;
+    if (a && a !== document.body && a.closest('#main') && a.id !== 'main') a.scrollIntoView({block: 'nearest'});
   }
   MM.setPickerOpen = setPickerOpen;
 
@@ -301,8 +307,16 @@ const MM = (window.MM = {});
     S.scope = was;
     return all - activeCols().reduce((n, c) => n + placements(c).length, 0);
   }
+  // the rows a starting point picked, while the picks are still exactly those
+  let presetNote = null;
+  const sameSet = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
   function renderHints() {
     let h = '';
+    if (presetNote && sameSet(presetNote, S.picks)) {
+      const names = ROWS.filter(r => S.picks.has(r.id)).map(r => (!S.classic && r.solo && r.solo.label) || r.label);
+      h += '<p class="picknote" id="picknote">Picked ' + names.length + (names.length === 1 ? ' way: ' : ' ways: ') + esc(names.join(', ')) + '. '
+        + '<button type="button" class="linkbtn" data-reopen>Change your picks</button></p>';
+    } else presetNote = null;
     const anyComputerCode = COLS.some(c => c.side === 'computer' && colCodePicked(c));
     if (picked('remote_control') && !anyComputerCode) h += '<p class="hint">' + esc(D.pageHints.remote_control_needs_computer) + '</p>';
     if (S.scope !== 'both' && S.picks.size) {
@@ -492,7 +506,7 @@ const MM = (window.MM = {});
     document.body.dataset.setup = S.setup ? 'on' : 'off';
     document.body.dataset.classic = S.classic ? 'on' : 'off';
     $('#scope').value = S.scope;
-    $('#labelmode').textContent = S.full ? 'Brief labels' : 'Full labels';
+    $('#labelmode').textContent = 'Full labels';
     $('#labelmode').setAttribute('aria-pressed', String(S.full));
     renderView();
     if (S.open) refreshDossier();
@@ -511,13 +525,24 @@ const MM = (window.MM = {});
     $('#dossier-body').innerHTML = html;
     d.hidden = false;
     document.body.classList.add('dossier-open');
-    $('#scrim').hidden = !isPhone();
+    sheetMode(isPhone());
     $$('[aria-expanded][data-target]').forEach(b => b.setAttribute('aria-expanded', String(b.dataset.target === target)));
     d.scrollTop = 0;
     const h = $('#dossier-body h2');
     if (h && focus) h.focus({preventScroll: true});
     if (MM.graph) MM.graph.onDossier(target);
+    // on a wide screen the panel docks beside the columns and the map narrows: keep the item that opened it in view
+    if (S.opener && S.opener.isConnected && S.opener.closest('#view-columns')) S.opener.scrollIntoView({block: 'nearest'});
     return true;
+  }
+  // On a phone the details are a modal bottom sheet: the page behind it neither scrolls nor takes focus.
+  const BEHIND = () => $$('body > .skip, body > header.top, body > .layout, #tocontrols');
+  function sheetMode(on) {
+    const d = dossier();
+    $('#scrim').hidden = !on;
+    if (on) d.setAttribute('aria-modal', 'true'); else d.removeAttribute('aria-modal');
+    document.documentElement.classList.toggle('sheet-lock', on);
+    BEHIND().forEach(el => { el.inert = on; });
   }
   function closeDossierUI(restore) {
     if (!S.open) return;
@@ -525,7 +550,8 @@ const MM = (window.MM = {});
     S.open = null;
     S.opener = null;
     dossier().hidden = true;
-    $('#scrim').hidden = true;
+    sheetMode(false);
+    dossier().style.transform = '';
     document.body.classList.remove('dossier-open');
     $$('[aria-expanded][data-target]').forEach(b => b.setAttribute('aria-expanded', 'false'));
     if (MM.graph) MM.graph.onDossier(null);
@@ -576,6 +602,7 @@ const MM = (window.MM = {});
   const setPicks = ids => { S.picks = new Set(); ids.forEach(addRow); };
   // every change the reader makes goes through here: close the details, draw, write the address
   function changed() {
+    if (undoPicks && !document.activeElement.closest('#toast')) hideToast();
     closeDossierUI(false);
     render();
     commit();
@@ -615,20 +642,31 @@ const MM = (window.MM = {});
       $('#view-switch [aria-checked="true"]').focus({preventScroll: true});
       return;
     }
-    if (t.id === 'sync-toggle') {
-      const open = t.getAttribute('aria-expanded') !== 'true';
-      t.setAttribute('aria-expanded', String(open));
-      $('#sync').classList.toggle('collapsed', !open);
+    if (t.id === 'sync-toggle') { setSyncOpen(t.getAttribute('aria-expanded') !== 'true'); return; }
+    if (t.dataset.close !== undefined) { closeDossier(); return; }
+    if (t.dataset.addpick) {
+      const before = [...S.picks], row = ROW[t.dataset.addpick];
+      onPickChange(t.dataset.addpick, true);
+      toast('Added to your picks: ' + ((!S.classic && row.solo && row.solo.label) || row.label) + '.', before);
       return;
     }
-    if (t.dataset.close !== undefined) { closeDossier(); return; }
-    if (t.dataset.addpick) { onPickChange(t.dataset.addpick, true); return; }
     if (t.dataset.preset) {
       setPicks(t.dataset.preset.split(' '));
       setPickerOpen(false);
       changed();
+      presetNote = new Set(S.picks);
+      renderHints();
       $('#main').scrollIntoView({block: 'start'});
       $('#main').focus({preventScroll: true});
+      return;
+    }
+    if (t.dataset.reopen !== undefined) { openPickerAtPicks(); return; }
+    if (t.dataset.jump) { jumpTo(t.dataset.jump); return; }
+    if (t.id === 'toast-undo') { const was = undoPicks; hideToast(); if (was) MM.setPicks(was); return; }
+    if (t.id === 'tocontrols') {
+      $('header.top').scrollIntoView({block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth'});
+      const first = $$('header.top .controls button, header.top .controls select').find(el => el.getClientRects().length && (el.tabIndex >= 0));
+      if (first) first.focus({preventScroll: true});
       return;
     }
     if (t.dataset.setupitem) { openDossier('setup|' + t.dataset.setupitem, t); return; }
@@ -638,8 +676,117 @@ const MM = (window.MM = {});
   });
   $('#scrim').addEventListener('click', () => closeDossier());
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && S.open) { e.preventDefault(); closeDossier(); }
+    if (e.key === 'Escape' && S.open) { e.preventDefault(); closeDossier(); return; }
+    if (e.key === 'Tab' && S.open && dossier().contains(document.activeElement)) dossierTab(e);
+    const r = e.target.closest && e.target.closest('[role=radio]');
+    if (r && /^Arrow(Left|Right|Up|Down)$/.test(e.key)) radioArrow(e, r);
   });
+
+  // ---------- small UI helpers: the picker, the summary, radios, the details panel, the toast ----------
+  const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function openPickerAtPicks() {
+    setPickerOpen(true);
+    const first = $$('#picker-groups input[data-pick]:checked')[0] || $('#picker-groups input[data-pick]');
+    if (first) { first.closest('label').scrollIntoView({block: 'center'}); first.focus({preventScroll: true}); }
+  }
+  function jumpTo(gid) {
+    const g = $('details.pgroup[data-group="' + gid + '"]');
+    if (!g) return;
+    g.open = true;
+    // a group made only of platform groups opens the first one, so a row shows at once
+    const plat = $('details.plat', g);
+    if (plat && !$$('details.plat', g).some(d => d.open)) plat.open = true;
+    g.scrollIntoView({block: 'start'});
+    $('summary', g).focus({preventScroll: true});
+  }
+  function setSyncOpen(open) {
+    $('#sync-toggle').setAttribute('aria-expanded', String(open));
+    $('#sync').classList.toggle('collapsed', !open);
+    syncScrolled = 0;
+  }
+  // On a phone the summary sticks to the top. Opened while stuck, it folds again once the reader scrolls on,
+  // so it never covers half of the map for long.
+  let syncScrolled = 0, lastY = window.scrollY;
+  window.addEventListener('scroll', () => {
+    const dy = window.scrollY - lastY;
+    lastY = window.scrollY;
+    const el = $('#sync');
+    if (!isPhone() || el.hidden || el.classList.contains('collapsed') || S.open) return;
+    const stuck = el.getBoundingClientRect().top <= 1 && $('#main').getBoundingClientRect().top < 0;
+    syncScrolled = stuck ? syncScrolled + Math.abs(dy) : 0;
+    if (syncScrolled > 80) setSyncOpen(false);
+  }, {passive: true});
+  // the view and setup switches are radio groups: one Tab stop each, arrows move the choice
+  function rove() {
+    $$('[role=radiogroup]').forEach(g => {
+      const rs = $$('[role=radio]', g);
+      const on = rs.find(r => r.getAttribute('aria-checked') === 'true') || rs[0];
+      rs.forEach(r => { r.tabIndex = r === on ? 0 : -1; });
+    });
+  }
+  function radioArrow(e, r) {
+    const g = r.closest('[role=radiogroup]');
+    if (!g) return;
+    const rs = $$('[role=radio]', g).filter(x => !x.disabled);
+    const step = /Right|Down/.test(e.key) ? 1 : -1;
+    const next = rs[(rs.indexOf(r) + step + rs.length) % rs.length];
+    e.preventDefault();
+    next.click();
+    next.focus();
+  }
+  new MutationObserver(rove).observe(document.body, {subtree: true, attributes: true, attributeFilter: ['aria-checked']});
+  rove();
+  // Tab inside the details: on a phone (a modal sheet) it stays inside; on a wide screen, leaving it goes back to what opened it
+  function dossierTab(e) {
+    const d = dossier();
+    const tabbable = $$('a[href], button, input, select, summary, [tabindex="0"]', d).filter(el => !el.disabled && el.getClientRects().length);
+    if (!tabbable.length) return;
+    const first = tabbable[0], last = tabbable[tabbable.length - 1], a = document.activeElement;
+    const atStart = a === first || a.id === 'dossier-title', atEnd = a === last;
+    if (!(e.shiftKey ? atStart : atEnd)) return;
+    if (d.getAttribute('aria-modal') === 'true') { e.preventDefault(); (e.shiftKey ? last : first).focus(); return; }
+    const opener = S.opener && document.contains(S.opener) ? S.opener
+      : S.open && document.querySelector('[data-target="' + CSS.escape(S.open) + '"]:not(#dossier *)');
+    if (opener) { e.preventDefault(); opener.focus(); }
+  }
+  // the sheet's handle: a swipe down closes it
+  (function swipe() {
+    const bar = $('#dossier .dhead');
+    let y0 = null, dy = 0;
+    bar.addEventListener('touchstart', e => { if (!isPhone() || e.touches.length !== 1) return; y0 = e.touches[0].clientY; dy = 0; }, {passive: true});
+    bar.addEventListener('touchmove', e => {
+      if (y0 === null) return;
+      dy = Math.max(0, e.touches[0].clientY - y0);
+      if (!reduceMotion()) dossier().style.transform = 'translateY(' + dy + 'px)';
+    }, {passive: true});
+    const end = () => {
+      if (y0 === null) return;
+      y0 = null;
+      dossier().style.transform = '';
+      if (dy > 70) closeDossier();
+    };
+    bar.addEventListener('touchend', end);
+    bar.addEventListener('touchcancel', () => { y0 = null; dossier().style.transform = ''; });
+  })();
+  // a short confirmation, with Undo, after a + row in a column adds a kind of session
+  let undoPicks = null, toastTimer = null;
+  function hideToast() { clearTimeout(toastTimer); undoPicks = null; $('#toast').textContent = ''; }
+  function toast(text, before) {
+    const el = $('#toast');
+    undoPicks = before;
+    el.innerHTML = '<span>' + esc(text) + '</span> <button type="button" class="linkbtn" id="toast-undo">Undo</button>';
+    clearTimeout(toastTimer);
+    const later = () => { toastTimer = setTimeout(() => { if (el.contains(document.activeElement) || el.matches(':hover')) later(); else hideToast(); }, 8000); };
+    later();
+  }
+  // on a phone, a button that brings back the view options once the header has scrolled away
+  if ('IntersectionObserver' in window) {
+    let headerOut = false, pickerIn = false;
+    const show = () => { $('#tocontrols').hidden = !(isPhone() && headerOut && !pickerIn); };
+    new IntersectionObserver(es => { es.forEach(x => { headerOut = !x.isIntersecting; }); show(); }).observe($('header.top'));
+    new IntersectionObserver(es => { es.forEach(x => { pickerIn = x.isIntersecting && !$('#picker-body').hidden; }); show(); }).observe($('#picker-body'));
+    window.addEventListener('resize', show);
+  }
   // once something is picked and the reader turns to the map, the picker folds into a rail
   // on click, after the target's own handler, so the click that folds the picker still lands on what was clicked
   $('#main').addEventListener('click', e => {

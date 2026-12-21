@@ -403,9 +403,9 @@ function differences(got, want, {hash = true, full = false} = {}){
     const box = await p.evaluate(() => { const r = document.getElementById('main').getBoundingClientRect(); return [r.left + 40, r.top + 40]; });
     await p.mouse.click(box[0], box[1]);
     await p.waitForFunction(() => document.getElementById('picker-toggle').getAttribute('aria-expanded') === 'false', {timeout: 2000}).catch(() => {});
-    const rail = await p.evaluate(() => ({exp: document.getElementById('picker-toggle').getAttribute('aria-expanded'),
-      hidden: document.getElementById('picker-body').hidden, w: document.getElementById('picker').getBoundingClientRect().width}));
-    check(rail.exp === 'false' && rail.hidden && rail.w < 120, 'B12 with picks, the picker collapses to a rail (aria-expanded=false)', rail);
+    const rail = await p.evaluate(() => { const r = document.getElementById('picker').getBoundingClientRect(); return {exp: document.getElementById('picker-toggle').getAttribute('aria-expanded'),
+      hidden: document.getElementById('picker-body').hidden, h: r.height, above: r.bottom <= document.getElementById('main').getBoundingClientRect().top}; });
+    check(rail.exp === 'false' && rail.hidden && rail.h < 80 && rail.above, 'B12 with picks, the picker folds to a one-line bar above the map (aria-expanded=false)', rail);
     await p.evaluate(() => { if (document.getElementById('picker-body').hidden) document.getElementById('picker-toggle').click(); });
     const litChip = await p.$('#view-columns .chip[data-lit="1"]');
     if (litChip) await litChip.click();
@@ -1486,6 +1486,257 @@ function differences(got, want, {hash = true, full = false} = {}){
     check(await p.evaluate(() => !document.getElementById('lensnote') && location.hash === '#scope=within'), 'N8 with nothing picked the filter shows no note, and the address still records it');
     await p.close();
   }
+
+  // ===== UX-LAYOUT begin =====
+  // Usability findings on layout, the picker, the details panel and the notes, each measured at the size it was
+  // reported for: desktop 1920x1080 (d-F..) and the iPhone 393x852 with touch (p-F..).
+  console.log('\nUX. Layout, picker, details panel and notes');
+  {
+    const DESK = {width: 1920, height: 1080, reduce: true};
+    const PH = {width: 393, height: 852, touch: true, reduce: true};
+    const rectOf = (page, sel) => page.evaluate(s => { const el = document.querySelector(s); if (!el) return null; const r = el.getBoundingClientRect(); return {l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height}; }, sel);
+    const overlap = (a, b) => !!a && !!b && !(a.r <= b.l || a.l >= b.r || a.b <= b.t || a.t >= b.b);
+    const tap = async (page, sel) => {
+      await page.evaluate(s => document.querySelector(s).scrollIntoView({block: 'center'}), sel);
+      const r = await rectOf(page, sel);
+      await page.touchscreen.tap(r.l + r.w / 2, r.t + r.h / 2);
+      await settle(page);
+    };
+    const picksNow = page => page.evaluate(() => [...document.querySelectorAll('input[data-pick]:checked')].map(i => i.id).join(' '));
+
+    // d-F10: the details panel docks at the right; it covers neither the header's controls nor the columns
+    {
+      const p = await open({...DESK, query: '?demo=setup'});
+      await p.evaluate(() => { const c = [...document.querySelectorAll('#view-columns .chip')].pop(); c.focus({preventScroll: true}); window.scrollTo(0, 0); });
+      await p.keyboard.press('Enter');
+      await settle(p);
+      const inView = await p.evaluate(() => { const o = document.querySelector('#view-columns .chip[aria-expanded="true"]').getBoundingClientRect(); return o.top >= 0 && o.bottom <= innerHeight + 1; });
+      await p.evaluate(() => window.scrollTo(0, 0));
+      const r = await p.evaluate(() => {
+        const d = document.getElementById('dossier').getBoundingClientRect();
+        const under = sel => { const b = document.querySelector(sel).getBoundingClientRect(); const at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!(at && at.closest('#dossier')); };
+        const right = Math.max(...[...document.querySelectorAll('#view-columns .colbg, #view-columns .store')].map(c => c.getBoundingClientRect().right));
+        return {open: !document.getElementById('dossier').hidden, covered: ['#scope', '#labelmode', '#copylink', '#view-switch [data-view="constellation"]'].filter(under),
+          mapRight: Math.round(right), panelLeft: Math.round(d.left)};
+      });
+      r.openerInView = inView;
+      check(r.open && r.covered.length === 0 && r.mapRight <= r.panelLeft && r.openerInView, 'UXL d-F10 1920: the open details cover no header control and no column, and the chip that opened them stays in view', r);
+      await p.keyboard.press('Escape');
+      await pause(150);
+      // d-F11: Close has a row of its own; the kind swatch carries no stray word
+      await p.click('.setupitem');
+      await settle(p);
+      const c = await rectOf(p, '#dossier .closebtn'), h = await rectOf(p, '#dossier h2'), k = await rectOf(p, '#dossier .kind');
+      const kindText = await p.$eval('#dossier .kind', e => e.textContent);
+      check(!overlap(c, h) && !overlap(c, k) && !/\bchip\b/.test(kindText), 'UXL d-F11 1920: the Close button overlaps neither the title nor its subtitle, and the subtitle has no stray "chip"', {c, h, k, kindText});
+      // d-F17: Tab goes from the title to Close, and from Close back to what opened the panel
+      const opener = await p.evaluate(() => document.querySelector('.setupitem').dataset.setupitem);
+      const seq = [];
+      for (let i = 0; i < 2; i++){ await p.keyboard.press('Tab'); seq.push(await p.evaluate(() => (document.activeElement.classList.contains('closebtn') ? 'close' : document.activeElement.dataset.setupitem || document.activeElement.tagName))); }
+      check(seq[0] === 'close' && seq[1] === opener, 'UXL d-F17 1920: Tab reaches Close after the content, then returns to the item that opened the panel (not to the top of the page)', seq);
+      await p.keyboard.press('Escape');
+      await pause(150);
+      await p.close();
+    }
+
+    // d-F12, d-F28: the open picker is not a second scroll box, the starting points are on the first screen, Claude Code is one click away; ticks line up
+    {
+      const p = await open(DESK);
+      const r = await p.evaluate(() => { const pk = document.getElementById('picker'), cs = getComputedStyle(pk);
+        return {overflow: cs.overflowY, inner: pk.scrollHeight - pk.clientHeight, starts: document.querySelector('[data-preset]').getBoundingClientRect().bottom, vh: innerHeight}; });
+      check(r.overflow === 'visible' && r.inner <= 1 && r.starts < r.vh, 'UXL d-F12 1920: the open picker scrolls with the page (no nested scroll) and the starting points are on the first screen', r);
+      await p.click('[data-jump="code"]');
+      await settle(p);
+      const row = await p.evaluate(() => { const l = document.querySelector('.pgroup[data-group="code"] label.prow'); const b = l.getBoundingClientRect(); return {top: b.top, bottom: b.bottom, vh: innerHeight, shown: l.checkVisibility()}; });
+      check(row.shown && row.top >= 0 && row.bottom <= row.vh, 'UXL d-F12b 1920: "Go to: Claude Code" brings a Claude Code row on screen in one click', row);
+      await p.evaluate(() => document.querySelectorAll('details.plat').forEach(d => { d.open = true; }));
+      const xs = await p.evaluate(() => [...new Set([...document.querySelectorAll('.platbody input[data-pick]')].map(i => Math.round(i.getBoundingClientRect().left)))]);
+      check(xs.length === 1, 'UXL d-F28 1920: every checkbox in the Mac, Windows and anywhere groups sits at the same x', xs);
+      // d-F21: a starting point says what it picked, and offers to change it
+      await p.click('[data-preset="win_cli_wsl win_vscode_wsl code_web"]');
+      await settle(p);
+      const note = await p.evaluate(() => { const n = document.getElementById('picknote'); return n ? {text: n.textContent, shown: n.checkVisibility()} : null; });
+      const names = await p.evaluate(() => ['win_cli_wsl', 'win_vscode_wsl', 'code_web'].map(id => document.querySelector('label[data-row="' + id + '"] .rl').firstChild.textContent.trim()));
+      check(!!note && note.shown && note.text.startsWith('Picked 3 ways: ') && names.every(n => note.text.includes(n)), 'UXL d-F21 1920: after a starting point a note lists the 3 ways it picked', {note, names});
+      await p.click('#picknote [data-reopen]');
+      const re = await p.evaluate(() => ({open: !document.getElementById('picker-body').hidden, focus: document.activeElement.checked === true && !!document.activeElement.dataset.pick}));
+      check(re.open && re.focus, 'UXL d-F21b "Change your picks" in the note opens the picker on a picked row', re);
+      await p.click('[data-pick="ch_standalone"]');
+      check(await p.evaluate(() => !document.getElementById('picknote')), 'UXL d-F21c the note goes once the picks change');
+      await p.close();
+    }
+
+    // d-F13, d-F14, d-F16, d-F18, d-F23, d-F24, d-F25 on the demo
+    {
+      const p = await open({...DESK, query: '?demo'});
+      const before = await picksNow(p);
+      const add = await p.evaluate(() => { const b = document.querySelector('.scard.off'), a = b.querySelector('.addpill'), r = a.getBoundingClientRect();
+        return {card: b.dataset.card, row: b.dataset.addpick, pill: a.textContent, cs: getComputedStyle(a, '::before').content, w: r.width, legend: document.querySelector('#view-columns .legend').textContent}; });
+      check(add.pill === 'Add' && add.w > 20 && /select it to add it/.test(add.legend) && /select it for details/.test(add.legend), 'UXL d-F13 1920: a + row shows a visible Add pill, and the key explains ✓ and Add', add);
+      await p.click('.scard.off[data-card="' + add.card + '"]');
+      await settle(p);
+      const t = await p.evaluate(() => document.getElementById('toast').textContent);
+      const after = await picksNow(p);
+      check(after.split(' ').includes(add.row) && /^Added to your picks: .+\. Undo$/.test(t), 'UXL d-F13b adding from a + row confirms it, with Undo', {t, after});
+      await p.click('#toast-undo');
+      await settle(p);
+      check(await picksNow(p) === before && await hashOf(p) === ORACLE.read({picks: before.split(' ')}).hash && await p.evaluate(() => document.getElementById('toast').textContent === ''), 'UXL d-F13c Undo puts the picks and the address back as they were', {now: await picksNow(p), before});
+      // d-F14: the home boxes open their details
+      await p.click('#store-account');
+      await settle(p);
+      const home = await p.evaluate(() => ({open: MM.state.open, hash: location.hash, text: document.getElementById('dossier').textContent, exp: document.getElementById('store-account').getAttribute('aria-expanded')}));
+      const brief = Object.values(MODEL.stores).filter(s => s.top === 'account').map(s => s.brief);
+      check(home.open === 'top|account' && /open=top:account/.test(home.hash) && home.exp === 'true' && brief.some(b => home.text.includes(b)) && /Shared by|Used by/.test(home.text),
+            'UXL d-F14 1920: the "On your account" box opens details on what is kept there and who shares it, with its own address', home.open);
+      await p.keyboard.press('Escape');
+      await settle(p);
+      check(await p.evaluate(() => document.activeElement.id === 'store-account'), 'UXL d-F14b Escape returns focus to the box');
+      // d-F18: each chip's name says its column and band, and the chips run column by column
+      const ch = await p.evaluate(() => { const cs = [...document.querySelectorAll('#view-columns .chip')], names = cs.map(c => c.getAttribute('aria-label'));
+        const order = cs.map(c => c.dataset.col).filter((c, i, a) => i === 0 || a[i - 1] !== c);
+        return {n: names.length, unique: new Set(names).size, runs: order.length, cols: new Set(order).size, sample: names[0]}; });
+      check(ch.n > 20 && ch.unique === ch.n && ch.runs === ch.cols && / \(.+, at start\): /.test(ch.sample), 'UXL d-F18 1920: every chip has a distinct name with its column and band, and Tab takes one column at a time', ch);
+      // d-F23: the Remote Control band sits under its side's heading, above the columns, edge to edge with them
+      const rc = await p.evaluate(() => { const w = document.querySelector('.rcwrap'), b = w.querySelector('.rcband').getBoundingClientRect();
+        const ids = w.dataset.rcSpan.split(' '), heads = ids.map(id => document.querySelector('.colhead[data-column="' + id + '"]').getBoundingClientRect());
+        const bgs = ids.map(id => document.querySelector('.colhead[data-column="' + id + '"]').previousElementSibling.getBoundingClientRect());
+        return {above: heads.every(h => b.bottom <= h.top), left: Math.round(b.left - bgs[0].left), right: Math.round(bgs[bgs.length - 1].right - b.right)}; });
+      check(rc.above && Math.abs(rc.left) <= 1 && Math.abs(rc.right) <= 1, 'UXL d-F23 1920: the Remote Control band sits above the columns it applies to, flush with their outer edges', rc);
+      // d-F24: the summary's toggle sits by its count and says what it does
+      const tg = async () => p.evaluate(() => { const c = document.getElementById('sync-count').getBoundingClientRect(), t = document.querySelector('#sync-toggle .tw').getBoundingClientRect();
+        return {gap: Math.round(t.left - c.right), word: [...document.querySelectorAll('#sync-toggle .tw > :not(.chev)')].filter(e => e.checkVisibility()).map(e => e.textContent).join('|')}; });
+      const t1 = await tg();
+      await p.click('#sync-toggle');
+      const t2 = await tg();
+      await p.click('#sync-toggle');
+      check(t1.gap >= 0 && t1.gap < 40 && t1.word === 'Hide details' && t2.word === 'Show details', 'UXL d-F24 1920: the summary toggle sits next to its count and reads Hide details / Show details', {t1, t2});
+      // d-F25: folded, the picker is a horizontal bar above the map
+      const bar = await p.evaluate(() => { const b = document.getElementById('picker-toggle'), r = b.getBoundingClientRect(), pk = document.getElementById('picker').getBoundingClientRect();
+        return {mode: getComputedStyle(b).writingMode, w: r.width, h: r.height, pickerH: pk.height, above: pk.bottom <= document.getElementById('main').getBoundingClientRect().top}; });
+      check(bar.mode === 'horizontal-tb' && bar.w > bar.h && bar.pickerH < 80 && bar.above, 'UXL d-F25 1920: the folded picker is a short horizontal bar above the map, not rotated text', bar);
+      // d-F16: the switches are radio groups: one Tab stop each, arrows choose
+      await p.focus('#view-switch [data-view="columns"]');
+      await p.keyboard.press('ArrowRight');
+      await settle(p);
+      const rd = await p.evaluate(() => ({focus: document.activeElement.dataset.view, view: document.body.dataset.view, hash: location.hash,
+        tab: [...document.querySelectorAll('#view-switch [role=radio]')].map(b => b.tabIndex)}));
+      await p.keyboard.press('ArrowLeft');
+      await settle(p);
+      const rd2 = await p.evaluate(() => ({focus: document.activeElement.dataset.view, view: document.body.dataset.view}));
+      check(rd.focus === 'constellation' && rd.view === 'constellation' && /view=constellation/.test(rd.hash) && rd.tab.join() === '-1,0' && rd2.view === 'columns' && rd2.focus === 'columns',
+            'UXL d-F16 1920: arrow keys move the view switch (and the address), and only the chosen option is a Tab stop', {rd, rd2});
+      await p.close();
+    }
+
+    // d-F27, d-F19: one column is not stretched across the screen; the notes have a readable measure
+    {
+      const p = await open({...DESK, hash: '#use=ch_standalone'});
+      const w = await p.evaluate(() => document.querySelector('#view-columns .colbg').getBoundingClientRect().width);
+      check(w <= 561, 'UXL d-F27 1920: a single column is at most 560px wide', w);
+      const nt = await p.evaluate(() => {
+        const n = document.getElementById('notes'), sec = document.createElement('section');
+        sec.className = 'note'; sec.innerHTML = '<h3>Heading</h3>'; n.appendChild(sec);
+        const f = n.querySelector('.fine'), cs = getComputedStyle(f), ctx = document.createElement('canvas').getContext('2d');
+        ctx.font = cs.fontStyle + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+        const perChar = ctx.measureText('the quick brown fox jumps over a lazy dog ').width / 42;
+        const out = {size: parseFloat(cs.fontSize), style: cs.fontStyle, lh: parseFloat(cs.lineHeight) / parseFloat(cs.fontSize), chars: Math.round(f.getBoundingClientRect().width / perChar),
+          h3: parseFloat(getComputedStyle(sec.querySelector('h3')).fontSize)};
+        sec.remove();
+        return out;
+      });
+      check(nt.size >= 15 && nt.style === 'normal' && nt.lh >= 1.5 && nt.chars <= 85 && nt.h3 >= 18, 'UXL d-F19 1920: notes are upright, 15px or more, with line height 1.5 or more, at most 85 characters a line, under 18px+ headings', nt);
+      await p.close();
+    }
+
+    // ---------- iPhone 393x852 ----------
+    {
+      const p = await open(PH);
+      const r = await p.evaluate(() => ({start: document.querySelector('[data-preset]').getBoundingClientRect().bottom, vh: innerHeight,
+        select: parseFloat(getComputedStyle(document.getElementById('scope')).fontSize), marker: getComputedStyle(document.querySelector('.pgroup>summary'), '::before').content}));
+      check(r.start <= r.vh, 'UXL p-F17 393: the starting points are on the first screen', r);
+      check(r.select >= 16, 'UXL p-F24 393: the Show select is 16px or more, so iOS does not zoom on focus', r.select);
+      check(r.marker !== 'none' && r.marker !== 'normal', 'UXL p-F15 393: the top-level picker groups show a disclosure marker', r.marker);
+      // p-F16: the first ticks do not move the list; Show the map stays at hand
+      await p.evaluate(() => document.querySelector('label[data-row="ch_standalone"]').scrollIntoView({block: 'center'}));
+      const y0 = await p.evaluate(() => ['ch_standalone', 'pj_coord'].map(id => document.querySelector('label[data-row="' + id + '"]').getBoundingClientRect().top));
+      await tap(p, 'label[data-row="ch_standalone"]');
+      const y1 = await p.evaluate(() => ['ch_standalone', 'pj_coord'].map(id => document.querySelector('label[data-row="' + id + '"]').getBoundingClientRect().top));
+      await p.evaluate(() => document.querySelector('label[data-row="cw_remote_noproj"]').scrollIntoView({block: 'center'}));
+      const done = await p.evaluate(() => { const d = document.getElementById('picker-done').getBoundingClientRect(); return {top: d.top, bottom: d.bottom, vh: innerHeight}; });
+      check(Math.abs(y1[0] - y0[0]) <= 1 && Math.abs(y1[1] - y0[1]) <= 1 && done.top >= 0 && done.bottom <= done.vh, 'UXL p-F16 393: the first tick moves no row, and "Show the map" stays on screen while the list scrolls', {y0, y1, done});
+      // p-F22, p-F27: notes text size and link targets
+      const nt = await p.evaluate(() => { const f = document.querySelector('#notes .fine'), cs = getComputedStyle(f);
+        return {size: parseFloat(cs.fontSize), style: cs.fontStyle, links: [...document.querySelectorAll('#notes .fine a')].map(a => Math.round(a.getBoundingClientRect().height))}; });
+      check(nt.size >= 15 && nt.style === 'normal', 'UXL p-F22 393: notes are upright and 15px or more', nt);
+      check(nt.links.length > 0 && Math.min(...nt.links) >= 44, 'UXL p-F27 393: every link in the notes has a hit area at least 44px tall', nt.links.slice(0, 6));
+      await p.close();
+    }
+    {
+      const p = await open({...PH, query: '?demo'});
+      const k = await p.evaluate(() => { const key = document.getElementById('mapkey'), chip = document.querySelector('#view-columns .chip');
+        return {key: key.getBoundingClientRect().top, chip: chip.getBoundingClientRect().top, open: key.open, gap: parseFloat(getComputedStyle(document.querySelector('#view-columns .chips')).rowGap),
+          pill: (document.querySelector('.scard.off .addpill') || {getBoundingClientRect: () => ({width: 0})}).getBoundingClientRect().width}; });
+      check(k.key < k.chip && k.key < 1000 && !k.open, 'UXL p-F09 393: the key comes before the first chip, folded to one line', k);
+      check(k.gap >= 8, 'UXL p-F26 393: chips are 8px apart', k.gap);
+      check(k.pill > 20, 'UXL p-F13 393: a + row shows its Add pill', k.pill);
+      await tap(p, '#mapkey > summary');
+      check(await p.evaluate(() => document.querySelector('#mapkey .legend .li').checkVisibility()), 'UXL p-F09b one tap opens the key');
+      // p-F14: the labels button keeps its name; aria-pressed carries the state
+      await tap(p, '#labelmode');
+      const lb = await p.evaluate(() => [document.getElementById('labelmode').textContent, document.getElementById('labelmode').getAttribute('aria-pressed')]);
+      await tap(p, '#labelmode');
+      check(lb[0] === 'Full labels' && lb[1] === 'true', 'UXL p-F14 393: with full labels on, the button still reads "Full labels", pressed', lb);
+      // p-F06: the open summary folds once the reader scrolls on
+      await p.evaluate(() => window.scrollTo(0, 0));
+      await tap(p, '#sync-toggle');
+      for (let i = 0; i < 8; i++){ await p.evaluate(() => window.scrollBy(0, 120)); await pause(30); }
+      const sy = await p.evaluate(() => ({exp: document.getElementById('sync-toggle').getAttribute('aria-expanded'), h: document.getElementById('sync').getBoundingClientRect().height}));
+      check(sy.exp === 'false' && sy.h < 100, 'UXL p-F06 393: the summary, opened and then scrolled past, folds back to its one line', sy);
+      // p-F25: deep in the map a button brings back the view options
+      await p.evaluate(() => window.scrollTo(0, 2500));
+      await pause(150);
+      const tc = await rectOf(p, '#tocontrols');
+      const shown = await visible(p, '#tocontrols');
+      await p.touchscreen.tap(tc.l + tc.w / 2, tc.t + tc.h / 2);
+      await pause(200);
+      const back = await p.evaluate(() => ({header: document.querySelector('header.top').getBoundingClientRect().bottom > 0, focus: !!document.activeElement.closest('header.top .controls')}));
+      check(shown && tc.b <= 852 && tc.h >= 44 && back.header && back.focus, 'UXL p-F25 393: deep in the map a 44px "View options" button brings the header controls back and focuses them', {tc, back});
+      // p-F04, p-F05, p-F18: the sheet holds the page still, keeps Close at hand, traps Tab, and closes with a swipe down
+      await tap(p, '#view-columns .chip[data-chip^="agents_md"], #view-columns .chip[data-chip="repo_agents_md"]');
+      const ys = await p.evaluate(() => scrollY);
+      const t = await p.touchscreen.touchStart(200, 120);
+      for (let y = 110; y >= 20; y -= 10) await t.move(200, y);
+      await t.end();
+      await pause(250);
+      const lock = await p.evaluate(() => ({y: scrollY, overflow: getComputedStyle(document.documentElement).overflowY}));
+      check(lock.y === ys && lock.overflow === 'hidden', 'UXL p-F04 393: a drag on the dimmed page does not scroll it while the sheet is open', {ys, lock});
+      await p.evaluate(() => { document.getElementById('dossier').scrollTop = 400; });
+      await settle(p);
+      const cl = await p.evaluate(() => { const c = document.querySelector('#dossier .closebtn').getBoundingClientRect(), d = document.getElementById('dossier').getBoundingClientRect(); return {close: c.top, sheet: d.top, h: c.height}; });
+      check(cl.close >= cl.sheet && cl.close < cl.sheet + 60 && cl.h >= 44, 'UXL p-F05 393: scrolled 400px into a long sheet, Close is still at its top', cl);
+      const inside = [];
+      for (let i = 0; i < 14; i++){ await p.keyboard.press('Tab'); inside.push(await p.evaluate(() => document.getElementById('dossier').contains(document.activeElement))); }
+      const modal = await p.evaluate(() => ({aria: document.getElementById('dossier').getAttribute('aria-modal'), inert: document.querySelector('.layout').inert}));
+      check(inside.every(Boolean) && modal.aria === 'true' && modal.inert, 'UXL p-F18 393: the sheet is modal: Tab stays inside it and the page behind is inert', {inside, modal});
+      const hd = await rectOf(p, '#dossier .dhead');
+      const sw = await p.touchscreen.touchStart(hd.l + 60, hd.t + 12);
+      for (let y = hd.t + 30; y <= hd.t + 200; y += 30) await sw.move(hd.l + 60, y);
+      await sw.end();
+      await p.waitForFunction(() => document.getElementById('dossier').hidden && !/open=/.test(location.hash), {timeout: 2000}).catch(() => {});
+      const gone = await p.evaluate(() => ({hidden: document.getElementById('dossier').hidden, hash: location.hash, y: scrollY, overflow: getComputedStyle(document.documentElement).overflowY, inert: document.querySelector('.layout').inert}));
+      check(gone.hidden && !/open=/.test(gone.hash) && gone.y === ys && gone.overflow !== 'hidden' && !gone.inert, 'UXL p-F05b 393: a swipe down on the sheet\'s top closes it, clears it from the address and leaves the page where it was', gone);
+      await p.close();
+    }
+    {
+      // p-F11: a faded setup chip keeps a pink outline, unlike an ordinary faded chip
+      // the desktop app in WSL was not seen with this setup's shared rules, so their chip is there and faded
+      const p = await open({...PH, hash: '#use=win_app_wsl&setup=1'});
+      const b = await p.evaluate(() => { const bc = s => { const e = document.querySelector(s); return e && getComputedStyle(e).borderTopColor; }; return [bc('#view-columns .chip.setup.dim'), bc('#view-columns .chip.dim:not(.setup)'), bc('#view-columns .chip.setup:not(.dim)')]; });
+      check(!!b[0] && !!b[1] && b[0] !== b[1], 'UXL p-F11 393: a faded setup chip has a pink outline, not the plain faded one', b);
+      await p.close();
+    }
+  }
+  // ===== UX-LAYOUT end =====
 
   const EXPECTED_NOISE = /clipboard write refused/;
   const noise = consoleNoise.filter(t => !EXPECTED_NOISE.test(t));
