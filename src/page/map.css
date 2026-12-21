@@ -237,8 +237,11 @@ body[data-setup=off] .glegend .setup-only{display:none}
 .glist ul li{padding:2px 0}
 .clink{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);background:#FFF;border-radius:16px;padding:4px 10px;font-size:14px;min-height:34px;text-align:left}
 .clink:hover{border-color:var(--ink)}
-.clink.k-setup{border-color:var(--setup-line);color:var(--setup-ink)}
-.clink.k-doc{border-style:dashed}
+/* a store's button looks like its chip in the Columns view: teal seen, dashed documented, pink setup */
+.clink.k-seen{border:1.3px solid var(--seen);background:var(--seen-bg);color:var(--seen-ink)}
+.clink.k-doc{border:1.3px dashed var(--doc);background:#FFFDF9;color:var(--doc-ink)}
+.clink.k-setup{border:1.3px solid var(--setup);background:var(--setup-bg);color:var(--setup-ink)}
+.clink.k-seen:hover,.clink.k-doc:hover,.clink.k-setup:hover{border-color:var(--ink)}
 .modes{color:var(--muted);font-size:13px}
 
 /* ---------- notes ---------- */
