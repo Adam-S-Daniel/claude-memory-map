@@ -146,10 +146,14 @@ const MM = (window.MM = {});
     if (r.note) h += '<p class="caveat" data-note>' + esc(r.note) + '</p>';
     return h;
   }
+  // An attribute whose value is worked out here. The site that hosts this page checks every built file for links
+  // to pages it never wrote, and it reads the file as text, this script included: a tag spelled out around a
+  // variable would read to it as a link to a missing page. So a link's address is always set through this.
+  const attr = (name, value) => ' ' + name + '="' + esc(value) + '"';
   function quoteHTML(q) {
     const Q = D.quotes[q];
     if (!Q) return '';
-    return '<blockquote data-quote="' + esc(q) + '">“' + esc(Q.text) + '”<a href="' + esc(Q.url) + '" rel="noopener">'
+    return '<blockquote data-quote="' + esc(q) + '">“' + esc(Q.text) + '”<a' + attr('href', Q.url) + ' rel="noopener">'
       + esc(Q.url.replace(/^https:\/\//, '')) + '</a></blockquote>';
   }
   Object.assign(MM, {parseKey, evidenceHTML, evidenceKind, groupName, quoteHTML, MODEW, EV_WORDS, rwWords});
