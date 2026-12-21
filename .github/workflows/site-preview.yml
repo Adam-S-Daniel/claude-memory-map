@@ -105,6 +105,7 @@ jobs:
         if: steps.relevance.outputs.relevant == 'true' && steps.sync.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.SITE_SYNC_TOKEN }}
+          REPO_TOKEN: ${{ github.token }} # this repo's comment; GH_TOKEN is the site PAT
           SRC_TITLE: ${{ github.event.pull_request.title }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -127,7 +128,7 @@ jobs:
           Mirrored to ${SITE_REPO}#${pr} at \`${HEAD_SHA::7}\`. The \`site-checks\` status on this PR says whether the site's own checks pass on that mirror (\`site-watch.yml\` updates it every half hour); a red one means the merge would not go live. The link goes live once the site's *Deploy Preview* run for that PR finishes (a minute or two), and it updates on every push here. The full \`/tools/\` page chrome requires adamdaniel.ai#2280 on the site's main — until then use ${preview_url%tools/claude-memory-map/}assets/tools/claude-memory-map/ for the bare asset.
           EOF
           )
-          GH_TOKEN="${{ github.token }}" bash scripts/upsert-comment.sh "$PR_NUMBER" "$COMMENT_MARKER" "$comment"
+          GH_TOKEN="$REPO_TOKEN" bash scripts/upsert-comment.sh "$PR_NUMBER" "$COMMENT_MARKER" "$comment"
 
       # `mirror` goes green once the push lands, long before the site's checks
       # finish. Until site-watch.yml reads them, this head shows site-checks as
