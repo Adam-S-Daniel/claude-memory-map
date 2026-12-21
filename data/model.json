@@ -1127,7 +1127,7 @@
   },
   {
    "term": "Duet rules, working notes and files",
-   "html": "Anthropic says Claude Duet “also keeps some working notes that don’t appear in Settings”, and that you change a rule by telling it or in its Settings. Where either is stored isn’t documented. In real Duet sessions an instructions block and a memory index load at start, memory tools read and write a folder of notes, and a files folder is read and written; this map reads those as Duet’s rules, its working notes and its files. Duet’s channels “share the same memory”.",
+   "html": "Anthropic says Claude Duet “also keeps some working notes that don’t appear in Settings”, and that you change a rule by telling it or in its Settings. Where either is stored isn’t documented. In real Duet sessions an instructions block and a memory index load at start, memory tools read and write a folder of notes, and a files folder is read and written; this map reads those as Duet’s rules, its working notes and its files. Of Duet’s channels Anthropic says: “You can also start separate channels for different topics, and they share the same memory.”",
    "stores": [
     "duetrules",
     "duetnotes",

@@ -38,7 +38,7 @@
         },
         {
           "id": "project-own-memory",
-          "shown": false,
+          "shown": true,
           "backs": "Project memory store, one per project",
           "text": "Each project has its own memory."
         },
@@ -92,13 +92,13 @@
         },
         {
           "id": "project-search-scope",
-          "shown": false,
+          "shown": true,
           "backs": "Past-chat search inside a project stays in that project",
           "text": "searches are limited to within each specific project"
         },
         {
           "id": "project-memory-in-chats",
-          "shown": false,
+          "shown": true,
           "backs": "Project memory can be referenced in chats outside projects",
           "text": "if you have memory turned on, Claude can reference it in chats outside of projects too"
         }
@@ -110,7 +110,7 @@
       "quotes": [
         {
           "id": "global-instructions-folded",
-          "shown": false,
+          "shown": true,
           "backs": "No separate Cowork global instructions store",
           "text": "The Cowork Global instructions setting is now part of Instructions for Claude"
         },
@@ -146,7 +146,7 @@
         },
         {
           "id": "instructions-every-conversation",
-          "shown": false,
+          "shown": true,
           "backs": "Instructions for Claude apply to every conversation",
           "text": "preferences that apply to every conversation"
         }
@@ -212,19 +212,19 @@
         },
         {
           "id": "thread-reads-memory-index",
-          "shown": false,
+          "shown": true,
           "backs": "Cloud threads read project memory at start",
           "text": "Every cloud thread reads the index file MEMORY.md when it starts and opens the other files when it needs them"
         },
         {
           "id": "local-thread-no-memory",
-          "shown": false,
+          "shown": true,
           "backs": "A thread on your computer starts without project memory",
           "text": "but not with its memory files loaded"
         },
         {
           "id": "instructions-to-threads",
-          "shown": false,
+          "shown": true,
           "backs": "Project instructions reach every thread and the project conversation",
           "text": "Text sent to each new thread and to Claude in the project conversation, up to 16,000 characters"
         },
@@ -242,7 +242,7 @@
         },
         {
           "id": "coordinator-working-set",
-          "shown": false,
+          "shown": true,
           "backs": "The project conversation works from recent messages, recent threads and project memory",
           "text": "the conversation works from recent messages, recent threads, and project memory rather than its full history"
         },
@@ -254,7 +254,7 @@
         },
         {
           "id": "context-tab-files",
-          "shown": false,
+          "shown": true,
           "backs": "The Context tab holds added files and files threads produced",
           "text": "the files and folders you added and the files that threads produced"
         },
@@ -410,19 +410,19 @@
       "quotes": [
         {
           "id": "you-write-claude-reads",
-          "shown": false,
+          "shown": true,
           "backs": "You write CLAUDE.md files and Claude reads them at the start of every session",
           "text": "You write these files in plain text; Claude reads them at the start of every session."
         },
         {
           "id": "agents-md-only-without-claude-md",
-          "shown": false,
+          "shown": true,
           "backs": "the repo notes node: AGENTS.md is read when there is no CLAUDE.md",
           "text": "By default, Claude reads AGENTS.md only when you have no CLAUDE.md in your working directory or above it."
         },
         {
           "id": "claude-md-imports-agents-md",
-          "shown": false,
+          "shown": true,
           "backs": "observed finding: project CLAUDE.md and AGENTS.md load together when CLAUDE.md imports AGENTS.md",
           "text": "Your CLAUDE.md, with AGENTS.md included through the import"
         },
@@ -430,25 +430,25 @@
           "id": "config-project-instructions",
           "text": "To change which files Claude reads, type /config in a terminal session to open the settings panel, then set Project instructions to one of these values",
           "backs": "the AGENTS.md footnote: /config → Project instructions decides which instruction files load",
-          "shown": false
+          "shown": true
         },
         {
           "id": "read-both-value",
           "text": "Your CLAUDE.md and AGENTS.md files together",
           "backs": "the AGENTS.md footnote: one Project instructions value reads both files",
-          "shown": false
+          "shown": true
         },
         {
           "id": "auto-memory-index-at-start",
           "text": "While auto memory is on, the first 200 lines or 25KB of MEMORY.md, whichever comes first, load at session start.",
           "backs": "the \"auto memory index\" chip: the index loads at start",
-          "shown": false
+          "shown": true
         },
         {
           "id": "topic-files-on-demand",
           "text": "Claude reads them on demand using its standard file tools when it needs the information.",
           "backs": "the \"auto memory files\" chip: topic files are read during the session",
-          "shown": false
+          "shown": true
         },
         {
           "id": "nested-claude-md-on-demand",
@@ -460,7 +460,7 @@
           "id": "claude-local-md-loads",
           "text": "Claude Code loads CLAUDE.md and CLAUDE.local.md from your current working directory and the directories above it.",
           "backs": "the \"CLAUDE.local.md\" chip: read at start like CLAUDE.md",
-          "shown": false
+          "shown": true
         },
         {
           "id": "auto-memory-per-project-dir",
@@ -470,13 +470,13 @@
         },
         {
           "id": "ask-claude-add-to-claude-md",
-          "shown": false,
+          "shown": true,
           "backs": "the write mark on CLAUDE.md links where no write was recorded: Claude edits a CLAUDE.md when asked",
           "text": "To add instructions to CLAUDE.md instead, ask Claude directly"
         },
         {
           "id": "claude-saves-notes-itself",
-          "shown": false,
+          "shown": true,
           "backs": "the write mark on auto memory files where no write was recorded: Claude saves these notes itself",
           "text": "As it works, Claude saves four kinds of notes for itself."
         }
@@ -526,7 +526,7 @@
           "id": "skill-listing-in-context",
           "text": "Claude Code loads a listing of skill names and descriptions into context so Claude knows what's available.",
           "backs": "the \"skills listing\" chip: skill names and descriptions reach every session at start",
-          "shown": false
+          "shown": true
         }
       ]
     },
@@ -562,7 +562,7 @@
           "id": "mcp-instructions-at-start",
           "text": "Only tool names and server instructions load at session start",
           "backs": "the \"MCP instructions\" chip: server instructions load at start",
-          "shown": false
+          "shown": true
         }
       ]
     },
@@ -574,7 +574,7 @@
           "id": "hook-stdout-context",
           "text": "Claude Code adds plain-text stdout as context that Claude can see and act on.",
           "backs": "the \"startup hook output\" chip: a SessionStart hook's output reaches the session",
-          "shown": false
+          "shown": true
         }
       ]
     },
@@ -586,7 +586,19 @@
           "id": "rc-runs-on-machine",
           "text": "Remote Control sessions run directly on your machine and interact with your local filesystem.",
           "backs": "the Remote Control band: it runs on that computer, with that computer's memory",
-          "shown": false
+          "shown": true
+        }
+      ]
+    },
+    {
+      "id": "dispatch-help",
+      "url": "https://support.claude.com/en/articles/13947068-what-happened-to-dispatch-in-claude-cowork",
+      "quotes": [
+        {
+          "id": "dispatch-retired",
+          "shown": true,
+          "backs": "Dispatch is not on the map because Anthropic retired it",
+          "text": "Dispatch has been retired."
         }
       ]
     }
