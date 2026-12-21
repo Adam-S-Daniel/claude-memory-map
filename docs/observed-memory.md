@@ -30,8 +30,24 @@ writes `sessions_list.jsonl` and `transcripts/` for the two flags above. It only
 sends GET requests to the Claude Code sessions API (the reads ai-usage-dashboard
 already makes), so it runs no model and uses no tokens or plan allowance. It
 reads the existing Claude Code login and never refreshes it, fetches only
-sessions that changed since its last run (at most `--max-sessions` a run),
-waits out an HTTP 429 and prints one status line with no count or id.
+sessions that changed since its last run, waits out an HTTP 429 and prints one
+status line with no count or id.
+
+A run is bounded by time, not by a session count: it fetches until nothing is
+due or `--time-budget` seconds (35 minutes by default, inside the weekly task's
+60) are spent; `--max-sessions` can still cap the count. It takes due sessions
+alternately from the newest and the oldest end, so newer sessions arriving
+every week cannot keep an old one waiting for ever. The budget is checked
+between sessions, so a run can end one session's fetch past it. A run that ends
+`partial` after other partial runs says for how many runs in a row
+(`runs.json` keeps the streak, counting at most one run a UTC day, so a
+same-day rerun does not lengthen it; a run that a login, rate-limit or network
+error ends counts as partial too), and from the third in a row the fetch,
+and with it the weekly refresh, exits 4 so the task-health check flags a fetch
+that cannot keep up. Sessions that no endpoint served at their `updated_at`
+are retried on one run in four (`--retry-unserved-every`), since with no
+session cap retrying them all every run would re-ask for a set that only
+grows.
 
 For each session it asks for three streams and saves each in its own section
 of the session's file, after a first line that names the layout
@@ -45,8 +61,9 @@ of the session's file, after a first line that names the layout
 
 The first version of this script asked only for the second form, so every load
 it reported for a cloud session was a subagent's. A file saved in an older
-layout is fetched again. A session that none of the three requests serves (no
-events, or an HTTP error) is not marked fetched: it goes in `empty.json` at
+layout is fetched again. A network, server or bad-response failure leaves a session due and makes the
+run `partial`. A session that none of the three requests serves (403, 404 or
+no events on each) is not marked fetched: it goes in `empty.json` at
 its `updated_at`, and later runs try it again only after every session not yet
 tried, so one left over does not make a run `partial`. They are counted by
 HTTP status on stderr, never in the status line. Many sessions that ran on a

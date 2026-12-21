@@ -17,8 +17,10 @@ import weekly_refresh  # noqa: E402
 
 
 class FakeRunner:
-    def __init__(self, changed: bool = True, open_prs: str = "0", fail: str | None = None) -> None:
+    def __init__(self, changed: bool = True, open_prs: str = "0", fail: str | None = None,
+                 fetch: tuple[int, str] = (0, "cloud fetch: complete\n")) -> None:
         self.changed = changed
+        self.fetch = fetch
         self.open_prs = open_prs
         self.fail = fail
         self.calls: list[list[str]] = []
@@ -29,7 +31,7 @@ class FakeRunner:
         joined = " ".join(cmd)
         out, rc = "", 0
         if "fetch_cloud_sessions.py" in joined:
-            out = "cloud fetch: complete\n"
+            rc, out = self.fetch
         elif "observe_memory.py" in joined:
             out = "observe_memory: 123 sessions in 9 groups\n"
         elif cmd[:2] == ["git", "status"]:
@@ -125,6 +127,33 @@ class WeeklyRefresh(unittest.TestCase):
         self.assertIn("--cloud-session-list", collect)
         self.assertIn("--cloud-transcripts", collect)
         self.assertIn("--update-doc", collect)
+
+    def test_a_fetch_that_keeps_falling_behind_exits_4_but_still_opens_the_pr(self) -> None:
+        line = "cloud fetch: partial (time budget), 3 runs in a row\n"
+        runner = FakeRunner(fetch=(4, line))
+        rc, out, _ = run_main(runner)
+        self.assertEqual(rc, 4)
+        self.assertIn("opened a pull request; cloud fetch partial (time budget), 3 runs in a row", out)
+        body = next(c for c in runner.calls if c[:3] == ["gh", "pr", "create"])[-1]
+        self.assertIn("Cloud fetch: partial (time budget), 3 runs in a row", body)
+        rc, out, _ = run_main(FakeRunner(changed=False, fetch=(4, line)))
+        self.assertEqual(rc, 4)
+        self.assertIn("no change", out)
+
+    def test_a_failed_step_still_exits_1_when_the_fetch_is_behind(self) -> None:
+        rc, _, _ = run_main(FakeRunner(fail="git push", fetch=(4, "cloud fetch: partial (time budget), 3 runs in a row\n")))
+        self.assertEqual(rc, 1)
+
+    def test_fetch_limits_pass_through_only_when_given(self) -> None:
+        runner = FakeRunner(changed=False)
+        run_main(runner)
+        fetch = next(c for c in runner.calls if "fetch_cloud_sessions.py" in " ".join(c))
+        self.assertNotIn("--max-sessions", fetch)
+        self.assertNotIn("--time-budget", fetch)
+        runner = FakeRunner(changed=False)
+        run_main(runner, "--time-budget", "600", "--max-sessions", "50")
+        fetch = next(c for c in runner.calls if "fetch_cloud_sessions.py" in " ".join(c))
+        self.assertEqual(fetch[-4:], ["--max-sessions", "50", "--time-budget", "600"])
 
     def test_state_inside_repo_refused(self) -> None:
         tmp = Path(tempfile.mkdtemp())
