@@ -621,6 +621,26 @@ def proof_needed(masked: str, start: int, end: int) -> str:
     return "hidden"
 
 
+_BLANKS_RE = re.compile(r"[^\S\n]*")
+# one redirection: to a file (> out, 2>> err, &> all) or to another descriptor (2>&1, >&-)
+_REDIRECT_RE = re.compile(r"(?:\d*>>?|&>>?)[^\S\n]*(?:&(?:\d+|-)|[^\s|;&<>]+)[^\S\n]*")
+
+
+def only_redirections_follow(after: str) -> bool:
+    """True when nothing but redirections stands between a path and the end of its command.
+
+    ``after`` is the text that follows the path. This walks it with one flat
+    pattern per redirection. One nested pattern for the whole tail backtracks
+    exponentially on a long run of ``>`` and other characters, and a transcript
+    can hold any text.
+    """
+    pos = 1 if after[:1] in ('"', "'") else 0
+    pos = _BLANKS_RE.match(after, pos).end()  # type: ignore[union-attr]  # the pattern matches the empty string
+    while found := _REDIRECT_RE.match(after, pos):
+        pos = found.end()
+    return pos == len(after) or after[pos] in "|;&\n"
+
+
 def shell_accesses(command: str) -> list[tuple[str, str, str]]:
     """The path words of a shell command, each with ``read`` or ``wrote`` and the proof it still owes.
 
@@ -644,8 +664,7 @@ def shell_accesses(command: str) -> list[tuple[str, str, str]]:
         mode = "read"
         if re.search(r"(>>?|\btee\b(\s+-a)?)\s*[\"']?$", before):
             mode = "wrote"
-        elif re.search(r"\b(cp|mv|rsync|install)\b[^|;&\n]*\s[\"']?$", line) and re.match(
-                r"[\"']?\s*(?:(?:\d*>>?|&>>?)\s*[^\s|;&]+\s*)*($|[|;&\n])", after):
+        elif re.search(r"\b(cp|mv|rsync|install)\b[^|;&\n]*\s[\"']?$", line) and only_redirections_follow(after):
             mode = "wrote"
         elif re.search(r"\b(rm|sed\s+-i\S*)\b[^|;&\n]*\s[\"']?$", line):
             mode = "wrote"
