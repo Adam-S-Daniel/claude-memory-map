@@ -1,268 +1,360 @@
-// Constellation view (issue 126): the picked sessions and the stores they reach, in a small
-// force simulation. Stores are pulled to their home (account, project, sandbox, repo, each
-// computer's ~/.claude), sessions to their column's place, so shared stores become hubs and
-// per-computer stores drift into islands. Keyboard: Tab to the graph, arrows move between nodes,
-// Enter or Space opens the dossier, Escape closes it. Touch: drag to pan, pinch to zoom, tap a node.
+// Constellation view (issue 126): the picked sessions and the stores they reach, as a graph.
+// The sessions you picked sit in one lane across the middle. Each store sits in a box for its home
+// (your account, a project, the cloud sandbox, the repo, each computer's ~/.claude), above the lane or
+// below it, near the sessions that reach it. A store several sessions share is a bigger dot with
+// lines from each of them. The layout is fixed for a given set of picks and canvas width: opening a
+// node's details or the list never moves a node (the docked details panel only slides the view).
+// Every node is labelled, and the key above the canvas names every shape, line and color in use.
+// Keyboard: Tab to the graph, arrows move between nodes, Enter or Space opens the details, Escape
+// closes them, + and - zoom. Touch: a swipe scrolls the page, a tap opens a node; when zoomed in, a
+// drag or a tap on an empty spot moves the view, and two fingers pinch or move it.
 // #graph-list is the same graph as a DOM list for screen readers (and the "Show as a list" toggle).
 'use strict';
 (function () {
-  const {$, esc, GL, CARD, COL} = MM;
+  const {$, esc, GL, COL} = MM;
   const D = MM.data, S = MM.state;
   const cv = $('#graph');
   const g = cv.getContext('2d');
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let W = 800, H = 600, DPR = 1;
-  let SIM_R = 0; // width the docked dossier covers on the right (desktop)
+  let W = 800, H = 400, DPR = 1, LW = 0; // LW: the width the current layout was made for
   const view = {k: 1, x: 0, y: 0};
-  const nodes = new Map(), edges = new Map();
-  let alpha = 1, running = false, focusId = null, activeId = null, hoverId = null, graphData = null;
-  let degree = new Map();
+  let dock = 0; // how far the view slides left to clear the docked details panel (desktop)
+  let M = {nodes: new Map(), lane: [], groups: [], links: [], key: ''}; // what is drawn, laid out
+  let graphData = null, focusId = null, activeId = null, hoverId = null, laidFor = '', running = false;
+  const LANE = '@lane';
 
   // colors come from the page's CSS custom properties, so both views share one palette
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   let C = {};
   function readColors() {
-    C = {ink: css('--ink'), paper: css('--paper'), muted: css('--muted'), seen: css('--seen'), doc: css('--doc'),
-      setup: css('--setup'), line: css('--line2')};
-    ['acct', 'plum', 'duet', 'web', 'wsl', 'win', 'mac', 'amber'].forEach(t => { C[t] = css('--' + t); });
+    C = {ink: css('--ink'), paper: css('--paper'), paper2: css('--paper2'), muted: css('--muted'), setup: css('--setup'),
+      line: css('--line'), line2: css('--line2'), edge: css('--edge')};
   }
+  const tint = t => C['t-' + t] || (C['t-' + t] = css('--' + t) || C.muted);
   function hexA(hex, a) {
     const h = hex.replace('#', '');
     const r = parseInt(h.slice(0, 2), 16), gg = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
     return 'rgba(' + r + ',' + gg + ',' + b + ',' + Math.max(0, Math.min(1, a)) + ')';
   }
-
-  // deterministic layout
-  let seed = 20261215;
-  const rnd = () => { seed = (seed * 1664525 + 1013904223) & 0x7fffffff; return seed / 0x7fffffff; };
   const phone = () => W < 560;
-  const usableW = () => W - SIM_R;
-  function anchorOf(n) {
-    const a = n.kind === 'store' ? D.homes[n.home].anchor : COL[n.col].anchor;
-    let fx = a[0];
-    if (SIM_R) fx = fx * 0.96;
-    return [24 + fx * (usableW() - 48), 28 + a[1] * (H - 56)];
-  }
-  const tintOf = n => C[n.kind === 'store' ? D.homes[n.home].tint : COL[n.col].tint];
-  function radius(n) {
-    if (n.kind === 'session') return 7 * n.scale;
-    const d = degree.get(n.id) || 1;
-    return (phone() ? 7 : 9) + Math.min(d, 6) * (phone() ? 1.3 : 1.9);
-  }
-  function labelOf(n) {
-    return n.kind === 'store' ? (n.kindStore === 'setup' ? '⚙ ' : '') + MM.nodeLabel(n.chip, n.home, S.full)
-      : MM.cardLabel(n.card, S.full);
-  }
 
-  // ---------- graph from the shared model ----------
-  function rebuild() {
+  // ---------- the model the graph draws ----------
+  // lane: nodes in the middle lane; groups: boxes of nodes above or below it; links: lines between nodes.
+  // A node: {id, kind, shape: ring|seen|doc|mixed|setup, tint, label, live (screen-reader words), weight, target, store}.
+  // Another source of nodes (a "start from a memory source" mode) can draw through the same layout,
+  // key and list with MM.graph.setModel(fn), where fn returns {lane, groups, links} in this shape.
+  function sessionModel() {
     graphData = MM.links();
-    const want = new Set();
-    graphData.sessions.forEach(s => want.add(s.id));
-    graphData.stores.forEach(s => want.add(s.id));
-    degree = new Map();
+    const degree = new Map();
     graphData.links.forEach(l => degree.set(l.node, (degree.get(l.node) || 0) + 1));
-    const homeCount = {};
-    const add = (id, base) => {
-      let n = nodes.get(id);
-      if (!n) {
-        n = Object.assign({id, x: 0, y: 0, vx: 0, vy: 0, scale: reduceMotion ? 1 : 0.05, alpha: reduceMotion ? 1 : 0}, base);
-        const [ax, ay] = anchorOf(n);
-        const key = n.kind === 'store' ? n.home : n.col;
-        const i = homeCount[key] = (homeCount[key] || 0) + 1;
-        const ang = i * 2.39996, rr = 18 + 9 * Math.sqrt(i);
-        n.x = ax + Math.cos(ang) * rr + (rnd() - 0.5) * 6;
-        n.y = ay + Math.sin(ang) * rr + (rnd() - 0.5) * 6;
-        nodes.set(id, n);
-      }
-      Object.assign(n, base, {dying: false});
-    };
-    graphData.sessions.forEach(s => add(s.id, {kind: 'session', col: s.col.id, card: s.card}));
-    graphData.stores.forEach(s => add(s.id, {kind: 'store', home: s.home, chip: s.chip, kindStore: s.kind}));
-    nodes.forEach((n, id) => { if (!want.has(id)) n.dying = true; });
-    const wantE = new Set();
-    graphData.links.forEach(l => {
-      wantE.add(l.id);
-      const e = edges.get(l.id) || {a: l.card, b: l.node, alpha: reduceMotion ? 1 : 0};
-      Object.assign(e, {kind: l.kind, ev: l.ev, want: true});
-      edges.set(l.id, e);
+    const lane = graphData.sessions.map(s => ({id: s.id, kind: 'session', shape: 'ring', tint: s.col.tint, home: s.col.home,
+      label: MM.cardLabel(s.card, S.full), live: 'Session: ' + MM.cardLabel(s.card, S.full), target: 'card|' + s.id}));
+    const groups = new Map();
+    Object.keys(D.homes).forEach(h => groups.set(h, null));
+    graphData.stores.forEach(s => {
+      const h = D.homes[s.home];
+      if (!groups.get(s.home)) groups.set(s.home, {id: s.home, label: h.label, tint: h.tint, side: h.anchor[1] < 0.5 ? 'top' : 'bottom', nodes: []});
+      const label = (s.kind === 'setup' ? '⚙ ' : '') + MM.nodeLabel(s.chip, s.home, S.full);
+      groups.get(s.home).nodes.push({id: s.id, kind: 'store', shape: s.kind, store: s.kind, tint: h.tint, home: s.home, label,
+        live: 'Store: ' + label + ', ' + h.label.charAt(0).toLowerCase() + h.label.slice(1), weight: degree.get(s.id) || 1, target: 'node|' + s.id});
     });
-    edges.forEach((e, id) => { if (!wantE.has(id)) e.want = false; });
-    if (focusId && !want.has(focusId)) focusId = null;
-    alpha = 1;
-    if (reduceMotion || !running) settle();
-    renderList();
-    kick();
+    return {lane, groups: [...groups.values()].filter(Boolean),
+      links: graphData.links.map(l => ({id: l.id, a: l.card, b: l.node, style: l.kind === 'setup' ? (l.ev === 'inferred' ? 'setup-inferred' : 'setup') : l.kind}))};
   }
-  function settle() {
-    for (let i = 0; i < 320; i++) step(1);
-    nodes.forEach((n, id) => { if (n.dying) nodes.delete(id); else { n.scale = 1; n.alpha = 1; } });
-    edges.forEach((e, id) => { if (!e.want) edges.delete(id); else e.alpha = 1; });
-    alpha = 0.02;
+  let modelOf = sessionModel;
+
+  function rebuild() {
+    const m = modelOf();
+    const old = M.nodes;
+    const nodes = new Map();
+    const add = (n, group) => {
+      const was = old.get(n.id);
+      nodes.set(n.id, Object.assign(n, {group, x: 0, y: 0, alpha: was || reduceMotion ? 1 : 0}));
+    };
+    m.lane.forEach(n => add(n, LANE));
+    m.groups.forEach(gr => gr.nodes.forEach(n => add(n, gr.id)));
+    m.links.forEach(l => { const was = M.links.find(o => o.id === l.id); l.alpha = was || reduceMotion ? 1 : 0; });
+    M = {nodes, lane: m.lane, groups: m.groups, links: m.links.filter(l => nodes.has(l.a) && nodes.has(l.b))};
+    if (focusId && !nodes.has(focusId)) focusId = null;
+    if (hoverId && !nodes.has(hoverId)) hoverId = null;
+    laidFor = '';
+    renderKey();
+    renderList();
   }
 
-  // ---------- physics (from prototypes/constellation.html) ----------
-  function step(dt) {
-    const arr = [...nodes.values()].filter(n => !n.dying);
-    const many = arr.length > 40;
-    const KREP = (phone() ? 2600 : 6200) * (many ? 0.7 : 1), REST = phone() ? 58 : (many ? 96 : 128);
-    for (let i = 0; i < arr.length; i++) {
-      const a = arr[i];
-      for (let j = i + 1; j < arr.length; j++) {
-        const b = arr[j];
-        let dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy;
-        if (d2 < 0.01) { dx = rnd() - 0.5; dy = rnd() - 0.5; d2 = 0.5; }
-        const d = Math.sqrt(d2), min = radius(a) + radius(b) + (phone() ? 10 : 16);
-        let f = KREP / d2;
-        if (d < min) f += (min - d) * 0.9;
-        const fx = dx / d * f, fy = dy / d * f;
-        a.vx += fx * dt; a.vy += fy * dt; b.vx -= fx * dt; b.vy -= fy * dt;
-      }
+  // ---------- layout: fixed for a model and a width ----------
+  const FONT = (size, bold) => (bold ? 'bold ' : '') + size + 'px "MM Sans", "MM Glyphs", serif';
+  const sizes = () => (phone() ? {fs: 14, lh: 17, pad: 8, gap: 10, row: 44, slot: 116, rw: Math.floor((W - 16 - 10) / 2), rs: 8}
+    : {fs: 13, lh: 16, pad: 16, gap: 18, row: 30, slot: 150, rw: S.full ? 300 : 240, rs: 8});
+  function radius(n) {
+    if (n.kind === 'session') return sizes().rs;
+    return 4.5 + Math.min(n.weight || 1, 6) * 0.95;
+  }
+  // wrap to at most `max` lines; a cut line ends in an ellipsis
+  function wrap(text, width, max) {
+    const words = text.split(' '), lines = [];
+    let cur = '';
+    words.forEach(w => {
+      const t = cur ? cur + ' ' + w : w;
+      if (g.measureText(t).width > width && cur) { lines.push(cur); cur = w; } else cur = t;
+    });
+    if (cur) lines.push(cur);
+    const out = lines.slice(0, max).map(l => {
+      while (g.measureText(l).width > width && l.length > 1) l = l.slice(0, -1);
+      return l;
+    });
+    if (lines.length > max || out.some((l, i) => l !== lines[i])) {
+      let last = out[out.length - 1];
+      while (last.length > 1 && g.measureText(last + '…').width > width) last = last.slice(0, -1);
+      out[out.length - 1] = last.replace(/\s+$/, '') + '…';
     }
-    edges.forEach(e => {
-      if (!e.want) return;
-      const a = nodes.get(e.a), b = nodes.get(e.b);
-      if (!a || !b) return;
-      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.01, f = (d - REST) * 0.012;
-      a.vx += dx / d * f * dt; a.vy += dy / d * f * dt; b.vx -= dx / d * f * dt; b.vy -= dy / d * f * dt;
+    return out;
+  }
+  function layout() {
+    const Z = sizes(), {pad, gap, lh} = Z, inner = 10, capLh = Z.fs + 2;
+    const maxLines = S.full ? 4 : 3;
+    // the lane: one slot per session, wrapping to more rows when the canvas is narrow
+    const lane = M.lane, n = lane.length;
+    const cols = Math.max(1, Math.min(n, Math.floor((W - 2 * pad) / Z.slot)));
+    const slotW = Math.min((W - 2 * pad) / cols, phone() ? 999 : 240);
+    g.font = FONT(Z.fs);
+    lane.forEach(s => { s.lines = wrap(s.label, slotW - 14, maxLines); });
+    const rowsN = Math.ceil(n / cols);
+    const rowH = [];
+    for (let r = 0; r < rowsN; r++) {
+      const inRow = lane.slice(r * cols, r * cols + cols);
+      rowH.push(Z.rs * 2 + 8 + Math.max(1, ...inRow.map(s => s.lines.length)) * lh + 10);
+    }
+    const laneCap = 22, laneH = n ? laneCap + rowH.reduce((a, b) => a + b, 0) + 4 : 0;
+    // the boxes: rows of nodes with their labels to the right
+    const rMax = 4.5 + 6 * 0.95;
+    const labelX = inner + rMax * 2 + 8;
+    M.groups.forEach(gr => {
+      gr.w = Z.rw;
+      g.font = FONT(12, true);
+      gr.cap = wrap(gr.label, gr.w - 2 * inner, 2);
+      g.font = FONT(Z.fs);
+      let y = 8 + gr.cap.length * capLh + 6;
+      gr.nodes.forEach(nd => {
+        nd.lines = wrap(nd.label, gr.w - labelX - inner, maxLines);
+        nd.rowY = y;
+        nd.rowH = Math.max(Z.row, nd.lines.length * lh + 10);
+        y += nd.rowH;
+      });
+      gr.h = y + 6;
     });
-    arr.forEach(n => {
-      const [ax, ay] = anchorOf(n), kg = n.kind === 'store' ? 0.03 : 0.024;
-      n.vx += (ax - n.x) * kg * dt; n.vy += (ay - n.y) * kg * dt;
+    // where each box wants to be: above or below the sessions that reach it
+    const laneX = new Map();
+    lane.forEach((s, i) => {
+      const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols);
+      laneX.set(s.id, W / 2 + ((i % cols) - (inRow - 1) / 2) * slotW);
     });
-    const mx = phone() ? 20 : 60, my = 22;
-    arr.forEach(n => {
-      n.vx *= 0.85; n.vy *= 0.85;
-      const sp = Math.hypot(n.vx, n.vy);
-      if (sp > 7) { n.vx = n.vx / sp * 7; n.vy = n.vy / sp * 7; }
-      n.x += n.vx * alpha * dt; n.y += n.vy * alpha * dt;
-      n.x = Math.max(mx, Math.min(usableW() - mx, n.x));
-      n.y = Math.max(my, Math.min(H - my - 14, n.y));
+    M.groups.forEach(gr => {
+      const xs = [];
+      M.links.forEach(l => { const nd = M.nodes.get(l.b); if (nd && nd.group === gr.id && laneX.has(l.a)) xs.push(laneX.get(l.a)); });
+      gr.want = xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : W / 2;
     });
+    function place(list) {
+      const fit = Math.max(1, Math.floor((W - 2 * pad + gap) / (Z.rw + gap)));
+      list.sort((a, b) => a.want - b.want || a.id.localeCompare(b.id));
+      if (list.length <= fit) {
+        // one shelf: as near its sessions as the neighbors allow
+        list.forEach(gr => { gr.x = Math.max(pad, Math.min(W - pad - gr.w, gr.want - gr.w / 2)); });
+        for (let i = 1; i < list.length; i++) list[i].x = Math.max(list[i].x, list[i - 1].x + list[i - 1].w + gap);
+        if (list.length) list[list.length - 1].x = Math.min(list[list.length - 1].x, W - pad - list[list.length - 1].w);
+        for (let i = list.length - 2; i >= 0; i--) list[i].x = Math.min(list[i].x, list[i + 1].x - gap - list[i].w);
+        list.forEach(gr => { gr.col = 0; gr.off = 0; gr.colH = undefined; });
+        return list.length ? Math.max(...list.map(gr => gr.h)) : 0;
+      }
+      // more boxes than fit in a row: columns, each box into the shortest
+      const span = fit * Z.rw + (fit - 1) * gap, x0 = (W - span) / 2, hs = new Array(fit).fill(0);
+      list.forEach(gr => {
+        const c = hs.indexOf(Math.min(...hs));
+        gr.x = x0 + c * (Z.rw + gap); gr.col = c; gr.off = hs[c];
+        hs[c] += gr.h + gap;
+      });
+      list.forEach(gr => { gr.colH = hs[gr.col] - gap; });
+      return Math.max(...hs) - gap;
+    }
+    const top = M.groups.filter(gr => gr.side === 'top'), bottom = M.groups.filter(gr => gr.side !== 'top');
+    const topH = place(top), bottomH = place(bottom);
+    let y = pad;
+    // the top boxes sit on the lane: bottom-aligned
+    top.forEach(gr => { gr.y = y + (gr.colH !== undefined ? topH - gr.colH + gr.off : topH - gr.h); });
+    y += topH + (topH ? gap : 0);
+    M.laneBox = {x: pad, y, w: W - 2 * pad, h: laneH};
+    let ry = y + laneCap;
+    lane.forEach((s, i) => {
+      const r = Math.floor(i / cols);
+      if (i % cols === 0 && i) ry += rowH[r - 1];
+      s.x = laneX.get(s.id); s.y = ry + Z.rs + 4;
+      s.box = {x: s.x - slotW / 2 + 4, y: s.y - Z.rs - 4, w: slotW - 8, h: rowH[r] - 4};
+    });
+    y += laneH + (laneH && bottomH ? gap : 0);
+    bottom.forEach(gr => { gr.y = y + (gr.off || 0); });
+    y += bottomH;
+    // a small graph sits in the middle of a canvas of at least the minimum height
+    const ch = y + pad;
+    H = Math.max(phone() ? 200 : 240, Math.round(ch));
+    const dy = (H - ch) / 2;
+    M.groups.forEach(gr => { gr.y += dy; });
+    M.laneBox.y += dy;
+    lane.forEach(s => { s.y += dy; s.box.y += dy; });
+    // store nodes in their rows
+    M.groups.forEach(gr => gr.nodes.forEach(nd => {
+      nd.x = gr.x + inner + rMax; nd.y = gr.y + nd.rowY + nd.rowH / 2;
+      nd.box = {x: gr.x + 2, y: gr.y + nd.rowY, w: gr.w - 4, h: nd.rowH};
+      nd.tx = gr.x + labelX;
+    }));
+    LW = W;
+  }
+
+  // ---------- view: screen = layout * k + offset ----------
+  const ox = () => (W - LW) / 2 + view.x - dock;
+  const toScreen = (x, y) => [x * view.k + ox(), y * view.k + view.y];
+  const rectToScreen = b => ({x: b.x * view.k + ox(), y: b.y * view.k + view.y, w: b.w * view.k, h: b.h * view.k});
+  function clampView() {
+    view.k = Math.max(1, Math.min(3, view.k));
+    view.x = Math.min(0, Math.max(W - W * view.k, view.x));
+    view.y = Math.min(0, Math.max(H - H * view.k, view.y));
+  }
+  function zoomTo(k, around) {
+    const wx = (around[0] - ox()) / view.k, wy = (around[1] - view.y) / view.k;
+    view.k = Math.max(1, Math.min(3, k));
+    view.x = around[0] - wx * view.k - (W - LW) / 2 + dock; view.y = around[1] - wy * view.k;
+    clampView(); draw();
+  }
+  // zoom around the node in focus or open
+  function zoomAnchor() {
+    const n = M.nodes.get(activeId) || M.nodes.get(focusId);
+    const r = cv.getBoundingClientRect();
+    if (n) {
+      const [x, y] = toScreen(n.x, n.y);
+      if (x >= 0 && x <= W && y >= 0 && y <= H && r.top + y >= 0 && r.top + y <= window.innerHeight) return [x, y];
+    }
+    // else around the node nearest the middle of the part of the canvas on screen, so it stays in view
+    const top = Math.max(0, -r.top), bottom = Math.min(H, window.innerHeight - r.top);
+    const mid = [W / 2, bottom > top ? (top + bottom) / 2 : H / 2];
+    let best = null, bd = Infinity;
+    M.nodes.forEach(m => { const [x, y] = toScreen(m.x, m.y), d = Math.hypot(x - mid[0], y - mid[1]); if (d < bd) { bd = d; best = [x, y]; } });
+    return best || mid;
   }
 
   // ---------- drawing ----------
-  const toScreen = (x, y) => [x * view.k + view.x, y * view.k + view.y];
   function roundRect(x, y, w, h, r) {
     g.beginPath();
     g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
     g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
   }
-  function wrap(text, max) {
-    const words = text.split(' '), lines = [];
-    let cur = '';
-    words.forEach(w => {
-      const t = cur ? cur + ' ' + w : w;
-      if (g.measureText(t).width > max && cur) { lines.push(cur); cur = w; } else cur = t;
-    });
-    if (cur) lines.push(cur);
-    return lines.slice(0, 3);
+  const hot = () => activeId || hoverId || (document.activeElement === cv ? focusId : null);
+  function edgePath(a, b) {
+    const [x1, y1] = toScreen(a.x, a.y), [x2, y2] = toScreen(b.x, b.y);
+    const tx = x2 - radius(b) - 1;
+    g.beginPath(); g.moveTo(x1, y1);
+    g.bezierCurveTo(x1, y1 + (y2 - y1) * 0.55, tx - Math.max(28, Math.abs(tx - x1) * 0.25), y2, tx, y2);
   }
   function draw() {
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     g.clearRect(0, 0, W, H);
-    edges.forEach(e => {
-      const a = nodes.get(e.a), b = nodes.get(e.b);
-      if (!a || !b || e.alpha < 0.01) return;
-      const hot = activeId && (activeId === e.a || activeId === e.b) || focusId && (focusId === e.a || focusId === e.b);
-      const col = e.kind === 'setup' ? C.setup : e.kind === 'doc' ? C.doc : tintOf(b);
-      g.strokeStyle = hexA(col, e.alpha * (hot ? 0.95 : 0.42));
-      g.lineWidth = hot ? 2.2 : 1.3;
-      g.setLineDash(e.ev === 'inferred' ? [2, 4] : e.kind === 'doc' ? [5, 4] : []);
-      const [x1, y1] = toScreen(a.x, a.y), [x2, y2] = toScreen(b.x, b.y);
-      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+    if (!M.nodes.size) return;
+    const h = hot();
+    // the lane and the boxes
+    if (M.lane.length) {
+      const b = rectToScreen(M.laneBox);
+      g.fillStyle = hexA(C.paper2, 0.7); roundRect(b.x, b.y, b.w, b.h, 6); g.fill();
+      g.fillStyle = C.muted; g.font = FONT(11, true); g.textAlign = 'left'; g.textBaseline = 'top';
+      g.fillText('THE SESSIONS YOU PICKED', b.x + 10, b.y + 6);
+    }
+    M.groups.forEach(gr => {
+      const b = rectToScreen(gr), col = tint(gr.tint);
+      g.fillStyle = '#FFFFFF'; roundRect(b.x, b.y, b.w, b.h, 4); g.fill();
+      g.fillStyle = hexA(col, 0.05); g.fill();
+      g.strokeStyle = hexA(col, 0.45); g.lineWidth = 1; g.stroke();
+      g.fillStyle = col; g.fillRect(b.x + 1, b.y, b.w - 2, 3);
+      g.fillStyle = C.ink; g.font = FONT(12, true); g.textAlign = 'left'; g.textBaseline = 'top';
+      gr.cap.forEach((l, i) => g.fillText(l, b.x + 10, b.y + 9 + i * 14));
+    });
+    // links, under the nodes
+    M.links.forEach(l => {
+      const a = M.nodes.get(l.a), b = M.nodes.get(l.b);
+      if (!a || !b) return;
+      const on = h && (l.a === h || l.b === h);
+      const setup = l.style === 'setup' || l.style === 'setup-inferred';
+      g.strokeStyle = hexA(setup ? C.setup : C.edge, l.alpha * (on ? 0.95 : h ? 0.14 : setup ? 0.55 : 0.4));
+      g.lineWidth = on ? 2.2 : 1.3;
+      g.setLineDash(l.style === 'setup-inferred' ? [2, 4] : l.style === 'doc' ? [6, 4] : []);
+      edgePath(a, b); g.stroke();
     });
     g.setLineDash([]);
-    const list = [...nodes.values()];
-    list.filter(n => n.kind === 'store').forEach(drawStore);
-    list.filter(n => n.kind === 'session').forEach(drawSession);
-    drawLabels(list);
-    const f = focusId && nodes.get(focusId);
+    M.nodes.forEach(n => drawNode(n, h));
+    M.nodes.forEach(n => drawLabel(n, h));
+    const f = focusId && M.nodes.get(focusId);
     if (f && document.activeElement === cv) {
-      const [x, y] = toScreen(f.x, f.y), r = radius(f) * (f.kind === 'store' ? view.k : 1) + 7;
-      g.lineWidth = 4; g.strokeStyle = C.paper; g.beginPath(); g.arc(x, y, r + 2, 0, 7); g.stroke();
-      g.lineWidth = 2.5; g.strokeStyle = C.ink; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+      const b = rectToScreen(f.box);
+      g.lineWidth = 4; g.strokeStyle = C.paper; roundRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4, 6); g.stroke();
+      g.lineWidth = 2.5; g.strokeStyle = C.ink; roundRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2, 5); g.stroke();
     }
   }
-  function drawStore(n) {
+  function drawNode(n, h) {
     if (n.alpha < 0.01) return;
-    const col = n.kindStore === 'setup' ? C.setup : tintOf(n);
-    const [x, y] = toScreen(n.x, n.y), r = radius(n) * n.scale * view.k;
+    const [x, y] = toScreen(n.x, n.y), r = radius(n) * (0.4 + 0.6 * n.alpha), col = tint(n.tint);
     g.globalAlpha = n.alpha;
-    if (n.kindStore === 'doc') {
-      g.fillStyle = C.paper; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-      g.setLineDash([3, 3]); g.lineWidth = 1.6; g.strokeStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.setLineDash([]);
+    g.fillStyle = C.paper; g.beginPath(); g.arc(x, y, r + 2, 0, 7); g.fill(); // a surface ring keeps touching marks apart
+    if (n.shape === 'ring') {
+      g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+      g.fillStyle = col; g.beginPath(); g.arc(x, y, r * 0.42, 0, 7); g.fill();
+    } else if (n.shape === 'doc') {
+      g.setLineDash([3, 2.5]); g.lineWidth = 1.8; g.strokeStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.setLineDash([]);
+    } else if (n.shape === 'setup') {
+      g.fillStyle = C.setup; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+      g.fillStyle = C.paper; g.font = 'bold ' + Math.round(r * 1.25) + 'px "MM Glyphs"'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('⚙', x, y + 0.5);
     } else {
-      const grad = g.createRadialGradient(x, y, r * 0.2, x, y, r * 2);
-      grad.addColorStop(0, hexA(col, 0.32)); grad.addColorStop(1, hexA(col, 0));
-      g.fillStyle = grad; g.beginPath(); g.arc(x, y, r * 2, 0, 7); g.fill();
-      g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-      if (n.kindStore === 'setup') {
-        g.fillStyle = C.paper; g.font = 'bold ' + Math.round(r * 1.1) + 'px "MM Glyphs"'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText('⚙', x, y + 0.5);
-      }
+      g.fillStyle = col; g.beginPath(); g.arc(x, y, n.shape === 'mixed' ? r - 2.5 : r, 0, 7); g.fill();
+      if (n.shape === 'mixed') { g.setLineDash([3, 2.5]); g.lineWidth = 1.6; g.strokeStyle = col; g.beginPath(); g.arc(x, y, r + 0.5, 0, 7); g.stroke(); g.setLineDash([]); }
     }
-    if (activeId === n.id) { g.lineWidth = 2.4; g.strokeStyle = C.ink; g.beginPath(); g.arc(x, y, r + 5, 0, 7); g.stroke(); }
+    if (activeId === n.id || h === n.id) { g.lineWidth = 2; g.strokeStyle = C.ink; g.beginPath(); g.arc(x, y, r + 4, 0, 7); g.stroke(); }
     g.globalAlpha = 1;
   }
-  function drawSession(n) {
-    if (n.alpha < 0.01) return;
-    const col = tintOf(n);
-    const [x, y] = toScreen(n.x, n.y), r = radius(n);
-    g.globalAlpha = n.alpha;
-    g.fillStyle = C.paper; g.beginPath(); g.arc(x, y, r + 2, 0, 7); g.fill();
-    g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
-    g.fillStyle = col; g.beginPath(); g.arc(x, y, r * 0.42, 0, 7); g.fill();
-    if (activeId === n.id) { g.lineWidth = 2.4; g.strokeStyle = C.ink; g.beginPath(); g.arc(x, y, r + 5, 0, 7); g.stroke(); }
-    g.globalAlpha = 1;
-  }
-  // labels by priority; a label that would overlap one already drawn is skipped
-  function drawLabels(list) {
-    const size = phone() ? 14 : 13;
-    const prio = n => (n.id === focusId || n.id === activeId ? 1000 : 0) + (n.id === hoverId ? 500 : 0)
-      + (n.kind === 'session' ? 40 : 0) + (degree.get(n.id) || 0) * 10;
-    const placed = [];
-    list.filter(n => !n.dying && n.alpha > 0.5).sort((a, b) => prio(b) - prio(a)).forEach(n => {
-      const must = n.id === focusId || n.id === activeId || n.id === hoverId;
-      g.font = (n.kind === 'store' ? 'bold ' : '') + size + 'px "MM Sans", "MM Glyphs", serif';
-      const lines = wrap(labelOf(n), phone() ? 150 : 170);
-      const lh = size + 2, w = Math.max(...lines.map(l => g.measureText(l).width)) + 10, h = lines.length * lh + 6;
+  // every node keeps its label: in its row for a store, under it for a session
+  function labelBox(n) {
+    const Z = sizes(), lh = Z.lh;
+    g.font = FONT(Z.fs, n.id === activeId);
+    const w = Math.max(...n.lines.map(l => g.measureText(l).width)), hh = n.lines.length * lh;
+    if (n.group === LANE) {
       const [x, y] = toScreen(n.x, n.y);
-      const r = n.kind === 'store' ? radius(n) * view.k : radius(n);
-      const box = {x: x - w / 2, y: y + r + 4, w, h};
-      if (box.x < 2) box.x = 2;
-      if (box.x + w > W - 2) box.x = W - 2 - w;
-      if (!must && placed.some(p => box.x < p.x + p.w && p.x < box.x + box.w && box.y < p.y + p.h && p.y < box.y + box.h)) return;
-      placed.push(box);
-      g.fillStyle = hexA(C.paper, 0.94); roundRect(box.x, box.y, w, h, 5); g.fill();
-      if (n.kind === 'store') { g.strokeStyle = hexA(n.kindStore === 'setup' ? C.setup : tintOf(n), 0.6); g.lineWidth = 1; roundRect(box.x, box.y, w, h, 5); g.stroke(); }
-      g.fillStyle = C.ink; g.textAlign = 'center'; g.textBaseline = 'top';
-      lines.forEach((l, i) => g.fillText(l, box.x + w / 2, box.y + 3 + i * lh));
-    });
+      return {x: x - w / 2 - 3, y: y + radius(n) + 5, w: w + 6, h: hh + 2, align: 'center'};
+    }
+    const [tx] = toScreen(n.tx, 0), [, y] = toScreen(0, n.y);
+    return {x: tx - 3, y: y - hh / 2 - 1, w: w + 6, h: hh + 2, align: 'left'};
+  }
+  function drawLabel(n, h) {
+    if (n.alpha < 0.01) return;
+    const b = labelBox(n), lh = sizes().lh;
+    g.globalAlpha = n.alpha;
+    g.fillStyle = hexA(C.paper, 0.92); roundRect(b.x, b.y, b.w, b.h, 4); g.fill();
+    if (h === n.id || activeId === n.id) { g.strokeStyle = C.ink; g.lineWidth = 1; g.stroke(); }
+    g.fillStyle = C.ink; g.textBaseline = 'top'; g.textAlign = b.align;
+    n.lines.forEach((l, i) => g.fillText(l, b.align === 'center' ? b.x + b.w / 2 : b.x + 3, b.y + 2 + i * lh));
+    g.globalAlpha = 1;
   }
 
-  // ---------- animation ----------
+  // ---------- fading new nodes in (none with reduced motion) ----------
   function tick() {
     let busy = false;
-    nodes.forEach((n, id) => {
-      const t = n.dying ? 0 : 1;
-      n.scale += (t - n.scale) * 0.18; n.alpha += (t - n.alpha) * 0.18;
-      if (Math.abs(t - n.alpha) > 0.01) busy = true;
-      if (n.dying && n.alpha < 0.02) nodes.delete(id);
-    });
-    edges.forEach((e, id) => {
-      const t = e.want ? 1 : 0;
-      e.alpha += (t - e.alpha) * 0.18;
-      if (Math.abs(t - e.alpha) > 0.01) busy = true;
-      if (!e.want && e.alpha < 0.02) edges.delete(id);
-    });
-    if (alpha > 0.03) { step(1); alpha *= 0.97; busy = true; }
+    const step = x => { const v = x + (1 - x) * 0.2; if (1 - v > 0.01) { busy = true; return v; } return 1; };
+    M.nodes.forEach(n => { if (n.alpha < 1) n.alpha = step(n.alpha); });
+    M.links.forEach(l => { if (l.alpha < 1) l.alpha = step(l.alpha); });
     draw();
     if (busy && !$('#view-constellation').hidden) requestAnimationFrame(tick); else running = false;
   }
   function kick() {
-    if (reduceMotion) { draw(); return; }
+    if (reduceMotion) { settle(); draw(); return; }
     if (!running) { running = true; requestAnimationFrame(tick); }
+  }
+  function settle() {
+    M.nodes.forEach(n => { n.alpha = 1; });
+    M.links.forEach(l => { l.alpha = 1; });
   }
 
   // ---------- sizing ----------
@@ -270,40 +362,43 @@
     const wrapEl = $('#graph-wrap');
     if (!wrapEl || wrapEl.offsetParent === null) return;
     readColors();
-    const r = wrapEl.getBoundingClientRect();
-    const oldW = W, oldH = H;
-    W = Math.max(280, Math.round(r.width));
-    H = Math.round(W < 560 ? Math.min(Math.max(420, window.innerHeight * 0.62), 600) : Math.min(Math.max(520, window.innerHeight * 0.72), 760));
-    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(280, Math.round(wrapEl.getBoundingClientRect().width));
+    const key = M.nodes.size + '|' + S.full;
+    // a few pixels (a scrollbar coming or going) do not move anything; a real change of width lays out again
+    if (laidFor !== key || Math.abs(w - LW) > 24) {
+      W = w; layout(); laidFor = key;
+      view.k = 1; view.x = 0; view.y = 0;
+    } else W = w;
+    const want = Math.min(window.devicePixelRatio || 1, 3);
+    DPR = Math.max(1, Math.min(want, Math.sqrt(16e6 / (W * H)))); // sharp on a 3x phone, within a canvas's memory
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
     cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    clampView();
     reserve();
-    if (Math.abs(W - oldW) > 30 || Math.abs(H - oldH) > 30) {
-      nodes.forEach(n => { n.x = n.x * W / oldW; n.y = n.y * H / oldH; });
-      alpha = 1; settle();
-    }
     draw();
   }
-  // the desktop dossier docks over the right of the page; keep the graph clear of it
+  // the desktop details panel docks over the right of the page: slide the view so the open node stays clear of it
   function reserve() {
     const d = $('#dossier');
-    let r = 0;
-    if (!d.hidden && !MM.isPhone()) {
+    let shift = 0;
+    const n = activeId && M.nodes.get(activeId);
+    if (n && !d.hidden && !MM.isPhone()) {
       const cr = cv.getBoundingClientRect(), dr = d.getBoundingClientRect();
-      r = Math.max(0, Math.min(W * 0.45, cr.right - dr.left + 12));
+      const b = n.box;
+      dock = 0;
+      const right = rectToScreen(b).x + rectToScreen(b).w;
+      const clear = dr.left - cr.left - 16;
+      if (dr.left < cr.right && right > clear) shift = Math.min(right - clear, Math.max(0, rectToScreen(b).x - 8));
     }
-    if (Math.abs(r - SIM_R) > 4) { SIM_R = r; alpha = Math.max(alpha, 0.6); if (reduceMotion) settle(); kick(); }
+    dock = shift;
   }
 
-  // ---------- hit testing, touch: pan, pinch and tap ----------
+  // ---------- hit testing, pointer: tap, drag and pinch ----------
   function hit(sx, sy) {
-    let best = null, bestD = Infinity;
-    nodes.forEach(n => {
-      if (n.dying) return;
-      const [x, y] = toScreen(n.x, n.y);
-      const r = Math.max((n.kind === 'store' ? radius(n) * view.k : radius(n)) + 6, 22); // 44px target
-      const d = Math.hypot(sx - x, sy - y);
-      if (d < r && d < bestD) { best = n; bestD = d; }
+    let best = null;
+    M.nodes.forEach(n => {
+      const b = rectToScreen(n.box);
+      if (sx >= b.x && sx <= b.x + b.w && sy >= b.y && sy <= b.y + b.h) best = n;
     });
     return best;
   }
@@ -311,20 +406,20 @@
   let gesture = null;
   const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   cv.addEventListener('pointerdown', e => {
-    cv.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, pos(e));
     if (pointers.size === 1) gesture = {type: 'tap', start: pos(e), view: {...view}};
     else if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
-      gesture = {type: 'pinch', d: Math.hypot(a[0] - b[0], a[1] - b[1]), mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], view: {...view}};
+      gesture = {type: 'pinch', d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], view: {...view}};
     }
   });
   cv.addEventListener('pointermove', e => {
     const p = pos(e);
     if (!pointers.has(e.pointerId)) {
+      if (e.pointerType !== 'mouse') return;
       const n = hit(p[0], p[1]);
       const id = n ? n.id : null;
-      if (id !== hoverId) { hoverId = id; cv.style.cursor = n ? 'pointer' : 'grab'; draw(); }
+      if (id !== hoverId) { hoverId = id; cv.style.cursor = n ? 'pointer' : view.k > 1 ? 'grab' : 'default'; draw(); }
       return;
     }
     pointers.set(e.pointerId, p);
@@ -332,11 +427,16 @@
     if (gesture.type === 'pinch' && pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      zoomTo(gesture.view.k * d / gesture.d, gesture.mid, gesture.view, mid);
+      Object.assign(view, gesture.view);
+      zoomTo(gesture.view.k * d / gesture.d, gesture.mid);
+      view.x += mid[0] - gesture.mid[0]; view.y += mid[1] - gesture.mid[1]; clampView(); draw();
     } else if (gesture.type !== 'pinch') {
       const dx = p[0] - gesture.start[0], dy = p[1] - gesture.start[1];
-      if (gesture.type === 'tap' && Math.hypot(dx, dy) > 6) gesture.type = 'pan';
-      if (gesture.type === 'pan') { view.x = gesture.view.x + dx; view.y = gesture.view.y + dy; clampView(); draw(); }
+      if (gesture.type === 'tap' && Math.hypot(dx, dy) > 6) gesture.type = view.k > 1 ? 'pan' : 'none';
+      if (gesture.type === 'pan') {
+        if (!cv.hasPointerCapture(e.pointerId)) cv.setPointerCapture(e.pointerId);
+        view.x = gesture.view.x + dx; view.y = gesture.view.y + dy; clampView(); draw();
+      }
     }
   });
   const endPointer = e => {
@@ -344,39 +444,27 @@
     pointers.delete(e.pointerId);
     if (wasTap && e.type === 'pointerup') {
       const p = pos(e), n = hit(p[0], p[1]);
-      if (n) { focusId = n.id; MM.openDossier(targetOf(n), cv); }
+      if (n) { focusId = n.id; MM.openDossier(n.target, cv); }
       else if (S.open) MM.closeDossier(false);
+      else if (view.k > 1) { view.x += W / 2 - p[0]; view.y += H / 2 - p[1]; clampView(); draw(); } // a tap moves the view there: no drag needed
     }
     if (!pointers.size) gesture = null;
   };
   cv.addEventListener('pointerup', endPointer);
   cv.addEventListener('pointercancel', endPointer);
-  function zoomTo(k, aroundScreen, from, toScreenPt) {
-    from = from || {...view};
-    toScreenPt = toScreenPt || aroundScreen;
-    k = Math.max(0.6, Math.min(3, k));
-    const wx = (aroundScreen[0] - from.x) / from.k, wy = (aroundScreen[1] - from.y) / from.k;
-    view.k = k; view.x = toScreenPt[0] - wx * k; view.y = toScreenPt[1] - wy * k;
-    clampView(); draw();
-  }
-  function clampView() {
-    const slack = 0.6;
-    view.x = Math.min(W * slack, Math.max(W - W * view.k - W * slack, view.x));
-    view.y = Math.min(H * slack, Math.max(H - H * view.k - H * slack, view.y));
-  }
-  $('#zoom-in').addEventListener('click', () => zoomTo(view.k * 1.3, [W / 2, H / 2]));
-  $('#zoom-out').addEventListener('click', () => zoomTo(view.k / 1.3, [W / 2, H / 2]));
+  cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && hoverId) { hoverId = null; draw(); } });
+  $('#zoom-in').addEventListener('click', () => zoomTo(view.k * 1.3, zoomAnchor()));
+  $('#zoom-out').addEventListener('click', () => zoomTo(view.k / 1.3, zoomAnchor()));
   $('#zoom-reset').addEventListener('click', () => { view.k = 1; view.x = 0; view.y = 0; draw(); });
 
   // ---------- keyboard ----------
-  const targetOf = n => (n.kind === 'session' ? 'card|' + n.id : 'node|' + n.id);
   function ordered() {
-    return [...nodes.values()].filter(n => !n.dying).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'session' ? -1 : 1) || a.y - b.y || a.x - b.x);
+    return [...M.nodes.values()].sort((a, b) => (a.group === b.group ? 0 : a.group === LANE ? -1 : b.group === LANE ? 1 : 0) || a.y - b.y || a.x - b.x);
   }
   function moveFocus(dir) {
     const live = ordered();
     if (!live.length) return;
-    const cur = nodes.get(focusId);
+    const cur = M.nodes.get(focusId);
     if (!cur) { setFocus(live[0]); return; }
     const v = {ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1]}[dir];
     let best = null, score = Infinity;
@@ -396,24 +484,73 @@
     const [x, y] = toScreen(n.x, n.y);
     if (x < 30 || x > W - 30 || y < 30 || y > H - 30) { view.x += W / 2 - x; view.y += H / 2 - y; clampView(); }
     draw();
-    const links = graphData ? graphData.links.filter(l => l.card === n.id || l.node === n.id).length : 0;
-    $('#graph-live').textContent = (n.kind === 'session' ? 'Session: ' : 'Store: ') + labelOf(n) + '. '
-      + links + (links === 1 ? ' link' : ' links') + '. Press Enter for details.';
+    const links = M.links.filter(l => l.a === n.id || l.b === n.id).length;
+    $('#graph-live').textContent = n.live + '. ' + links + (links === 1 ? ' link' : ' links') + '. Press Enter for details.';
   }
   cv.addEventListener('keydown', e => {
     if (['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(e.key)) { e.preventDefault(); moveFocus(e.key); }
     else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); const o = ordered(); if (o.length) setFocus(e.key === 'Home' ? o[0] : o[o.length - 1]); }
-    else if ((e.key === 'Enter' || e.key === ' ') && focusId && nodes.get(focusId)) {
+    else if ((e.key === 'Enter' || e.key === ' ') && focusId && M.nodes.get(focusId)) {
       e.preventDefault();
-      MM.openDossier(targetOf(nodes.get(focusId)), cv);
-    } else if (e.key === '+' || e.key === '=') zoomTo(view.k * 1.3, [W / 2, H / 2]);
-    else if (e.key === '-') zoomTo(view.k / 1.3, [W / 2, H / 2]);
+      MM.openDossier(M.nodes.get(focusId).target, cv);
+    } else if (e.key === '+' || e.key === '=') zoomTo(view.k * 1.3, zoomAnchor());
+    else if (e.key === '-') zoomTo(view.k / 1.3, zoomAnchor());
   });
   cv.addEventListener('focus', () => {
-    if (!focusId || !nodes.get(focusId)) { const o = ordered(); if (o.length) setFocus(o[0]); else $('#graph-live').textContent = 'The graph is empty. Pick a way you use Claude first.'; }
-    else setFocus(nodes.get(focusId));
+    if (!focusId || !M.nodes.get(focusId)) { const o = ordered(); if (o.length) setFocus(o[0]); else $('#graph-live').textContent = 'The graph is empty. Pick a way you use Claude first.'; }
+    else setFocus(M.nodes.get(focusId));
   });
   cv.addEventListener('blur', () => draw());
+
+  // ---------- the key: every shape, line and color the graph draws right now ----------
+  const SW = '<svg class="ks" viewBox="0 0 22 16" width="22" height="16" aria-hidden="true" focusable="false">';
+  const shapeSVG = {
+    ring: t => SW + '<circle cx="11" cy="8" r="5.5" fill="#FFF" stroke="var(--' + t + ')" stroke-width="2.6"/><circle cx="11" cy="8" r="2.2" fill="var(--' + t + ')"/></svg>',
+    seen: t => SW + '<circle cx="11" cy="8" r="6" fill="var(--' + t + ')"/></svg>',
+    doc: t => SW + '<circle cx="11" cy="8" r="6" fill="#FFF" stroke="var(--' + t + ')" stroke-width="1.6" stroke-dasharray="3 2.2"/></svg>',
+    mixed: t => SW + '<circle cx="11" cy="8" r="4" fill="var(--' + t + ')"/><circle cx="11" cy="8" r="6.6" fill="none" stroke="var(--' + t + ')" stroke-width="1.4" stroke-dasharray="3 2.2"/></svg>',
+    setup: () => SW + '<circle cx="11" cy="8" r="6.5" fill="var(--setup)"/><text x="11" y="11.5" text-anchor="middle" font-size="10" fill="#FFF" font-family="MM Glyphs">⚙</text></svg>',
+  };
+  const lineSVG = (color, dash) => SW + '<line x1="1" y1="8" x2="21" y2="8" stroke="' + color + '" stroke-width="2"' + (dash ? ' stroke-dasharray="' + dash + '"' : '') + '/></svg>';
+  const sizeSVG = SW + '<circle cx="5" cy="8" r="3" fill="var(--muted)"/><circle cx="15" cy="8" r="6" fill="var(--muted)"/></svg>';
+  const SHAPE_WORDS = {ring: 'a kind of session you picked', seen: 'a store seen in a real session', doc: 'documented, not seen yet',
+    mixed: 'seen in some of these sessions, documented for the rest', setup: 'only with the example setup'};
+  const LINE_WORDS = [['seen', 'var(--edge)', '', 'seen in a real session'], ['doc', 'var(--edge)', '5 3', 'documented, not seen yet'],
+    ['setup', 'var(--setup)', '', 'only with the example setup'], ['setup-inferred', 'var(--setup)', '1.5 3', 'only with the example setup, inferred']];
+  // homes -> one key entry per color, with the places that wear it
+  function homeEntries(homeIds) {
+    const byTint = new Map();
+    homeIds.forEach(h => {
+      const home = D.homes[h];
+      if (!home) return;
+      if (!byTint.has(home.tint)) byTint.set(home.tint, []);
+      if (!byTint.get(home.tint).includes(home.label)) byTint.get(home.tint).push(home.label);
+    });
+    return [...byTint].map(([t, labels]) => '<span class="li" data-key-tint="' + esc(t) + '"><span class="kbar t-' + esc(t) + '" aria-hidden="true"></span>'
+      + esc(labels.join('; ')) + '</span>');
+  }
+  function renderKey() {
+    const el = $('#graph-key');
+    if (!M.nodes.size) { el.innerHTML = ''; return; }
+    const nodes = [...M.nodes.values()];
+    const shapes = [...new Set(nodes.map(n => n.shape))].filter(s => SHAPE_WORDS[s]);
+    const lines = new Set(M.links.map(l => l.style));
+    const homes = [...new Set(nodes.map(n => n.home).filter(Boolean))];
+    const tints = nodes.filter(n => n.shape !== 'setup').map(n => n.tint);
+    const shapeTint = s => { const n = nodes.find(x => x.shape === s); return n ? n.tint : 'muted'; };
+    el.innerHTML = '<div class="krow"><span class="kh">Dots</span>' + ['ring', 'seen', 'doc', 'mixed', 'setup'].filter(s => shapes.includes(s))
+      .map(s => '<span class="li" data-key="' + s + '">' + shapeSVG[s](shapeTint(s)) + SHAPE_WORDS[s] + '</span>').join('')
+      + (nodes.some(n => n.kind === 'store') ? '<span class="li" data-key="size">' + sizeSVG + 'bigger dot: more of your sessions use it</span>' : '') + '</div>'
+      + (lines.size ? '<div class="krow"><span class="kh">Lines</span>' + LINE_WORDS.filter(([s]) => lines.has(s))
+        .map(([s, c, d, w]) => '<span class="li" data-key="line-' + s + '">' + lineSVG(c, d) + w + '</span>').join('') + '</div>' : '')
+      + (tints.length ? '<div class="krow"><span class="kh">Color and box: where it is kept or runs</span>' + homeEntries(homes).join('') + '</div>' : '');
+  }
+  // the same color key for the Columns view's legend (colored column tops, boxes and picker ticks)
+  MM.homeKeyHTML = cols => {
+    const homes = new Set();
+    cols.forEach(c => { homes.add(c.home); MM.placements(c).forEach(({p}) => homes.add(MM.homeOf(c, p.chip))); });
+    return '<span class="li homekey"><span class="kh">Color: where it is kept or runs</span>' + homeEntries([...homes]).join('') + '</span>';
+  };
 
   // ---------- the DOM equivalent: the same graph as a list ----------
   function renderList() {
@@ -429,37 +566,56 @@
           + ' · ' + MM.EV_WORDS[l.ev] + (l.r && l.r.listNote ? ' · ' + esc(l.r.listNote) : '') + (l.kind === 'setup' ? ' · example setup' : '') + '</span></li>').join('') + '</ul></li>';
     }).join('') + '</ul>';
   }
+  // the list takes the graph's place, and the graph comes back in the same place
+  function showMode() {
+    const vc = $('#view-constellation'), t = $('#graph-list-toggle');
+    vc.classList.toggle('list-mode', !!S.listShown);
+    t.setAttribute('aria-expanded', String(!!S.listShown));
+    t.textContent = S.listShown ? 'Show as a graph' : 'Show as a list';
+    $('#graph-list').classList.toggle('sr-only', !S.listShown);
+  }
   $('#graph-list-toggle').addEventListener('click', () => {
     S.listShown = !S.listShown;
-    $('#graph-list-toggle').setAttribute('aria-expanded', String(S.listShown));
-    $('#graph-list-toggle').textContent = S.listShown ? 'Hide the list' : 'Show as a list';
-    $('#graph-list').classList.toggle('sr-only', !S.listShown);
+    showMode();
+    if (!S.listShown) MM.graph.update();
   });
 
   MM.graph = {
     update() {
-      if (!$('#graph-wrap').offsetParent) return;
+      const vc = $('#view-constellation');
+      if (vc.hidden) return;
       if (!C.ink) readColors();
-      resize();
       rebuild();
-      draw();
+      vc.classList.toggle('is-empty', !M.nodes.size);
+      $('#graph-none').hidden = !(S.picks.size && !M.nodes.size);
+      showMode();
+      if (!$('#graph-wrap').offsetParent) return;
+      resize();
+      kick();
     },
     resize() { resize(); kick(); },
     onDossier(target) {
       activeId = target && /^(card|node)\|/.test(target) ? target.split('|')[1] : null;
-      if (!$('#view-constellation').hidden) { reserve(); draw(); }
+      if (!$('#view-constellation').hidden && $('#graph-wrap').offsetParent) { reserve(); draw(); }
     },
-    // for tests and the screenshot harness: node positions in CSS pixels relative to the canvas
+    // for tests and the screenshot harness: node positions and label boxes in CSS pixels relative to the canvas
     nodes() {
-      return [...nodes.values()].filter(n => !n.dying).map(n => {
-        const [x, y] = toScreen(n.x, n.y);
-        return {id: n.id, kind: n.kind, store: n.kindStore || null, x, y, label: labelOf(n)};
+      return [...M.nodes.values()].map(n => {
+        const [x, y] = toScreen(n.x, n.y), b = labelBox(n);
+        return {id: n.id, kind: n.kind, store: n.store || null, x, y, r: radius(n), label: n.label, lines: n.lines.slice(),
+          box: {x: b.x, y: b.y, w: b.w, h: b.h}, hit: rectToScreen(n.box), group: n.group};
       });
     },
+    regions() { return M.groups.map(gr => Object.assign({id: gr.id, label: gr.label}, rectToScreen(gr))); },
     links() { return graphData ? graphData.links.map(l => ({id: l.id, card: l.card, node: l.node, kind: l.kind, ev: l.ev})) : []; },
     focused() { return focusId; },
-    view() { return {...view}; },
+    view() { return {...view, dock}; },
     settle() { settle(); draw(); },
+    // another source of nodes for the same layout, key and list; null puts the sessions back
+    setModel(fn) { modelOf = fn || sessionModel; },
   };
-  if (document.fonts) document.fonts.ready.then(() => { if (!$('#view-constellation').hidden) draw(); });
+  if (document.fonts) {
+    document.fonts.ready.then(() => { laidFor = ''; if (!$('#view-constellation').hidden) MM.graph.resize(); })
+      .catch(err => console.warn('Memory map: the fonts did not load; the graph keeps its first layout.', err.name));
+  }
 })();

@@ -278,7 +278,7 @@ const MM = (window.MM = {});
       if (n) d.open = true;
     });
     const n = S.picks.size;
-    $('#selcount').textContent = n + ' picked';
+    $('#selcount').textContent = n ? n + ' picked' : ''; // with nothing picked the heading already says so
     $('#picker-summary').textContent = n ? n + (n === 1 ? ' way' : ' ways') + ' picked' : 'nothing picked yet';
     $('#clearall').classList.toggle('idle', !n);
     $('#clearall').disabled = !n;

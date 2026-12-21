@@ -79,28 +79,21 @@
     </div>
     <div id="view-columns" role="region" aria-label="Columns view"></div>
     <div id="view-constellation" role="region" aria-label="Constellation view" hidden>
+      <p id="graph-none" class="nochips" hidden>None of your picks has a session of its own yet.</p>
       <div class="graphbar">
         <button type="button" class="smallbtn" id="graph-list-toggle" aria-expanded="false" aria-controls="graph-list">Show as a list</button>
         <span class="zoom" role="group" aria-label="Zoom">
           <button type="button" class="smallbtn" id="zoom-out" aria-label="Zoom out">−</button>
-          <button type="button" class="smallbtn" id="zoom-reset">Reset view</button>
+          <button type="button" class="smallbtn" id="zoom-reset">Fit to view</button>
           <button type="button" class="smallbtn" id="zoom-in" aria-label="Zoom in">+</button>
         </span>
       </div>
+      <div id="graph-key" class="gkey" role="group" aria-label="Key to the graph"></div>
       <div id="graph-wrap">
         <canvas id="graph" tabindex="0" role="application" aria-roledescription="graph" aria-label="Constellation of your sessions and the stores they reach" aria-describedby="graph-help"></canvas>
       </div>
-      <p id="graph-help" class="help">Arrow keys move between nodes; Enter opens a node’s details; Escape closes them. On a touch screen, drag to pan, pinch to zoom, tap a node. The same graph is in the list below.</p>
+      <p id="graph-help" class="help">Arrow keys move between nodes. Enter opens a node’s details, and Escape closes them. On a touch screen, swipe to scroll the page and tap a node for its details. Use + and − to zoom. When zoomed in, drag or tap an empty spot to move the view. “Show as a list” gives the same graph as text.</p>
       <p id="graph-live" class="sr-only" aria-live="polite"></p>
-      <div class="glegend" aria-label="Legend">
-        <span class="li"><span class="dot session" aria-hidden="true"></span>a session you picked</span>
-        <span class="li"><span class="dot seen" aria-hidden="true"></span>a store seen in a real session</span>
-        <span class="li"><span class="dot doc" aria-hidden="true"></span>documented, not seen yet</span>
-        <span class="li setup-only"><span class="dot setup" aria-hidden="true"></span>⚙ only with the example setup</span>
-        <span class="li"><span class="ln solid" aria-hidden="true"></span>seen link</span>
-        <span class="li"><span class="ln dashed" aria-hidden="true"></span>documented link</span>
-        <span class="li"><span class="ln dotted" aria-hidden="true"></span>inferred link</span>
-      </div>
       <section id="graph-list" class="sr-only" aria-label="The constellation as a list">
         <h2>Your sessions and the stores they reach</h2>
         <div id="graph-list-body"></div>

@@ -1738,6 +1738,255 @@ function differences(got, want, {hash = true, full = false} = {}){
   }
   // ===== UX-LAYOUT end =====
 
+  // ===== UX-CONSTELLATION begin =====
+  // The Constellation usability findings (desktop review at 1920x1080, iPhone review at 393x852), each
+  // checked at the size it was reported for. UXC-<finding> names the finding a check covers.
+  console.log('\nUXC. Constellation usability');
+  {
+    const DESK = {width: 1920, height: 1080};
+    const CHAT = '#use=ch_standalone.cw_remote_noproj&view=constellation';
+    const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    // the drawn extent of the graph: every node and every label box, in canvas pixels
+    const extent = page => page.evaluate(() => {
+      MM.graph.settle();
+      const ns = MM.graph.nodes(), cv = document.getElementById('graph').getBoundingClientRect();
+      const xs = ns.flatMap(n => [n.x - n.r, n.x + n.r, n.box.x, n.box.x + n.box.w]), ys = ns.flatMap(n => [n.y - n.r, n.y + n.r, n.box.y, n.box.y + n.box.h]);
+      return {W: cv.width, H: cv.height, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), n: ns.length,
+        inside: ns.filter(n => n.x >= 0 && n.x <= cv.width && n.y >= 0 && n.y <= cv.height).length};
+    });
+    // labels: every node has one, no two overlap, none covers another node's dot, all inside the canvas
+    const labelAudit = page => page.evaluate(() => {
+      MM.graph.settle();
+      const ns = MM.graph.nodes(), cv = document.getElementById('graph').getBoundingClientRect(), bad = [];
+      const ov = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      ns.forEach((n, i) => {
+        if (!n.lines.length || !n.lines.join('').trim() || n.box.w <= 0) bad.push('no label: ' + n.id);
+        if (n.box.x < 0 || n.box.y < 0 || n.box.x + n.box.w > cv.width + 0.5 || n.box.y + n.box.h > cv.height + 0.5) bad.push('outside: ' + n.id);
+        ns.forEach((m, j) => {
+          if (j > i && ov(n.box, m.box)) bad.push('labels overlap: ' + n.id + ' / ' + m.id);
+          if (j !== i && ov(n.box, {x: m.x - m.r, y: m.y - m.r, w: 2 * m.r, h: 2 * m.r})) bad.push('label covers a dot: ' + n.id + ' / ' + m.id);
+        });
+      });
+      return {n: ns.length, bad: bad.slice(0, 6)};
+    });
+
+    // F03: the settled graph is centered and fills its canvas; zoom keeps nodes in view; Fit to view fits; same picks, same layout
+    for (const [size, tag] of [[DESK, '1920x1080'], [PHONE, '393x852']]){
+      const p = await open({...size, touch: size === PHONE, hash: CHAT});
+      const e = await extent(p);
+      const cx = (e.x0 + e.x1) / 2, fillH = (e.y1 - e.y0) / e.H;
+      check(Math.abs(cx - e.W / 2) <= e.W * 0.05 && fillH >= 0.7 && e.inside === e.n,
+            `UXC-F03a ${tag}: the "I chat on claude.ai" graph is centered across its canvas and fills at least 70% of its height`, {cx: Math.round(cx), W: e.W, fillH: fillH.toFixed(2)});
+      await p.click('#zoom-in'); await p.click('#zoom-in');
+      const z = await extent(p);
+      check(z.inside >= (size === DESK ? Math.ceil(z.n / 2) : 1), `UXC-F03b ${tag}: two zoom-in clicks leave nodes on the canvas`, {inside: z.inside, n: z.n});
+      await p.click('#zoom-reset');
+      const r = await extent(p);
+      const v = await p.evaluate(() => MM.graph.view());
+      check(v.k === 1 && r.x0 >= 0 && r.y0 >= 0 && r.x1 <= r.W && r.y1 <= r.H && r.inside === r.n, `UXC-F03c ${tag}: Fit to view shows every node and label again`, {v, r});
+      await p.close();
+    }
+    {
+      const a = await open({...DESK, query: '?demo', hash: '#view=constellation'});
+      const b = await open({...DESK, query: '?demo', hash: '#view=constellation'});
+      const pa = await graphNodes(a), pb = await graphNodes(b);
+      const diff = Math.max(...pa.map(n => { const m = pb.find(x => x.id === n.id); return m ? Math.hypot(m.x - n.x, m.y - n.y) : 1e9; }));
+      check(pa.length === pb.length && diff < 0.5, 'UXC-F03d 1920x1080: the same picks give the same layout on two loads', {n: pa.length, diff});
+      await a.close(); await b.close();
+    }
+
+    // F04: details and the list never move a node; the docked panel only slides the view, and closing it slides it back
+    {
+      const p = await open({...DESK, query: '?demo', hash: '#view=constellation'});
+      await p.evaluate(() => document.getElementById('graph').scrollIntoView({block: 'center'}));
+      const before = await graphNodes(p);
+      const right = before.filter(n => n.kind === 'store').sort((a, b) => b.x - a.x)[0];
+      const cr = await p.evaluate(() => { const r = document.getElementById('graph').getBoundingClientRect(); return [r.left, r.top]; });
+      await p.mouse.click(cr[0] + right.x, cr[1] + right.y);
+      await settle(p);
+      const mid = await graphNodes(p);
+      const d = await p.evaluate(id => { const n = MM.graph.nodes().find(x => x.id === id), cv = document.getElementById('graph').getBoundingClientRect(),
+        dr = document.getElementById('dossier').getBoundingClientRect(); return {open: MM.state.open, hitRight: cv.left + n.hit.x + n.hit.w, dossierLeft: dr.left}; }, right.id);
+      const shifts = mid.map(n => { const m = before.find(x => x.id === n.id); return [Math.round((n.x - m.x) * 10) / 10, Math.round((n.y - m.y) * 10) / 10]; });
+      const one = new Set(shifts.map(s => s.join())).size === 1 && shifts[0][1] === 0;
+      check(d.open === 'node|' + right.id && one && d.hitRight <= d.dossierLeft, 'UXC-F04a 1920x1080: opening details for a node under the docked panel slides the whole graph, every node by the same amount, and clears it', {d, shift: shifts[0], same: one});
+      await p.keyboard.press('Escape');
+      await pause(150);
+      const after = await graphNodes(p);
+      const moved = Math.max(...before.map(n => { const m = after.find(x => x.id === n.id); return m ? Math.hypot(m.x - n.x, m.y - n.y) : 1e9; }));
+      check(moved < 0.5, 'UXC-F04b 1920x1080: closing the details puts every node back where it was', moved);
+      await p.focus('#graph');
+      await p.keyboard.press('Enter');
+      await settle(p);
+      await p.keyboard.press('Escape');
+      await p.click('#graph-list-toggle'); await settle(p);
+      await p.click('#graph-list-toggle'); await settle(p);
+      const again = await graphNodes(p);
+      const moved2 = Math.max(...before.map(n => { const m = again.find(x => x.id === n.id); return m ? Math.hypot(m.x - n.x, m.y - n.y) : 1e9; }));
+      check(moved2 < 0.5, 'UXC-F04c 1920x1080: opening details from the keyboard and showing the list and the graph again move no node', moved2);
+      await p.close();
+    }
+
+    // F05 and F06: every node labelled without overlaps, stores boxed by home, a key above the canvas that names what is drawn
+    for (const [q, tag] of [['?demo', 'as shipped'], ['?demo=setup', 'with the example setup']]){
+      const p = await open({...DESK, query: q, hash: '#view=constellation'});
+      const la = await labelAudit(p);
+      check(la.n > 30 && la.bad.length === 0, `UXC-F05a 1920x1080 ${tag}: every one of the ${la.n} nodes has its label, and no label overlaps another label or dot`, la.bad);
+      const boxes = await p.evaluate(() => {
+        const rs = MM.graph.regions(), ns = MM.graph.nodes().filter(n => n.kind === 'store'), bad = [];
+        ns.forEach(n => { const r = rs.find(x => x.id === n.group); if (!r || n.x < r.x || n.x > r.x + r.w || n.y < r.y || n.y > r.y + r.h) bad.push(n.id); });
+        return {bad, regions: rs.map(r => r.id + ':' + r.label), labels: rs.every(r => r.label === MM.data.homes[r.id].label)};
+      });
+      check(boxes.bad.length === 0 && boxes.labels, `UXC-F05b 1920x1080 ${tag}: each store sits in the box for its home, and each box is captioned with that home`, boxes);
+      const key = await p.evaluate(() => {
+        MM.graph.settle();
+        const k = document.getElementById('graph-key'), r = k.getBoundingClientRect(), cv = document.getElementById('graph').getBoundingClientRect();
+        const ns = MM.graph.nodes(), ls = MM.graph.links();
+        const shapes = new Set(ns.map(n => (n.kind === 'session' ? 'ring' : n.store)));
+        const lines = new Set(ls.map(l => (l.kind === 'setup' ? (l.ev === 'inferred' ? 'setup-inferred' : 'setup') : l.kind)));
+        const has = sel => !!k.querySelector(sel);
+        const homes = [...new Set(ns.filter(n => n.kind === 'store').map(n => n.group))];
+        return {top: r.top, bottom: r.bottom, above: r.bottom <= cv.top, vh: innerHeight, missing: [
+          ...[...shapes].filter(s => !has('[data-key="' + s + '"]')), ...[...lines].filter(s => !has('[data-key="line-' + s + '"]')),
+          ...homes.filter(h => !k.textContent.includes(MM.data.homes[h].label)), ...(has('[data-key="size"]') ? [] : ['size'])],
+          extra: [...k.querySelectorAll('[data-key]')].map(e => e.dataset.key).filter(s => !shapes.has(s) && !lines.has(s.replace(/^line-/, '')) && s !== 'size')};
+      });
+      check(key.above && key.top >= 0 && key.bottom <= key.vh && key.missing.length === 0 && key.extra.length === 0,
+            `UXC-F05c 1920x1080 ${tag}: the key sits above the canvas, in the first screen, and names every shape, line and home drawn, and nothing else`, key);
+      await p.close();
+    }
+    {
+      const p = await open({...DESK, query: '?demo'});
+      const ck = await p.evaluate(() => {
+        const k = document.querySelector('#view-columns .legend .homekey');
+        const cols = MM.activeCols().map(c => MM.data.homes[c.home].label);
+        return {there: !!k, missing: k ? cols.filter(l => !k.textContent.includes(l)) : cols,
+          swatches: k ? [...k.querySelectorAll('.kbar')].every(s => getComputedStyle(s).backgroundColor !== 'rgba(0, 0, 0, 0)') : false};
+      });
+      check(ck.there && ck.missing.length === 0 && ck.swatches, 'UXC-F06 1920x1080: the Columns legend has a color key that names the home of every column shown', ck);
+      await p.close();
+    }
+
+    // F15: the list takes the graph's place, right under its button, and the button names what it shows next
+    {
+      const p = await open({...DESK, query: '?demo', hash: '#view=constellation'});
+      await p.evaluate(() => document.getElementById('graph-list-toggle').scrollIntoView({block: 'start'}));
+      await p.click('#graph-list-toggle');
+      const l = await p.evaluate(() => ({text: document.getElementById('graph-list-toggle').textContent, picker: document.getElementById('picker-toggle-label').textContent,
+        top: document.querySelector('#graph-list h2').getBoundingClientRect().top, vh: innerHeight, canvas: !!document.getElementById('graph').offsetParent}));
+      check(l.text === 'Show as a graph' && l.top > 0 && l.top < l.vh * 0.5 && !l.canvas && l.text !== l.picker,
+            'UXC-F15 1920x1080: "Show as a list" puts the list where the graph was, in view, and the button then reads "Show as a graph"', l);
+      await p.close();
+    }
+
+    // F20: the empty Constellation shows no canvas or controls, the ghost labels are readable, and the picker counts once
+    {
+      const p = await open({...DESK, hash: '#view=constellation'});
+      const em = await p.evaluate(() => {
+        const lum = c => { const v = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+        const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+        const bg = getComputedStyle(document.getElementById('empty')).backgroundColor;
+        const shown = s => { const el = document.querySelector(s); return !!el && el.getClientRects().length > 0; };
+        return {canvas: shown('#graph'), zoom: shown('#zoom-in'), key: shown('#graph-key'), list: shown('#graph-list-toggle'),
+          ghost: Math.min(...[...document.querySelectorAll('.ghost .gs, .ghost .gb')].map(e => ratio(getComputedStyle(e).color, bg))),
+          counts: [document.getElementById('selcount').textContent, document.getElementById('picker-summary').textContent]};
+      });
+      check(!em.canvas && !em.zoom && !em.key && !em.list, 'UXC-F20a 1920x1080: with nothing picked the Constellation shows no empty canvas, zoom buttons or key', em);
+      check(em.ghost >= 4.5, 'UXC-F20b 1920x1080: the sample headings in the empty map are at least 4.5:1', em.ghost.toFixed(2));
+      check(em.counts[0] === '' && em.counts[1] === 'nothing picked yet', 'UXC-F20c 1920x1080: with nothing picked the picker says so once, not also "0 picked"', em.counts);
+      await p.close();
+    }
+
+    // iPhone F07: a swipe that starts on the graph scrolls the page and leaves the graph alone
+    {
+      const p = await open({...PHONE, touch: true, query: '?demo', hash: '#view=constellation'});
+      await p.evaluate(() => { document.getElementById('graph').scrollIntoView({block: 'start'}); window.scrollBy(0, -100); });
+      await pause(100);
+      const y0 = await p.evaluate(() => scrollY);
+      const pt = await p.evaluate(() => { const r = document.getElementById('graph').getBoundingClientRect(); return [r.left + r.width / 2, r.top + 260]; });
+      await p.touchscreen.touchStart(pt[0], pt[1]);
+      for (let i = 1; i <= 10; i++){ await p.touchscreen.touchMove(pt[0], pt[1] - i * 30); await pause(16); }
+      await p.touchscreen.touchEnd();
+      await pause(400);
+      const sw = await p.evaluate(() => ({y: scrollY, view: MM.graph.view(), ta: getComputedStyle(document.getElementById('graph')).touchAction, open: MM.state.open}));
+      check(sw.ta === 'pan-y' && sw.y - y0 > 150 && sw.view.x === 0 && sw.view.y === 0 && !sw.open,
+            'UXC-F07 393x852: a one-finger swipe on the graph scrolls the page; the graph neither pans nor opens a node', {y0, ...sw});
+      await p.close();
+    }
+
+    // iPhone F08: every node labelled without overlaps, 44px tap targets that do not overlap, cut labels end in an ellipsis
+    for (const [st, tag] of [[{q: '?demo'}, 'the demo picks'], [{q: '?demo=setup'}, 'the demo picks with the example setup'], [{all: true}, 'everything picked, Full labels']]){
+      const p = await open({...PHONE, touch: true, reduce: true, query: st.q || '', hash: '#view=constellation'});
+      if (st.all) await setState(p, {picks: PICK_IDS, setup: true, full: true, view: 'constellation'});
+      const la = await labelAudit(p);
+      check(la.n > 30 && la.bad.length === 0, `UXC-F08a 393x852 ${tag}: all ${la.n} nodes are labelled and no label overlaps another label or dot`, la.bad);
+      const t = await p.evaluate(() => {
+        const ns = MM.graph.nodes(), bad = [];
+        const ov = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
+        ns.forEach((n, i) => {
+          if (n.hit.w < 44 || n.hit.h < 44) bad.push('small: ' + n.id + ' ' + Math.round(n.hit.w) + 'x' + Math.round(n.hit.h));
+          ns.forEach((m, j) => { if (j > i && ov(n.hit, m.hit)) bad.push('targets overlap: ' + n.id + ' / ' + m.id); });
+        });
+        const cut = ns.filter(n => n.lines.join(' ') !== n.label && !n.lines[n.lines.length - 1].endsWith('…')).map(n => n.id);
+        return {bad: bad.slice(0, 6), cut};
+      });
+      check(t.bad.length === 0, `UXC-F08b 393x852 ${tag}: every node's tap target is at least 44x44 and no two overlap`, t.bad);
+      check(t.cut.length === 0, `UXC-F08c 393x852 ${tag}: a label that does not fit ends in an ellipsis`, t.cut);
+      await p.close();
+    }
+
+    // iPhone F12: the list and the session sheet draw a store like its chip in the Columns view
+    {
+      const p = await open({...PHONE, touch: true, reduce: true, query: '?demo=setup'});
+      const chip = await p.evaluate(() => { const out = {}; ['seen', 'doc', 'setup'].forEach(k => { const c = document.querySelector('#view-columns .chip.' + k + ':not(.dim):not(.mixed)');
+        if (c) { const s = getComputedStyle(c); out[k] = [s.backgroundColor, s.borderTopColor, s.borderTopStyle, s.color].join(' '); } }); return out; });
+      await p.click('[data-view="constellation"]');
+      const look = sel => p.evaluate(s => { const out = {}; ['seen', 'doc', 'setup'].forEach(k => { const c = document.querySelector(s + ' .clink.k-' + k);
+        if (c) { const st = getComputedStyle(c); out[k] = [st.backgroundColor, st.borderTopColor, st.borderTopStyle, st.color].join(' '); } }); return out; }, sel);
+      const list = await look('#graph-list');
+      const sheetFor = await p.evaluate(() => document.querySelector('#graph-list li[data-node] button').dataset.target);
+      await p.evaluate(t => MM.openDossier(t), sheetFor);
+      const sheet = await look('#dossier');
+      const same = o => ['seen', 'doc', 'setup'].filter(k => o[k]).every(k => o[k] === chip[k]) && Object.keys(o).length > 0;
+      check(Object.keys(chip).length === 3 && same(list) && same(sheet), 'UXC-F12 393x852: a store in the list and in a session’s sheet looks like its chip: teal seen, dashed documented, pink setup', {chip, list, sheet});
+      await p.close();
+    }
+
+    // iPhone F23: the home tints, read from the page, as the palette validator's gates: color, not gray; apart for full color vision
+    // in the Columns order; at least 3:1 on the paper; the Mac and your-account tints, and the sandbox and documented gray, far apart
+    {
+      const p = await open({...PHONE, touch: true});
+      const pal = await p.evaluate(() => {
+        const v = n => getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim();
+        const lin = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+        const lab = h => { const [r, g, b] = lin(h);
+          const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+          return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s]; };
+        const dE = (a, b) => { const x = lab(a), y = lab(b); return 100 * Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+        const lum = h => { const [r, g, b] = lin(h); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+        const order = ['acct', 'plum', 'duet', 'web', 'wsl', 'win', 'mac', 'amber'], hex = order.map(v), paper = v('paper');
+        return {hex, chroma: Math.min(...hex.map(h => { const [, a, b] = lab(h); return Math.hypot(a, b); })),
+          adjacent: Math.min(...hex.slice(1).map((h, i) => dE(h, hex[i]))), contrast: Math.min(...hex.map(h => (lum(paper) + 0.05) / (lum(h) + 0.05))),
+          macAcct: dE(v('mac'), v('acct')), webDoc: dE(v('web'), v('doc'))};
+      });
+      check(pal.chroma >= 0.1 && pal.adjacent >= 15 && pal.contrast >= 3 && pal.macAcct >= 15,
+            'UXC-F23 393x852: every home tint is a color (OKLCH chroma at least 0.10, so the sandbox is no longer a gray), Columns neighbors are at least 15 OKLab ΔE apart, each is 3:1 on the paper, and Mac is far from your account',
+            {chroma: pal.chroma.toFixed(3), adjacent: pal.adjacent.toFixed(1), contrast: pal.contrast.toFixed(2), macAcct: pal.macAcct.toFixed(1), webDoc: pal.webDoc.toFixed(1)});
+      await p.close();
+    }
+
+    // iPhone F28: the canvas is drawn at the phone's full 3x density
+    {
+      const p = await open({...PHONE, touch: true, query: '?demo', hash: '#view=constellation'});
+      await p.setViewport({...PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 3});
+      await p.evaluate(() => MM.graph.resize());
+      const d = await p.evaluate(() => { const c = document.getElementById('graph'); return {px: c.width, css: c.getBoundingClientRect().width, dpr: devicePixelRatio}; });
+      check(d.dpr === 3 && Math.abs(d.px - 3 * d.css) <= 1, 'UXC-F28 393x852 at 3x: the graph canvas has three device pixels per CSS pixel', d);
+      await p.close();
+    }
+  }
+  // ===== UX-CONSTELLATION end =====
+
   const EXPECTED_NOISE = /clipboard write refused/;
   const noise = consoleNoise.filter(t => !EXPECTED_NOISE.test(t));
   check(external.length === 0, 'Z1 no request left the page (only file:, data: and this test’s own local server)', external.slice(0, 5));

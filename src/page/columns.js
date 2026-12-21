@@ -179,7 +179,7 @@
       + '<span class="li"><span class="g" aria-hidden="true">✎</span> a session also writes it; no mark: only read</span>'
       + '<span class="li"><span class="g ck" aria-hidden="true">✓</span> a kind of session you picked: select it for details</span>'
       + '<span class="li"><span class="addpill" aria-hidden="true">Add</span> not picked yet: select it to add it</span>'
-      + '<span class="li"><span class="newtag">NEW</span> new on the map in December 2026</span></div></details>';
+      + '<span class="li"><span class="newtag">NEW</span> new on the map in December 2026</span>' + (MM.homeKeyHTML ? MM.homeKeyHTML(cols) : '') + '</div></details>';
   }
   function footHTML() {
     const f = D.footnotes.agents;
