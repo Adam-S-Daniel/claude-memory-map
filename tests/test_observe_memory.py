@@ -11,6 +11,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from collections.abc import Sequence
@@ -653,6 +654,32 @@ class CloudTranscripts(unittest.TestCase):
                 om.update_doc(doc, "| new |")
 
 
+class RedirectionTail(unittest.TestCase):
+    """The tail of a copy or move command: only redirections may follow its destination."""
+
+    def test_only_redirections_may_follow_a_destination(self) -> None:
+        for tail in ("", "\n", " ", '"', "' > out.log", " >out.log 2>>err.log", " &> all.log", " > a.log; echo done",
+                     " | tee x", " && ls", " 2> err.log\necho next", " 2>&1", " > out.log 2>&1 | wc", " >&-"):
+            with self.subTest(tail=tail):
+                self.assertTrue(om.only_redirections_follow(tail))
+        for tail in (" other.md", " > out.log other.md", " >", " 2>&", "x", " > a.log b.md | wc", " 2>&1 other.md"):
+            with self.subTest(tail=tail):
+                self.assertFalse(om.only_redirections_follow(tail))
+
+    def test_a_destination_followed_by_redirections_is_a_write(self) -> None:
+        memory = "/home/example/.claude/projects/-home-example-repo/memory/note.md"
+        self.assertEqual(om.shell_accesses("cp draft.md " + memory + " 2> err.log")[0][1], "wrote")
+        self.assertEqual(om.shell_accesses("cp " + memory + " copy.md")[0][1], "read")
+        self.assertEqual(om.shell_accesses("cp draft.md " + memory + " 2>&1")[0][1], "wrote")
+
+    def test_a_long_run_of_redirection_like_text_is_walked_once(self) -> None:
+        # the nested pattern this replaced took four times as long for every two more repeats: seconds at 22, never at 5,000
+        hostile = ">" + ">!" * 5000 + " x!"
+        started = time.monotonic()
+        self.assertFalse(om.only_redirections_follow(hostile))
+        self.assertLess(time.monotonic() - started, 1.0)
+
+
 class StrictMatching(unittest.TestCase):
     """A store is used when a tool call targets it and does not fail; text about a path is not a use."""
 
@@ -1114,7 +1141,7 @@ class PublicAggregate(unittest.TestCase):
                 self.assertIn("secret-id", handle.read())
 
     def test_public_file_holds_no_number_and_no_month(self) -> None:
-        month = re.compile(r"\b(19|20)\d\d[-/](0[1-9]|1[0-2])\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", re.I)
+        month = re.compile(r"\b(19|20)\d\d[-/](0[1-9]|1[0-2])\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", re.IGNORECASE)
         allowed = {"schema_version", "collector_version"}
         problems: list[str] = []
 

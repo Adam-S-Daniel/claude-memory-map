@@ -4,8 +4,9 @@
   "description": "What Claude remembers — an interactive map of Claude's memory stores across chat, Claude Code, and Cowork contexts",
   "scripts": {
     "build": "python3 src/build_map.py",
-    "test": "node tests/tests_map.js",
-    "test:suite": "node --test tests/tests_suite.js",
+    "test": "node tests/run_e2e.js",
+    "test:permutations": "node tests/tests_permutations.js",
+    "test:permutations:deep": "node tests/tests_permutations.js --deep",
     "test:workflows": "node --test tests/tests_workflow_lockfile.js",
     "test:observe": "python3 -m unittest discover -s tests -p 'test_*.py' -v",
     "observe": "python3 scripts/observe_memory.py",

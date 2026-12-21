@@ -6,28 +6,50 @@
 
 ## What it answers
 
-- Which memories follow you across projects and repos, and which stay siloed in one?
-- Work in WSL *and* native Windows — which stores are you keeping twice?
-- What does Claude Code on the web (cloud sessions) actually read? (Project instructions by default; a configured startup hook can also supply sandbox-local user instructions.)
-- What do standalone chats remember that project chats don't — and vice versa?
-- Do tasks know what chat knows? (Tasks in the cloud do, and a classic project's memory is shared by its chats and tasks; tasks on your computer keep their own memory. Anthropic: "Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don't use memory.")
-- In a Claude Project with a coordinator, what does a thread start with, and what does a thread on your own computer miss? (Project instructions reach both; the project's memory files load only in cloud threads.)
+- Which memories follow you across projects and repos, and which stay in one?
+- Work in WSL *and* native Windows: which stores are you keeping twice?
+- What does Claude Code on the web (cloud sessions) actually read? (The repository's `CLAUDE.md` and, as real sessions showed, your Instructions for Claude; never your computer's user `CLAUDE.md` or auto memory, unless a setup script writes a user file into that one sandbox.)
+- What do chats remember that classic project chats don't, and the other way round?
+- Do tasks know what chat knows? (Tasks in the cloud do, and a classic project's memory is shared by its chats and tasks. Anthropic: "Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don't use memory." Real tasks on a computer still had your memory in their prompt and read it; none was seen writing it.)
+- In a Claude Project with a coordinator, what does a thread start with, and what does a thread on your own computer miss? (Project instructions reach both. Anthropic says a thread on your computer starts without the project's memory files, and no real session there had the project's memory folder.)
 - What does Claude Duet remember? (It uses and adds to the same memory as chat, searches your past chats under the same toggle, and keeps working notes that don't appear in Settings.)
 
 ## Features
 
-- **Two views of one selection** — *Columns* (the default) lays your sessions out cloud | computer, one column per kind of session, with chips banded by when they reach the session (at start, during, after); *Constellation* draws the same links as a living graph whose shared stores become hubs. The view is kept in the URL (`#view=constellation`); the picker, scope lens, label mode and setup toggle are shared by both
-- **Evidence on every chip and link** — teal chips were seen in a real session (`data/observed-memory.json`, presence only), dashed chips are documented but not yet seen, and anything neither observed nor quoted says "Inferred" and why. Tap a chip or a node for its dossier
-- **"Claude as shipped" / "With my setup"** — off by default; turning it on adds the pink ⚙ chips and nodes that exist only because of one configured setup (hooks, fleet guidance, synced skills)
-- **Sync summary** — above both views: which stores are in sync across your selection, which are kept separate, and who has what
-- **Scope lens** — focus the sync summary and the picker on memory that crosses projects/repos, stays within one, or both; rows that remember nothing in that scope disable themselves and say why (a checked row stays operable)
-- **Brief/Full labels** — compact names with a legend, or self-contained descriptions
-- **Accessible** — every chip is a button; the graph takes keyboard focus (arrows move between nodes, Enter opens, Escape closes) and has a DOM list equivalent ("Show as a list"); reduced motion is honored; text meets WCAG AA
-- **Official terminology throughout** — every store carries Anthropic's shipping name ("Memory from chat history", "Instructions for Claude", "auto memory", "folder instructions", "global instructions"…)
-- **Phone-first as much as desktop** — the picker is a collapsible sheet, each column stacks with its own band labels, details open as full-width bottom sheets, the graph pans and pinches, 44px touch targets and no sideways scroll at 360–393px
-- **Self-contained** — no CDN, no network request: fonts (see `src/fonts/LICENSES.md`) and data are inlined
+- **Two ways in.** *How I use Claude*: tick the ways you use Claude and see what each kind of session reads and writes. *A memory source*: pick one or more sources (the repo's `AGENTS.md`, your memory, auto memory, …) and see their reach: which kinds of session each one reaches, when, from which place, and which kinds nothing on the map shows it reaching. Every count of kinds of session reached says how many of them were seen in a real session.
+- **Two views of one selection.** *Columns* (the default) lays your sessions out cloud | computer, one column per kind of session, with chips banded by when they reach the session (at start, during, after). *Constellation* draws the same links as a graph: your sessions in one lane, and each store in a captioned box for the place it is kept.
+- **Evidence on every chip and link.** Teal chips were seen in a real session (`data/observed-memory.json`, presence only), dashed chips are documented but not yet seen, and anything neither seen nor quoted says "Inferred" and why. Select a chip, a session or a node for its details: the groups of real sessions it was seen in, named in plain words, and the sentence from Anthropic's page with its link.
+- **Reads and writes told apart.** A pencil marks a write. The details say whether a real session was seen making that write or only Anthropic's page describes it, and a chip with no pencil says "no write seen or documented", not "read only".
+- **"Claude as shipped" / "With an example setup".** Off by default. Turning it on adds the pink ⚙ chips and nodes that exist only because of one person's setup (git hooks, shared rules, synced skills, startup hooks).
+- **Classic projects are an option, off by default.** Tick "Include classic projects" in the picker to add the earlier kind of project (no coordinator, no threads) to the picker and the map.
+- **A summary above both views.** Which stores all of your picked kinds of session share, which only some share, and which only one uses. It opens as one line of counts, so the map itself is on the first screen.
+- **A filter.** "Show: everything", "only what carries across projects" or "only what stays in one project or repo". Picker rows that remember nothing under the filter turn themselves off and say why, a band the filter emptied says so, and the counts say they are counts under the filter.
+- **Full labels.** Short names with a key, or names that explain themselves.
+- **Every selection is a link.** The page keeps its state in the address, so Back and Forward step through what you looked at and "Copy link" gives someone else the same map. See [Link format](#link-format).
+- **Accessible.** Every chip is a button; the graph takes keyboard focus (arrows move between nodes, Enter opens, Escape closes) and "Show as a list" gives the same graph as text; reduced motion is honored; text meets WCAG AA; the home colors pass a color-vision check and never carry meaning alone.
+- **Anthropic's own names.** Each store carries the name the product uses ("Your memory", "Instructions for Claude", "auto memory", "folder instructions").
+- **Built for a phone as much as a desktop.** The picker folds away, each column stacks with its own band labels, details open as a bottom sheet, a swipe on the graph scrolls the page, 44px touch targets and no sideways scroll at 360–393px. The two sizes it is reviewed at are 1920×1080 and 393×852.
+- **Self-contained.** No CDN and no network request: fonts (see `src/fonts/LICENSES.md`) and data are inlined.
 
-Claude Code on the web (cloud sessions) starts in a fresh task sandbox and does not inherit your laptop's User `CLAUDE.md` or machine-local auto memory. A configured SessionStart hook, such as [`fleet-memory.sh`](https://github.com/Adam-S-Daniel/_agent-guidance/blob/main/.claude/hooks/fleet-memory.sh), can create `~/.claude/CLAUDE.md` before memory assembly, so the same session reads it. That user file lives only in the sandbox and is not synced to your laptop. The map keeps the default store topology; its footnote explains this configured exception.
+### Link format
+
+Everything after `#` is the selection. Each part is optional, and an address with none of them is the empty map.
+
+| Part | Meaning |
+| --- | --- |
+| `use=ch_standalone.win_cli_wsl` | the picker rows that are ticked, by id, joined by dots |
+| `classic=1` | "Include classic projects" is on |
+| `view=constellation` | the Constellation view (Columns when absent) |
+| `scope=across` or `scope=within` | the Show filter (everything when absent) |
+| `setup=1` | "With an example setup" |
+| `labels=full` | Full labels |
+| `mode=sources` | the second way in, "A memory source" ("How I use Claude" when absent) |
+| `src=agents_md.your_memory` | the memory sources that are picked, by id, joined by dots |
+| `open=chip:wsl:user_claude_md` | the details that are open: `chip:<column>:<chip>`, `card:<session>`, `node:<chip>@<home>`, `top:<home>`, `setup:<item>`, `source:<source>` or `rc` (Remote Control) |
+
+`?demo` before the `#` ticks a representative selection, and `?demo=setup` also turns the example setup on. An id the page does not know is dropped, so an old link still opens.
+
+Claude Code on the web (cloud sessions) starts in a fresh task sandbox and does not inherit your laptop's User `CLAUDE.md` or machine-local auto memory. A configured SessionStart hook, such as [`fleet-memory.sh`](https://github.com/Adam-S-Daniel/_agent-guidance/blob/main/.claude/hooks/fleet-memory.sh), can create `~/.claude/CLAUDE.md` before memory assembly, so the same session reads it. That user file lives only in the sandbox and is not synced to your laptop. The map shows that file only with the example setup on, and its notes explain why.
 
 The repo store shows `CLAUDE.md (repo; AGENTS.md fallback)`. By default, Claude Code v2.1.277+ reads `AGENTS.md` when no project `CLAUDE.md` or `CLAUDE.local.md` exists in the working directory or above. When both files exist, `CLAUDE.md` takes precedence; they are not combined automatically. Project instructions in `/config` can change this choice. The [Claude Code v2.1.281 changelog entry](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21281) documents that the fallback also applies to Amazon Bedrock, Google Vertex AI, Microsoft Foundry, LLM gateways, and sessions with telemetry disabled. The [instruction-file docs](https://code.claude.com/docs/en/memory#agents-md) describe the fallback and [provider support](https://code.claude.com/docs/en/memory#when-agents-md-support-is-unavailable).
 
@@ -43,23 +65,36 @@ data/
                       inlined into index.html as MM_DATA
   sources.json        the Anthropic sentences the map quotes (see below)
   observed-memory.json  presence-only observations the teal chips point at
+  reach-sources.json  the second way in: which chips fold into one memory source,
+                      and that mode's own sentences (no facts about reach: a
+                      source's reach is the reach entries of its chips in model.json)
 src/
   build_map.py        builds index.html from src/page/ + data/ + src/fonts/
   page/               the page: index.html template, map.css, core.js (state,
-                      picker, sync summary, dossier), columns.js, dossier.js,
-                      constellation.js, notes.html (fine print)
+                      picker, sync summary, the address), columns.js, dossier.js,
+                      constellation.js, sources.js (start from a memory source),
+                      notes.html (fine print)
   fonts/              self-hosted WOFF2 fonts and their licenses
-  build_picker2.py    the Mermaid block generator, compose(), kept for the static suite
-  generate_suite.py   generates the static diagrams in suite/ from compose()
 tests/
-  tests_map.js        puppeteer e2e suite for the map (npm test)
-  tests_model.js      checks model.json: evidence on every chip and edge, no dead data
+  run_e2e.js          what npm test runs: the three browser suites below, in a row
+  tests_map.js        the map: views, picker, summary, details, keyboard, phones
+  tests_reach.js      the second way in, held to the same model
+  tests_permutations.js  hundreds of selections, typed and clicked as a reader
+                      might, each compared with the oracle (--deep for more)
+  oracle.js           what the page should show for a selection, worked out from
+                      model.json alone, with no code shared with the page
+  harness.js, reach_harness.js  read the page and compare it with the oracle
+  tests_model.js      checks model.json: evidence on every chip and link
+  tests_sources.js, tests_source_issue.js  the quoted sentences and the source check
+  test_*.py           the scripts that record what real sessions were seen with
 scripts/
   dev-server.js       zero-dep dev server: serve + live-reload + auto-rebuild
-suite/                .mermaid sources for those diagrams — a fuller reference set
-                      that keeps contexts the picker omits (incognito chats,
-                      Dispatch) and some earlier labels. index.html is the
-                      source of truth for terminology and coverage.
+  observe_memory.py   reads local session records and writes presence-only facts
+  fetch_cloud_sessions.py, weekly_refresh.py  the weekly refresh of those facts
+  check_sources.js    confirms each quoted sentence is still on Anthropic's page
+docs/
+  observed-memory.md  how the observations are made and what stays private
+  audits/             dated audits of the map against real sessions and the docs
 ```
 
 ## Build & test
@@ -67,10 +102,13 @@ suite/                .mermaid sources for those diagrams — a fuller reference
 ```bash
 npm run build                    # python3 src/build_map.py: writes index.html
 npm install                      # puppeteer-core + chromium for tests
-npm test                         # puppeteer e2e (tests/tests_map.js): views, picker, keyboard, evidence, phones
+npm test                         # the three browser suites: the map, the second way in, and the permutations
+npm run test:permutations:deep   # a longer walk through more selections
+npm run test:sources             # the quoted sentences and model.json, offline, no browser
+npm run test:observe             # the scripts that record what real sessions were seen with
 ```
 
-`index.html` is committed: after changing anything in `src/` or `data/`, rebuild and commit it with the change (CI fails on drift). The page loads nothing from the network. `?demo` preselects a representative selection and `?demo=setup` also turns on "With my setup" (the screenshot and test harnesses use them).
+`index.html` is committed: after changing anything in `src/` or `data/`, rebuild and commit it with the change (CI fails on drift). The page loads nothing from the network. `?demo` preselects a representative selection and `?demo=setup` also turns on "With an example setup" (the screenshot and test harnesses use them).
 
 ## Local development & debugging
 
@@ -80,8 +118,6 @@ CI runs serverless Chromium (`@sparticuz/chromium` at `/tmp/chromium`). Locally 
 npm install
 npm run setup:browser    # Chrome-for-Testing into ~/.cache/puppeteer (Linux/WSL)
 npm test
-npm run test:suite       # verifies generated Mermaid files without changing suite/
-npm run test:config      # validates .github/dependabot.yml — no browser needed
 npm run test:sources     # cited-sentence registry, offline — no browser needed
 npm run check:sources    # fetches Anthropic's pages and confirms each cited sentence is still there
 ```
@@ -127,7 +163,7 @@ Setup (one-time): a fine-grained PAT scoped to `Adam-S-Daniel/adamdaniel.ai` wit
 
 ## Sourcing conventions
 
-Every store, edge, and term traces to documented vanilla behavior in Anthropic's products. The Projects rows follow the [Claude Projects docs](https://code.claude.com/docs/en/claude-projects); the shared memory across chat, Claude Duet and tasks in the cloud follows the [memory help article](https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context) and the [one-Claude help article](https://support.claude.com/en/articles/16761823). An edge marked "(observed)" was seen in a real session and is not in the docs. Where official docs and the shipping UI disagreed, the shipping UI won. No user-specific configuration is represented. The [v2.1.277 release](https://github.com/anthropics/claude-code/releases/tag/v2.1.277) documents the default fallback tracked in [issue #47](https://github.com/Adam-S-Daniel/claude-memory-map/issues/47). The provider-support documentation above corroborates that version boundary.
+Every store, link and term traces to a sentence on one of Anthropic's pages, to a real session, or to an inference that says it is one. The Projects rows follow the [Claude Projects docs](https://code.claude.com/docs/en/claude-projects); the shared memory across chat, Claude Duet and tasks in the cloud follows the [memory help article](https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context) and the [one-Claude help article](https://support.claude.com/en/articles/16761823). A link marked "seen" was seen in the author's own sessions, which [`docs/observed-memory.md`](./docs/observed-memory.md) explains; the last full check of the map against those records is [`docs/audits/2026-12-21-real-data-audit.md`](./docs/audits/2026-12-21-real-data-audit.md). Where a real session contradicted a page, the map shows what was seen and quotes the page beside it. Where official docs and the shipping UI disagreed, the shipping UI won. One person's configuration appears only behind the "With an example setup" switch. The [v2.1.277 release](https://github.com/anthropics/claude-code/releases/tag/v2.1.277) documents the default fallback tracked in [issue #47](https://github.com/Adam-S-Daniel/claude-memory-map/issues/47). The provider-support documentation above corroborates that version boundary.
 
 ### Checking the map against Anthropic's pages
 

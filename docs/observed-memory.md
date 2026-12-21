@@ -550,9 +550,9 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
 - Observed: sessions on a device that Remote Control reaches load what a local
   session loads (user CLAUDE.md, auto memory index, SessionStart hook) and get
   no Instructions for Claude in their recorded prompt.
-- Observed: one session that the desktop app ran inside WSL. The map's "desktop
-  app steering a session in WSL through Remote Control" rested on it; its own
-  session file says it was not steered from another client.
+- Observed: the desktop app running a session inside WSL. The map's "desktop
+  app steering a session in WSL through Remote Control" rested on it; the app's
+  own session file says it was not steered from another client.
 - Inferred: Remote Control adds no store. It lets another surface (a phone, a
   project) drive a session that reads and writes the device's own stores,
   which is a path for project work to change device memory. Observed: project

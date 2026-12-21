@@ -2,7 +2,7 @@
 // Zero-dependency dev server for interactively debugging index.html.
 //   - serves the repo root over HTTP (so the page runs from a real origin, not file://)
 //   - injects a tiny live-reload client into index.html
-//   - watches index.html + suite/ and reloads the browser on change
+//   - watches index.html and reloads the browser on change
 //   - watches src/*.py, src/page/ and data/ and rebuilds (python3 src/build_map.py) on change,
 //     which rewrites index.html and triggers the reload above
 //
@@ -26,7 +26,7 @@ function getArg(flag){ const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1]
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
-  '.mermaid': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml',
+  '.svg': 'image/svg+xml',
   '.png': 'image/png', '.ico': 'image/x-icon', '.map': 'application/json',
 };
 
@@ -107,7 +107,6 @@ function watchDir(dir, onChange){
 
 const onOutputChange = debounce(() => { console.log('[reload] output changed'); broadcastReload(); }, 120);
 watchDir(ROOT, (_e, f) => { if (f === 'index.html') onOutputChange(); });
-watchDir(path.join(ROOT, 'suite'), () => onOutputChange());
 
 if (AUTO_BUILD){
   const onSrcChange = debounce(() => { console.log('[build] src changed -> rebuilding'); rebuild(); }, 150);

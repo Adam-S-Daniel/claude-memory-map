@@ -117,7 +117,8 @@ import sys
 from datetime import datetime, timezone, tzinfo
 from multiprocessing import Pool
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+from collections.abc import Iterator
 
 COLLECTOR_VERSION = "0.6.1"
 SCHEMA_VERSION = 2
@@ -200,7 +201,7 @@ ABSENT_ROOTS = {
 _REPORTED_PATH_RE = re.compile(r"/[^\s'\":`]*")
 INSTRUCTION_NAMES = ("CLAUDE.md", "AGENTS.md", "CLAUDE.local.md")
 # What a failed read or write says, wherever the tool reports it.
-_MISSING_RE = re.compile(r"No such file or directory|cannot access|File does not exist|Cannot find path", re.I)
+_MISSING_RE = re.compile(r"No such file or directory|cannot access|File does not exist|Cannot find path", re.IGNORECASE)
 
 # Lines of a Claude Code transcript worth a JSON parse. Everything else is
 # skipped unparsed, which is what lets the scan cope with many gigabytes.
@@ -493,7 +494,7 @@ def classify_instruction_file(rec: Record, entry: object) -> None:
         rec.unmodeled.add("instructions-type:" + safe_token(kind.lower()))
 
 
-_HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_]\w*)\1.*?\n\s*\2\b", re.S)
+_HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_]\w*)\1.*?\n\s*\2\b", re.DOTALL)
 _SHELL_PATH_RE = re.compile(r"(?:~|\$HOME|\$\{HOME\}|/|[A-Za-z]:[\\/])[^\s\"'|;&<>()]*")
 _INPUT_KEY_RE = re.compile(r'"(file_path|notebook_path|path|command|glob|pattern)":\s*"((?:[^"\\]|\\.)*)')
 
@@ -517,7 +518,7 @@ def real_input(tool_input: object) -> object:
     return found
 
 
-_QUOTED_RE = re.compile(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'', re.S)
+_QUOTED_RE = re.compile(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'', re.DOTALL)
 
 
 def open_quote(text: str, upto: int) -> int:
@@ -542,8 +543,8 @@ def open_quote(text: str, upto: int) -> int:
 # A command that throws its error messages away cannot show that its path was missing.
 _ERRORS_DISCARDED_RE = re.compile(
     r"(?:2>>?|&>>?)\s*/dev/null|2>&-|>\s*/dev/null\s+2>&1|2>\s*\$null"
-    r"|-ErrorAction\s+(?:SilentlyContinue|Ignore)|-ea\s+(?:0|SilentlyContinue|Ignore)", re.I)
-_EXISTENCE_TEST_RE = re.compile(r"^\s*(?:(?:el)?if\s|while\s|until\s)?\s*!?\s*(?:\[\[?\s|test\s)|\bTest-Path\b", re.I)
+    r"|-ErrorAction\s+(?:SilentlyContinue|Ignore)|-ea\s+(?:0|SilentlyContinue|Ignore)", re.IGNORECASE)
+_EXISTENCE_TEST_RE = re.compile(r"^\s*(?:(?:el)?if\s|while\s|until\s)?\s*!?\s*(?:\[\[?\s|test\s)|\bTest-Path\b", re.IGNORECASE)
 _COMMAND_BREAK_RE = re.compile(r"\|\||&&|[;\n|(){}`]")
 _OTHER_COMMANDS_RE = re.compile(r"\|\||&&|[;\n(){}`]")
 # Commands that print nothing when their file is missing and its error is thrown away,
@@ -620,6 +621,26 @@ def proof_needed(masked: str, start: int, end: int) -> str:
     return "hidden"
 
 
+_BLANKS_RE = re.compile(r"[^\S\n]*")
+# one redirection: to a file (> out, 2>> err, &> all) or to another descriptor (2>&1, >&-)
+_REDIRECT_RE = re.compile(r"(?:\d*>>?|&>>?)[^\S\n]*(?:&(?:\d+|-)|[^\s|;&<>]+)[^\S\n]*")
+
+
+def only_redirections_follow(after: str) -> bool:
+    """True when nothing but redirections stands between a path and the end of its command.
+
+    ``after`` is the text that follows the path. This walks it with one flat
+    pattern per redirection. One nested pattern for the whole tail backtracks
+    exponentially on a long run of ``>`` and other characters, and a transcript
+    can hold any text.
+    """
+    pos = 1 if after[:1] in ('"', "'") else 0
+    pos = _BLANKS_RE.match(after, pos).end()  # type: ignore[union-attr]  # the pattern matches the empty string
+    while found := _REDIRECT_RE.match(after, pos):
+        pos = found.end()
+    return pos == len(after) or after[pos] in "|;&\n"
+
+
 def shell_accesses(command: str) -> list[tuple[str, str, str]]:
     """The path words of a shell command, each with ``read`` or ``wrote`` and the proof it still owes.
 
@@ -643,8 +664,7 @@ def shell_accesses(command: str) -> list[tuple[str, str, str]]:
         mode = "read"
         if re.search(r"(>>?|\btee\b(\s+-a)?)\s*[\"']?$", before):
             mode = "wrote"
-        elif re.search(r"\b(cp|mv|rsync|install)\b[^|;&\n]*\s[\"']?$", line) and re.match(
-                r"[\"']?\s*(?:(?:\d*>>?|&>>?)\s*[^\s|;&]+\s*)*($|[|;&\n])", after):
+        elif re.search(r"\b(cp|mv|rsync|install)\b[^|;&\n]*\s[\"']?$", line) and only_redirections_follow(after):
             mode = "wrote"
         elif re.search(r"\b(rm|sed\s+-i\S*)\b[^|;&\n]*\s[\"']?$", line):
             mode = "wrote"
@@ -939,7 +959,7 @@ def block_body(text: str, tag: str) -> str | None:
     """
     if "</" + tag + ">" not in text:
         return None
-    pair = re.compile("<" + tag + ">((?:(?!<" + tag + ">).)*?)</" + tag + ">", re.S)
+    pair = re.compile("<" + tag + ">((?:(?!<" + tag + ">).)*?)</" + tag + ">", re.DOTALL)
     for match in pair.finditer(text):
         if match.group(1).strip():
             return match.group(1)
@@ -2148,8 +2168,7 @@ def main(argv: list[str] | None = None) -> int:
 
     Path(private).parent.mkdir(parents=True, exist_ok=True)
     with Path(private).open("w", encoding="utf-8") as handle:
-        for rec in records:
-            handle.write(json.dumps(rec, sort_keys=True) + "\n")
+        handle.writelines(json.dumps(rec, sort_keys=True) + "\n" for rec in records)
     counts = build_counts(records, tz)
     write_json(counts_out, counts)
     public = presence_from_counts(counts)
