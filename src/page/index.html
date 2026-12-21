@@ -51,7 +51,13 @@
     </div>
     <div id="picker-body">
       <p class="lede">/*@@LEDE@@*/</p>
-      <div class="pickbar"><span id="selcount" class="count">0 picked</span><button type="button" class="linkbtn" id="clearall" hidden>Clear all</button></div>
+      <div class="starts" id="starts" role="group" aria-labelledby="starts-h"><span id="starts-h">Start from a common setup:</span>
+        <button type="button" class="startbtn" data-preset="ch_standalone cw_remote_noproj">I chat on claude.ai</button>
+        <button type="button" class="startbtn" data-preset="mac_cli mac_vscode code_web">I code on a Mac</button>
+        <button type="button" class="startbtn" data-preset="win_cli_wsl win_vscode_wsl code_web">I code on Windows with WSL</button>
+      </div>
+      <nav class="pjump" id="picker-jump" aria-label="Go to a group of ways"></nav>
+      <div class="pickbar"><span id="selcount" class="count">0 picked</span><button type="button" class="linkbtn idle" id="clearall" disabled>Clear all</button></div>
       <div id="picker-groups"></div>
       <label class="prow classicrow" id="classic-row"></label>
       <button type="button" class="donebtn" id="picker-done" hidden>Show the map</button>
@@ -60,7 +66,7 @@
 
   <main id="main" tabindex="-1">
     <section id="sync" aria-label="What your picks share" hidden>
-      <button type="button" id="sync-toggle" aria-expanded="true" aria-controls="sync-body"><span id="sync-count"></span><span class="chev" aria-hidden="true">▸</span></button>
+      <button type="button" id="sync-toggle" aria-expanded="true" aria-controls="sync-body"><span id="sync-count"></span><span class="tw"><span class="chev" aria-hidden="true">▸</span><span class="when-open">Hide details</span><span class="when-closed">Show details</span></span></button>
       <div id="sync-body"></div>
     </section>
     <div id="hints" role="status"></div>
@@ -70,11 +76,6 @@
         <div class="gb">At start · before your first message</div><div class="gb">During the session · when needed</div><div class="gb">After each turn</div></div>
       <h2>Nothing picked yet</h2>
       <p>Check each way you use Claude. Each one adds its column, and the chips in it show what that kind of session reads before your first message, looks up while it works, and saves after each turn. The Constellation view shows the same picks as a graph of what is shared and what is kept separate.</p>
-      <div class="starts"><span>Or start from a common setup:</span>
-        <button type="button" class="startbtn" data-preset="ch_standalone cw_remote_noproj">I chat on claude.ai</button>
-        <button type="button" class="startbtn" data-preset="mac_cli mac_vscode code_web">I code on a Mac</button>
-        <button type="button" class="startbtn" data-preset="win_cli_wsl win_vscode_wsl code_web">I code on Windows with WSL</button>
-      </div>
     </div>
     <div id="view-columns" role="region" aria-label="Columns view"></div>
     <div id="view-constellation" role="region" aria-label="Constellation view" hidden>
@@ -113,10 +114,11 @@
 
 <div id="scrim" hidden></div>
 <div id="dossier" role="dialog" aria-labelledby="dossier-title" hidden>
-  <div class="grab" aria-hidden="true"></div>
-  <button type="button" class="closebtn" data-close>Close</button>
   <div id="dossier-body"></div>
+  <div class="dhead"><div class="grab" aria-hidden="true"></div><span class="dlabel" aria-hidden="true">Details</span><button type="button" class="closebtn" data-close>Close</button></div>
 </div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<button type="button" id="tocontrols" class="tocontrols" hidden>View options</button>
 
 <script>
 /*@@DATA@@*/

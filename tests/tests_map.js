@@ -403,9 +403,9 @@ function differences(got, want, {hash = true, full = false} = {}){
     const box = await p.evaluate(() => { const r = document.getElementById('main').getBoundingClientRect(); return [r.left + 40, r.top + 40]; });
     await p.mouse.click(box[0], box[1]);
     await p.waitForFunction(() => document.getElementById('picker-toggle').getAttribute('aria-expanded') === 'false', {timeout: 2000}).catch(() => {});
-    const rail = await p.evaluate(() => ({exp: document.getElementById('picker-toggle').getAttribute('aria-expanded'),
-      hidden: document.getElementById('picker-body').hidden, w: document.getElementById('picker').getBoundingClientRect().width}));
-    check(rail.exp === 'false' && rail.hidden && rail.w < 120, 'B12 with picks, the picker collapses to a rail (aria-expanded=false)', rail);
+    const rail = await p.evaluate(() => { const r = document.getElementById('picker').getBoundingClientRect(); return {exp: document.getElementById('picker-toggle').getAttribute('aria-expanded'),
+      hidden: document.getElementById('picker-body').hidden, h: r.height, above: r.bottom <= document.getElementById('main').getBoundingClientRect().top}; });
+    check(rail.exp === 'false' && rail.hidden && rail.h < 80 && rail.above, 'B12 with picks, the picker folds to a one-line bar above the map (aria-expanded=false)', rail);
     await p.evaluate(() => { if (document.getElementById('picker-body').hidden) document.getElementById('picker-toggle').click(); });
     const litChip = await p.$('#view-columns .chip[data-lit="1"]');
     if (litChip) await litChip.click();
