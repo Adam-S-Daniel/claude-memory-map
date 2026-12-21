@@ -1,0 +1,50 @@
+name: Site watch
+# Every 30 minutes (dispatched by the fleet workflow scheduler from
+# .github/scheduler.yml): reads what site-preview and site-sync left in the site
+# repo, because both report green as soon as they push (issue #156).
+#  - Each open PR with a preview mirror gets a `site-checks` commit status:
+#    pending while the site's checks run on the mirror, then success or failure.
+#    It is NOT a required check; it tells you the merge would not go live.
+#  - When the site main's copy differs from this repo's main for more than
+#    GRACE_HOURS (sooner if the sync PR's checks or the sync run failed), one
+#    `site-sync` issue opens here; it closes once the live copy matches.
+# Scheduled failures of this workflow itself are caught by scheduled-run-health.yml.
+# Copy-portable: only the env block below names this tool.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write   # the site-checks status on each open PR's head
+  issues: write     # open, update and close the site-sync issue
+  actions: read     # the newest site-sync run
+
+env:
+  SITE_REPO: Adam-S-Daniel/adamdaniel.ai
+  TOOL_SLUG: claude-memory-map
+  SOURCE_FILE: index.html
+  SYNC_WORKFLOW: site-sync.yml
+  STATUS_CONTEXT: site-checks
+  ISSUE_LABEL: site-sync
+  GRACE_HOURS: '3'
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '20'
+
+      - name: Check the previews and the live copy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SITE_TOKEN: ${{ secrets.SITE_SYNC_TOKEN }}
+        run: node scripts/site_watch.js

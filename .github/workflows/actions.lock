@@ -15,6 +15,9 @@ workflows:
         - 'actions/checkout@v7.0.1'
     '.github/workflows/site-sync.yml':
         - 'actions/checkout@v7.0.1'
+    '.github/workflows/site-watch.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v7.2.0'
     '.github/workflows/source-check.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'

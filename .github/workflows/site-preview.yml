@@ -32,6 +32,7 @@ concurrency:
 permissions:
   contents: read
   pull-requests: write # comment the preview link on this PR (GITHUB_TOKEN)
+  statuses: write # mark site-checks pending on this head until site-watch.yml reads the mirror's checks
 
 env:
   SITE_REPO: Adam-S-Daniel/adamdaniel.ai
@@ -104,6 +105,7 @@ jobs:
         if: steps.relevance.outputs.relevant == 'true' && steps.sync.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.SITE_SYNC_TOKEN }}
+          REPO_TOKEN: ${{ github.token }} # this repo's comment; GH_TOKEN is the site PAT
           SRC_TITLE: ${{ github.event.pull_request.title }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -123,10 +125,23 @@ jobs:
           ${COMMENT_MARKER}
           **Site preview:** ${preview_url}
 
-          Mirrored to ${SITE_REPO}#${pr} at \`${HEAD_SHA::7}\`. The link goes live once the site's *Deploy Preview* run for that PR finishes (a minute or two), and it updates on every push here. The full \`/tools/\` page chrome requires adamdaniel.ai#2280 on the site's main — until then use ${preview_url%tools/claude-memory-map/}assets/tools/claude-memory-map/ for the bare asset.
+          Mirrored to ${SITE_REPO}#${pr} at \`${HEAD_SHA::7}\`. The \`site-checks\` status on this PR says whether the site's own checks pass on that mirror (\`site-watch.yml\` updates it every half hour); a red one means the merge would not go live. The link goes live once the site's *Deploy Preview* run for that PR finishes (a minute or two), and it updates on every push here. The full \`/tools/\` page chrome requires adamdaniel.ai#2280 on the site's main — until then use ${preview_url%tools/claude-memory-map/}assets/tools/claude-memory-map/ for the bare asset.
           EOF
           )
-          GH_TOKEN="${{ github.token }}" bash scripts/upsert-comment.sh "$PR_NUMBER" "$COMMENT_MARKER" "$comment"
+          GH_TOKEN="$REPO_TOKEN" bash scripts/upsert-comment.sh "$PR_NUMBER" "$COMMENT_MARKER" "$comment"
+
+      # `mirror` goes green once the push lands, long before the site's checks
+      # finish. Until site-watch.yml reads them, this head shows site-checks as
+      # pending, so a merge cannot read the head as all green (issue #156).
+      - name: Mark site-checks pending on this head
+        if: steps.relevance.outputs.relevant == 'true' && steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+            -f state=pending -f context=site-checks \
+            -f description="Waiting for the site's checks on the preview mirror" >/dev/null
 
   teardown:
     if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository

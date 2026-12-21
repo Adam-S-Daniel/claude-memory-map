@@ -13,3 +13,9 @@ source-check.yml:
   # Off-peak offset minute; once a day is plenty for help-center pages.
   schedules:
     - cron: "23 11 * * *"
+
+site-watch.yml:
+  # Every half hour at offset minutes: a preview's site checks finish a few
+  # minutes after the mirror push, and the status stays pending until this runs.
+  schedules:
+    - cron: "7,37 * * * *"
