@@ -20,7 +20,10 @@ Output is one status line with no count, session id, title or path, so the
 task's log carries no personal data. The collector's own output (it prints
 session counts) is discarded.
 
-Exit codes: 0 done (changed or not), 1 a step failed, 2 bad arguments.
+Exit codes: 0 done (changed or not), 1 a step failed, 2 bad arguments, 4 done, but
+the cloud fetch has ended partial for several runs in a row (fetch_cloud_sessions.py's
+PARTIAL_ALERT_RUNS), so it is not keeping up; the task-health check reports any
+non-zero exit.
 """
 
 from __future__ import annotations
@@ -74,15 +77,21 @@ def fetch_status_line(proc: "subprocess.CompletedProcess[str]") -> str:
     return "failed (exit " + str(proc.returncode) + ")"
 
 
+FETCH_BEHIND = 4  # fetch_cloud_sessions.py: partial too many runs in a row
+
+
 def refresh(repo: Path, state: Path, runner: Runner, today: str, dry_run: bool,
-            max_sessions: int) -> tuple[int, str]:
+            fetch_args: Sequence[str] = ()) -> tuple[int, str]:
+    """Fetch, collect and open a pull request. A run that otherwise succeeds exits 4
+    (``FETCH_BEHIND``) when the fetch says it has fallen behind."""
     py = sys.executable
     cloud = state / "cloud"
     cloud.mkdir(parents=True, exist_ok=True)
 
     fetch = runner([py, "-I", str(repo / "scripts" / "fetch_cloud_sessions.py"),
-                    "--state", str(cloud), "--max-sessions", str(max_sessions)], repo)
+                    "--state", str(cloud), *fetch_args], repo)
     fetch_status = fetch_status_line(fetch)
+    ok = FETCH_BEHIND if fetch.returncode == FETCH_BEHIND else 0
 
     collect_cmd = [py, "-I", str(repo / "scripts" / "observe_memory.py"),
                    "--public-out", str(repo / PUBLIC_FILES[0]),
@@ -101,16 +110,16 @@ def refresh(repo: Path, state: Path, runner: Runner, today: str, dry_run: bool,
     if status.returncode != 0:
         return 1, "memory map refresh: git status failed"
     if not status.stdout.strip():
-        return 0, "memory map refresh: no change; cloud fetch " + fetch_status
+        return ok, "memory map refresh: no change; cloud fetch " + fetch_status
     if dry_run:
-        return 0, "memory map refresh: changed (dry run, nothing pushed); cloud fetch " + fetch_status
+        return ok, "memory map refresh: changed (dry run, nothing pushed); cloud fetch " + fetch_status
 
     open_prs = runner(["gh", "pr", "list", "--state", "open", "--search", "head:" + BRANCH_PREFIX,
                        "--json", "number", "--jq", "length"], repo)
     if open_prs.returncode != 0:
         return 1, "memory map refresh: could not list open pull requests"
     if open_prs.stdout.strip() not in ("", "0"):
-        return 0, "memory map refresh: changed, but an earlier refresh pull request is still open; cloud fetch " + fetch_status
+        return ok, "memory map refresh: changed, but an earlier refresh pull request is still open; cloud fetch " + fetch_status
 
     branch = BRANCH_PREFIX + today
     steps: list[tuple[str, list[str]]] = [
@@ -128,7 +137,7 @@ def refresh(repo: Path, state: Path, runner: Runner, today: str, dry_run: bool,
             return 1, "memory map refresh: could not " + what
     # Labels and the assignee are best effort; the pull request already exists.
     runner(["gh", "pr", "edit", branch, "--add-label", LABEL, "--add-assignee", "Adam-S-Daniel"], repo)
-    return 0, "memory map refresh: changed; opened a pull request; cloud fetch " + fetch_status
+    return ok, "memory map refresh: changed; opened a pull request; cloud fetch " + fetch_status
 
 
 def main(argv: Sequence[str] | None = None, runner: Runner = run,
@@ -137,7 +146,9 @@ def main(argv: Sequence[str] | None = None, runner: Runner = run,
     parser.add_argument("--state", required=True,
                         help="private state folder (cloud fetch and private report), outside the repository")
     parser.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent))
-    parser.add_argument("--max-sessions", type=int, default=400)
+    parser.add_argument("--max-sessions", type=int, help="passed to fetch_cloud_sessions.py (default there: no cap)")
+    parser.add_argument("--time-budget", type=int,
+                        help="seconds the cloud fetch may run; passed to fetch_cloud_sessions.py (default there: 35 minutes)")
     parser.add_argument("--dry-run", action="store_true", help="collect, but commit, push and open nothing")
     args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
@@ -145,7 +156,12 @@ def main(argv: Sequence[str] | None = None, runner: Runner = run,
     if state == repo or repo in state.parents:
         print("memory map refresh: --state must be outside the repository")
         return 2
-    rc, line = refresh(repo, state, runner, now().strftime("%Y-%m-%d"), args.dry_run, args.max_sessions)
+    fetch_args: list[str] = []
+    if args.max_sessions is not None:
+        fetch_args += ["--max-sessions", str(args.max_sessions)]
+    if args.time_budget is not None:
+        fetch_args += ["--time-budget", str(args.time_budget)]
+    rc, line = refresh(repo, state, runner, now().strftime("%Y-%m-%d"), args.dry_run, fetch_args)
     print(line)
     return rc
 

@@ -30,8 +30,17 @@ writes `sessions_list.jsonl` and `transcripts/` for the two flags above. It only
 sends GET requests to the Claude Code sessions API (the reads ai-usage-dashboard
 already makes), so it runs no model and uses no tokens or plan allowance. It
 reads the existing Claude Code login and never refreshes it, fetches only
-sessions that changed since its last run (at most `--max-sessions` a run),
-waits out an HTTP 429 and prints one status line with no count or id.
+sessions that changed since its last run, waits out an HTTP 429 and prints one
+status line with no count or id.
+
+A run is bounded by time, not by a session count: it fetches until nothing is
+due or `--time-budget` seconds (35 minutes by default, inside the weekly task's
+60) are spent; `--max-sessions` can still cap the count. It takes due sessions
+alternately from the newest and the oldest end, so newer sessions arriving
+every week cannot keep an old one waiting for ever. A run that ends `partial`
+after other partial runs says for how many runs in a row (`runs.json` keeps the
+streak), and from the third in a row the fetch, and with it the weekly refresh,
+exits 4 so the task-health check flags a fetch that cannot keep up.
 
 For each session it asks for three streams and saves each in its own section
 of the session's file, after a first line that names the layout
