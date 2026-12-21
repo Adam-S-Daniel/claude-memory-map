@@ -42,26 +42,33 @@ class FakeApi:
         return 200, {}, json.dumps({"data": events, "next_cursor": None}).encode()
 
 
-class DuetApi(FakeApi):
-    """``teleport`` answers teleport-events per session: an HTTP status, or "empty" for a 200 with no events.
-    ``events`` does the same for the fallback endpoint; a session missing from it gets one event."""
+def stream_of(path: str) -> str:
+    endpoint = path.split("/")[4].split("?")[0]
+    return endpoint + "-subagents" if "subagents=true" in path else endpoint
 
-    def __init__(self, sessions: list[dict[str, Any]], teleport: dict[str, Any], events: dict[str, Any]) -> None:
+
+class StreamApi(FakeApi):
+    """Answers each of a session's three streams from its own table: ``main`` (the session's own
+    transcript), ``subagents`` and ``events``. A value is an HTTP status, or "empty" for a 200 with
+    no events; a session missing from a table gets one event that names its stream."""
+
+    def __init__(self, sessions: list[dict[str, Any]], main: dict[str, Any] | None = None,
+                 subagents: dict[str, Any] | None = None, events: dict[str, Any] | None = None) -> None:
         super().__init__(sessions)
-        self.teleport = teleport
-        self.events = events
+        self.tables = {"teleport-events": main or {}, "teleport-events-subagents": subagents or {},
+                       "events": events or {}}
 
     def __call__(self, path: str) -> tuple[int, dict[str, str], bytes]:
         if path.startswith("v1/code/sessions?"):
             return super().__call__(path)
         self.calls.append(path)
-        sid, endpoint = path.split("/")[3], path.split("/")[4].split("?")[0]
-        answer = (self.teleport if endpoint == "teleport-events" else self.events).get(sid)
+        sid, stream = path.split("/")[3], stream_of(path)
+        answer = self.tables[stream].get(sid)
         if answer == "empty":
             return 200, {}, b'{"data": []}'
         if isinstance(answer, int):
             return answer, {}, b""
-        event = {"event_type": "system", "payload": {"type": "system", "subtype": "init", "cwd": "", "from": endpoint}}
+        event = {"event_type": "system", "payload": {"type": "system", "subtype": "init", "cwd": "", "from": stream}}
         return 200, {}, json.dumps({"data": [event], "next_cursor": None}).encode()
 
 
@@ -75,46 +82,64 @@ def transcript(state: Path, sid: str) -> list[dict[str, Any]]:
     return [json.loads(line) for line in (state / "transcripts" / (sid + ".jsonl")).read_text().splitlines()]
 
 
-class DuetFallback(unittest.TestCase):
-    def test_a_403_falls_back_to_events_and_marks_the_source(self) -> None:
-        api = DuetApi([session("cse_ccs", "t1", environment_kind="ccs")], teleport={"cse_ccs": 403}, events={})
+def shape(rows: list[dict[str, Any]]) -> list[str]:
+    """A transcript file as a list: ``layout``, then ``[name]`` per section marker and ``name`` per event."""
+    out = []
+    for row in rows:
+        if row.get("type") == "fetch_layout":
+            out.append("layout " + str(row.get("version")))
+        elif row.get("type") == "fetch_source":
+            out.append("[" + row["source"] + "]")
+        else:
+            out.append(row["from"])
+    return out
+
+
+class Streams(unittest.TestCase):
+    def test_the_main_thread_the_subagents_and_the_event_stream_are_all_saved(self) -> None:
+        api = StreamApi([session("cse_a", "t1")])
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp)
             self.assertEqual(run(api, state), ("complete", []))
-            rows = transcript(state, "cse_ccs")
-            self.assertEqual(rows[0], {"type": "fetch_source", "source": "events-fallback"})
-            self.assertEqual(rows[1]["from"], "events")
+            self.assertEqual(shape(transcript(state, "cse_a")), [
+                "layout 2", "[teleport-events]", "teleport-events", "[teleport-events-subagents]",
+                "teleport-events-subagents", "[events]", "events"])
+            self.assertEqual(json.loads((state / "fetched.json").read_text()), {"cse_a": "t1"})
+        main = [c for c in api.calls if "teleport-events" in c and "subagents" not in c]
+        self.assertEqual(len(main), 1, "the session's own transcript is asked for without subagents=true")
+
+    def test_a_stream_the_api_does_not_serve_is_left_out(self) -> None:
+        # Duet's own chat: both teleport streams answer 403, the event stream is served.
+        api = StreamApi([session("cse_ccs", "t1", environment_kind="ccs")],
+                        main={"cse_ccs": 403}, subagents={"cse_ccs": 403})
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            self.assertEqual(run(api, state), ("complete", []))
+            self.assertEqual(shape(transcript(state, "cse_ccs")), ["layout 2", "[events]", "events"])
             self.assertEqual(json.loads((state / "fetched.json").read_text()), {"cse_ccs": "t1"})
-        self.assertTrue(any("/events?" in c for c in api.calls))
 
-    def test_an_empty_200_falls_back_to_events(self) -> None:
-        api = DuetApi([session("cse_ccs", "t1")], teleport={"cse_ccs": "empty"}, events={})
+    def test_a_stream_with_no_events_has_no_section(self) -> None:
+        # A session that started no subagent.
+        api = StreamApi([session("cse_a", "t1")], subagents={"cse_a": "empty"}, events={"cse_a": 404})
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp)
             self.assertEqual(run(api, state), ("complete", []))
-            self.assertEqual([r.get("source") or r.get("from") for r in transcript(state, "cse_ccs")],
-                             ["events-fallback", "events"])
+            self.assertEqual(shape(transcript(state, "cse_a")), ["layout 2", "[teleport-events]", "teleport-events"])
 
-    def test_teleport_events_with_events_is_used_as_is(self) -> None:
-        api = DuetApi([session("cse_a", "t1")], teleport={}, events={"cse_a": 500})
-        with tempfile.TemporaryDirectory() as tmp:
-            state = Path(tmp)
-            self.assertEqual(run(api, state), ("complete", []))
-            self.assertEqual([r["from"] for r in transcript(state, "cse_a")], ["teleport-events"])
-        self.assertFalse(any("/events?" in c for c in api.calls))
+    def test_a_failure_on_any_stream_does_not_save_a_partial_transcript(self) -> None:
+        for stream in ("main", "subagents", "events"):
+            with self.subTest(stream=stream), tempfile.TemporaryDirectory() as tmp:
+                api = StreamApi([session("cse_a", "t1")], **{stream: {"cse_a": 500}})
+                state = Path(tmp)
+                self.assertEqual(run(api, state), ("complete", ["cloud fetch: not fetched this run: http 500 1"]))
+                self.assertFalse((state / "fetched.json").exists())
+                self.assertFalse((state / "transcripts").exists())
 
-    def test_a_teleport_error_other_than_403_does_not_fall_back(self) -> None:
-        api = DuetApi([session("cse_a", "t1")], teleport={"cse_a": 500}, events={})
-        with tempfile.TemporaryDirectory() as tmp:
-            state = Path(tmp)
-            self.assertEqual(run(api, state), ("complete", ["cloud fetch: not fetched this run: http 500 1"]))
-            self.assertFalse((state / "fetched.json").exists())
-        self.assertFalse(any("/events?" in c for c in api.calls))
-
-    def test_both_failing_is_not_marked_fetched_and_is_counted_by_status(self) -> None:
-        api = DuetApi([session("cse_x", "t1"), session("cse_y", "t2"), session("cse_z", "t3")],
-                      teleport={"cse_x": 403, "cse_y": 403, "cse_z": 403},
-                      events={"cse_x": 403, "cse_y": 404, "cse_z": 403})
+    def test_every_stream_unserved_is_not_marked_fetched_and_is_counted_by_status(self) -> None:
+        ids = ("cse_x", "cse_y", "cse_z")
+        api = StreamApi([session("cse_x", "t1"), session("cse_y", "t2"), session("cse_z", "t3")],
+                        main=dict.fromkeys(ids, 403), subagents=dict.fromkeys(ids, 403),
+                        events={"cse_x": 403, "cse_y": 404, "cse_z": 403})
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp)
             status, reports = run(api, state)
@@ -124,19 +149,20 @@ class DuetFallback(unittest.TestCase):
             self.assertFalse((state / "transcripts").exists())
             api.calls.clear()
             run(api, state)
-        self.assertEqual(sum("teleport-events" in c for c in api.calls), 3)
+        self.assertEqual(sum(stream_of(c) == "teleport-events" for c in api.calls if "/cse_" in c), 3)
 
     def test_the_count_is_reported_when_a_login_error_ends_the_run(self) -> None:
-        api = DuetApi([session("cse_b", "t2"), session("cse_a", "t1")],
-                      teleport={"cse_b": 403, "cse_a": 401}, events={"cse_b": 404})
+        api = StreamApi([session("cse_b", "t2"), session("cse_a", "t1")],
+                        main={"cse_b": 403, "cse_a": 401}, subagents={"cse_b": 403}, events={"cse_b": 404})
         reports: list[str] = []
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(fc.LoginError):
             fc.refresh(Path(tmp), api, max_sessions=10, max_wait=1, sleep=lambda _s: None, report=reports.append)
         self.assertEqual(reports, ["cloud fetch: not fetched this run: http 404 1"])
 
-    def test_no_events_from_either_is_not_marked_fetched_and_goes_last(self) -> None:
-        api = DuetApi([session("cse_new", "t1"), session("cse_none", "t2")],
-                      teleport={"cse_new": 403, "cse_none": "empty"}, events={"cse_new": 403, "cse_none": "empty"})
+    def test_no_events_from_any_stream_is_not_marked_fetched_and_goes_last(self) -> None:
+        api = StreamApi([session("cse_new", "t1"), session("cse_none", "t2")],
+                        main={"cse_new": 403, "cse_none": "empty"}, subagents={"cse_new": 403, "cse_none": "empty"},
+                        events={"cse_new": 403, "cse_none": "empty"})
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp)
             self.assertEqual(run(api, state, max_sessions=1),
@@ -149,16 +175,17 @@ class DuetFallback(unittest.TestCase):
             run(api, state, max_sessions=1)
             self.assertEqual({c.split("/")[3] for c in api.calls if not c.startswith("v1/code/sessions?")}, {"cse_new"})
             # Once it has events, it is fetched and leaves the ledger; the one that
-            # answers 403 on both endpoints stays in it.
-            api.teleport["cse_none"] = None
+            # answers 403 on every endpoint stays in it.
+            api.tables["teleport-events"]["cse_none"] = None
             run(api, state)
             self.assertEqual(json.loads((state / "empty.json").read_text()), {"cse_new": "t1"})
             self.assertEqual(json.loads((state / "fetched.json").read_text()), {"cse_none": "t2"})
 
     def test_unserved_sessions_go_last_and_do_not_keep_the_run_partial(self) -> None:
         # Two sessions no endpoint serves (no events; 403 then 404) and one that has events.
-        api = DuetApi([session("cse_none", "t3"), session("cse_gone", "t2"), session("cse_ok", "t1")],
-                      teleport={"cse_none": "empty", "cse_gone": 403}, events={"cse_none": "empty", "cse_gone": 404})
+        api = StreamApi([session("cse_none", "t3"), session("cse_gone", "t2"), session("cse_ok", "t1")],
+                        main={"cse_none": "empty", "cse_gone": 403}, subagents={"cse_none": "empty", "cse_gone": 403},
+                        events={"cse_none": "empty", "cse_gone": 404})
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp)
             # First run: newest first, so the session with events waits for the next run.
@@ -173,26 +200,31 @@ class DuetFallback(unittest.TestCase):
             self.assertEqual(json.loads((state / "fetched.json").read_text()), {"cse_ok": "t1"})
             # A new updated_at makes an unserved session due again, ahead of the rest.
             api.sessions[0]["updated_at"] = "t4"
-            api.teleport["cse_none"] = None
+            api.tables["teleport-events"]["cse_none"] = None
             api.calls.clear()
             self.assertEqual(run(api, state, max_sessions=1)[0], "complete")
             self.assertEqual(json.loads((state / "fetched.json").read_text()), {"cse_ok": "t1", "cse_none": "t4"})
             self.assertEqual(json.loads((state / "empty.json").read_text()), {"cse_gone": "t2"})
 
-    def test_a_saved_empty_transcript_is_requeued_and_refetched(self) -> None:
-        api = DuetApi([session("cse_empty", "t1", environment_kind="ccs"), session("cse_full", "t2")],
-                      teleport={"cse_empty": "empty"}, events={})
+    def test_a_transcript_saved_in_an_older_layout_is_refetched(self) -> None:
+        # Earlier versions saved one stream only: nothing at all, the subagents' transcripts with no
+        # marker, or the event stream after an events-fallback marker. None held the main thread.
+        old = {"cse_empty": "", "cse_subagents": '{"type": "user", "isSidechain": true}\n',
+               "cse_events": '{"source": "events-fallback", "type": "fetch_source"}\n{"type": "system"}\n'}
+        current = fc.LAYOUT_MARKER + "\n" + fc.section_marker("events") + '\n{"type": "system"}\n'
+        api = StreamApi([session(sid, "t1") for sid in (*old, "cse_current")])
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp)
             (state / "transcripts").mkdir()
-            (state / "transcripts" / "cse_empty.jsonl").write_text("")
-            (state / "transcripts" / "cse_full.jsonl").write_text('{"type": "user"}\n')
-            (state / "fetched.json").write_text(json.dumps({"cse_empty": "t1", "cse_full": "t2"}))
+            for sid, text in {**old, "cse_current": current}.items():
+                (state / "transcripts" / (sid + ".jsonl")).write_text(text)
+            (state / "fetched.json").write_text(json.dumps(dict.fromkeys((*old, "cse_current"), "t1")))
             self.assertEqual(run(api, state), ("complete", []))
-            self.assertEqual(transcript(state, "cse_empty")[0]["source"], "events-fallback")
-            self.assertEqual(json.loads((state / "fetched.json").read_text()), {"cse_empty": "t1", "cse_full": "t2"})
+            for sid in old:
+                self.assertEqual(shape(transcript(state, sid))[:2], ["layout 2", "[teleport-events]"], sid)
+            self.assertEqual((state / "transcripts" / "cse_current.jsonl").read_text(), current)
         fetched_ids = {c.split("/")[3] for c in api.calls if not c.startswith("v1/code/sessions?")}
-        self.assertEqual(fetched_ids, {"cse_empty"})
+        self.assertEqual(fetched_ids, set(old))
 
 
 class Refresh(unittest.TestCase):
@@ -211,7 +243,7 @@ class Refresh(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in (state / "transcripts").iterdir()), ["cse_a.jsonl", "cse_b.jsonl"])
             api.calls.clear()
             self.assertEqual(fc.refresh(state, api, max_sessions=10, max_wait=60, sleep=waits.append), "complete")
-            self.assertFalse(any("teleport-events" in c for c in api.calls), api.calls)
+            self.assertFalse(any("/cse_" in c for c in api.calls), api.calls)
         self.assertEqual(waits, [])
 
     def test_four_listings_and_earlier_rows_kept(self) -> None:
