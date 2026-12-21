@@ -1356,6 +1356,25 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     const wantEmpty = ORACLE.read({picks: ['routines'], scope: 'across'});
     check(emptyCol.cols.join() === 'cloud' && wantEmpty.sessions[0] && Object.keys(wantEmpty.sessions[0].stores).length === 0 && /No shared store on this map\./.test(emptyCol.sync),
           'N7 a cloud scheduled task under "across" keeps its column and says it has no shared store there', emptyCol.cols);
+    // a thing that is no shared store is never called one, also where the same kind of thing exists in another place
+    await setState(p, {picks: ['win_cli_wsl', 'win_cli_native'], view: 'constellation'});
+    const seeAlso = await p.evaluate(() => {
+      const text = target => { const d = document.createElement('div'); d.innerHTML = MM.dossierHTML(target); return d.textContent.replace(/\s+/g, ' '); };
+      return {loose: text('node|skills_listing@wslfs'), store: text('node|user_claude_md@wslfs')};
+    });
+    check(/Not a shared store: each session gets its own\./.test(seeAlso.loose) && /See also ?The same kind of thing in another place\./.test(seeAlso.loose) && !/its own store/.test(seeAlso.loose)
+          && /See also ?The same kind of thing, kept somewhere else: each is its own store\./.test(seeAlso.store),
+          'N7b details for a thing that is no shared store point to its like in another place without calling either a store; a store’s details still say each is its own', seeAlso.loose.slice(0, 300));
+    // the evidence of the sessions the reader picked comes before that of sessions not picked
+    await setState(p, {picks: ['ch_standalone'], classic: true});
+    const order = await p.evaluate(() => {
+      const d = document.createElement('div'); d.innerHTML = MM.dossierHTML('chip|chat|classic_project_memory');
+      return [...d.querySelectorAll('.evcard')].map(c => ({head: c.querySelector('h3').textContent, picked: !c.classList.contains('notpicked'), text: c.textContent.replace(/\s+/g, ' ')}));
+    });
+    const perSession = order.filter(c => c.head !== 'Anthropic’s docs'); // the chip's own general sentences close the list
+    check(perSession.length === 3 && perSession[0].picked && perSession[0].head === 'Chats' && /outside of projects too/.test(perSession[0].text) && /Read only from outside the project/.test(perSession[0].text)
+          && perSession.slice(1).every(c => !c.picked && / \(not picked\)$/.test(c.head)),
+          'N7c a chip’s details give the picked session’s own evidence first (Chats and classic project memory: Anthropic’s sentence about chats outside projects), then the sessions not picked', order.map(c => c.head));
     await setState(p, {picks: []});
     await p.select('#scope', 'within');
     check(await p.evaluate(() => !document.getElementById('lensnote') && location.hash === '#scope=within'), 'N8 with nothing picked the filter shows no note, and the address still records it');

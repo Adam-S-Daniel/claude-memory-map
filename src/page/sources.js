@@ -357,7 +357,7 @@
     const el = $('#reach');
     el.hidden = !M.picked.length;
     document.body.dataset.reach = el.hidden ? 'off' : 'on';
-    if (el.hidden) { $('#reach-body').innerHTML = ''; return; }
+    if (el.hidden) { $('#reach-body').innerHTML = ''; $('#reach-count').textContent = ''; return; }
     const union = new Set(M.links.map(l => l.card)).size;
     const one = M.per[0];
     $('#reach-count').innerHTML = '<span class="rk-label">Reach</span> ' + (M.per.length === 1

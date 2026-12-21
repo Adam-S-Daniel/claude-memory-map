@@ -4,7 +4,7 @@
 //   node tests/tests_permutations.js            the standard run (part of npm test)
 //   node tests/tests_permutations.js --deep     every way alone and every pair in more settings, and many more random states
 //   options: --n <count> of random states, --seed <number> to repeat a run, --verbose for one line per state,
-//            --only single|pair|random to run one family
+//            --only single|pair|random|source to run one family
 //
 // For every state, at the desktop and the phone size the project designs for, it checks that
 //   - the address is rewritten in its one plain form and the controls say what it says, however the link was typed
@@ -24,7 +24,9 @@ const ROOT = path.resolve(__dirname, '..');
 const TARGET = 'file://' + path.join(ROOT, 'index.html');
 const MODEL = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/model.json'), 'utf8'));
 const OBSERVED = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/observed-memory.json'), 'utf8'));
-const ORACLE = require('./oracle.js')(MODEL);
+const REACH = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/reach-sources.json'), 'utf8'));
+const ORACLE = require('./oracle.js')(MODEL, REACH);
+const RH = require('./reach_harness.js')(MODEL, REACH, ORACLE);
 const {launchOptions, observedResolves, READ_PAGE, differences} = require('./harness.js')(MODEL, OBSERVED);
 
 const ARGS = process.argv.slice(2);
@@ -38,8 +40,9 @@ function numberOpt(name, dflt){
 }
 const DEEP = flag('deep'), VERBOSE = flag('verbose');
 const SEED = numberOpt('seed', 20261221), N = numberOpt('n', DEEP ? 1500 : 150);
+const N_SOURCE = Math.max(1, Math.round(N * 0.6));
 const ONLY = ARGS.includes('--only') ? ARGS[ARGS.indexOf('--only') + 1] : null;
-if (ONLY !== null && !['single', 'pair', 'random'].includes(ONLY)) { console.error('--only takes single, pair or random'); process.exit(2); }
+if (ONLY !== null && !['single', 'pair', 'random', 'source'].includes(ONLY)) { console.error('--only takes single, pair, random or source'); process.exit(2); }
 
 // the two sizes the project designs for
 const SIZES = [
@@ -141,6 +144,51 @@ function addressFor(st, messy){
   return (messy ? shuffle(parts) : parts).join('&');
 }
 
+// The second way in: a selection of memory sources, with everything else a link can carry. Session picks
+// travel in the address in this mode too, and play no part in what a source reaches.
+const SOURCES_CLASSIC = ORACLE.reach({classic: true}).listed, SOURCES_PLAIN = ORACLE.reach({classic: false}).listed;
+const CLASSIC_ONLY_SOURCES = SOURCES_CLASSIC.filter(id => !SOURCES_PLAIN.includes(id));
+const MERGED_CHIPS = REACH.merged.flatMap(m => m.chips.filter(c => c !== m.id));
+function randomSourceState(){
+  const classic = rng() < 0.3;
+  const pool = classic ? SOURCES_CLASSIC : SOURCES_PLAIN;
+  const m = rng();
+  let sources;
+  if (m < 0.04) sources = [];
+  else if (m < 0.5) sources = sample(pool, 1);
+  else if (m < 0.85) sources = sample(pool, 2 + int(3));
+  else if (m < 0.97) sources = sample(pool, 5 + int(8));
+  else sources = pool.slice();
+  const rows = classic ? ALL : OFFERED;
+  return {sources, picks: rng() < 0.3 ? sample(rows, 1 + int(3)) : [], classic, setup: rng() < 0.4,
+    scope: oneOf(['both', 'both', 'both', 'across', 'within']), full: rng() < 0.25, view: rng() < 0.4 ? 'constellation' : 'columns', mode: 'sources'};
+}
+// The address a reader might type for it: sources in any order, one that does not exist, a chip that is only
+// part of a merged source (not a source by itself), a repeated one, and, with classic projects off, a source
+// only classic projects have. None of those belongs in the tidied address.
+function sourceAddressFor(st, messy){
+  let ids = st.sources.slice();
+  const parts = [];
+  if (messy) {
+    ids = shuffle(ids);
+    if (rng() < 0.15) ids.splice(int(ids.length + 1), 0, 'no_such_source');
+    if (MERGED_CHIPS.length && rng() < 0.12) ids.splice(int(ids.length + 1), 0, oneOf(MERGED_CHIPS));
+    if (ids.length && rng() < 0.1) ids.push(ids[0]);
+    if (!st.classic && CLASSIC_ONLY_SOURCES.length && rng() < 0.12) ids.splice(int(ids.length + 1), 0, oneOf(CLASSIC_ONLY_SOURCES));
+  }
+  const rows = messy ? shuffle(st.picks) : st.picks.slice();
+  if (rows.length) parts.push('use=' + rows.join('.'));
+  if (st.view !== 'columns') parts.push('view=' + st.view); else if (messy && rng() < 0.1) parts.push('view=columns');
+  if (st.scope !== 'both') parts.push('scope=' + st.scope);
+  if (st.setup) parts.push('setup=1'); else if (messy && rng() < 0.1) parts.push('setup=0');
+  if (st.full) parts.push('labels=full');
+  if (st.classic) parts.push('classic=1');
+  parts.push('mode=sources');
+  if (ids.length) parts.push('src=' + ids.join('.'));
+  if (messy && rng() < 0.1) parts.push('zz=1');
+  return (messy ? shuffle(parts) : parts).join('&');
+}
+
 // ---------- reading the page ----------
 const UI_STATE = () => ({
   picks: [...document.querySelectorAll('input[data-pick]')].filter(i => i.checked).map(i => i.id),
@@ -233,7 +281,8 @@ const T0 = Date.now();
   const ctxs = [];
   for (const size of SIZES) ctxs.push({size, page: await open(size, ''), trail: [], at: ''});
   const verified = new Set(); // links whose "seen" has been held to the record
-  const stats = {states: 0, skipped: 0, details: 0, backs: 0, loads: 0, byFamily: {}};
+  const verifiedSource = new Set(); // links drawn in the second way in
+  const stats = {states: 0, skipped: 0, details: 0, backs: 0, loads: 0, sourceLoads: 0, byFamily: {}};
 
   async function runState(ctx, st, family, messy){
     const want = ORACLE.read(st);
@@ -375,6 +424,86 @@ const T0 = Date.now();
     if (stats.states % 200 === 0) console.log(`  … ${stats.states} states, ${failures.length} failed  [${Math.round((Date.now() - T0) / 1000)}s]`);
   }
 
+  // The same walk for the second way in. tests/reach_harness.js reads the page and compares it with the
+  // oracle's reach for the state: the list of sources, the summary and its numbers, the columns, cards and
+  // chips, the graph and its list, the controls and the address.
+  // Whether the list of sources is folded is the reader's own doing and not in the address: a link opens on
+  // the result with the list folded, so that one field is left out of the comparison.
+  const sourceSnapshot = async page => JSON.stringify({snap: Object.assign(await page.evaluate(RH.snapPage), {picker: null}),
+    details: await page.evaluate(() => { const d = document.getElementById('dossier'); return d && !d.hidden ? d.innerText : null; })});
+  async function runSourceState(ctx, st, messy){
+    const want = RH.want(st);
+    if (want.hash === ctx.at) { stats.skipped++; return; }
+    const page = ctx.page, problems = [];
+    const addr = sourceAddressFor(st, messy);
+    where = ctx.size.name + ' #' + addr;
+    const say = (cond, text, detail) => { checksMade++; if (!cond) problems.push(text + (detail !== undefined ? ' ' + JSON.stringify(detail).slice(0, 400) : '')); };
+    try {
+      await page.bringToFront();
+      await edit(page, addr);
+      say(await hashOf(page) === want.hash, 'the address is not in its plain form', {got: await hashOf(page), want: want.hash});
+      const snap = await page.evaluate(RH.snapPage);
+      const diff = RH.diffState(st, snap);
+      say(diff.length === 0, 'the page differs from the model:', diff.slice(0, 5));
+      want.links.forEach(l => verifiedSource.add(l.id));
+      const text = await page.evaluate(READ_TEXT);
+      say(!BROKEN.test(text), 'the page shows a value that was never filled in', (text.match(BROKEN) || [])[0]);
+      // details through the address: the evidence for one picked source, or one kind of session it reaches
+      const h = await hashOf(page);
+      ctx.trail.push({hash: h, snap: await sourceSnapshot(page)});
+      ctx.at = h;
+      if (want.sources.length && rng() < 0.5) {
+        const src = oneOf(want.sources);
+        const target = src.reached.length && rng() < 0.5 ? 'card:' + oneOf(src.reached) : 'source:' + src.id;
+        await edit(page, h + '&open=' + target);
+        const d = await page.evaluate(() => { const el = document.getElementById('dossier'); return el && !el.hidden ? el.innerText : null; });
+        stats.details++;
+        const names = target.startsWith('source:') ? [src.label] : [RH.CARD[target.slice(5)].full, RH.CARD[target.slice(5)].label];
+        say(d !== null && names.some(n => d.replace(/\s+/g, ' ').includes(RH.norm(n))), 'details for ' + target + ' did not open on it', d === null ? null : d.slice(0, 120));
+        say(await hashOf(page) === h + '&open=' + target, 'the address lost the open details', {got: await hashOf(page), want: h + '&open=' + target});
+        say(d === null || !BROKEN.test(d), 'the details show a value that was never filled in', d === null ? null : (d.match(BROKEN) || [])[0]);
+        ctx.trail.push({hash: h + '&open=' + target, snap: await sourceSnapshot(page)});
+        ctx.at = h + '&open=' + target;
+      }
+      if (ctx.trail.length > 3 && rng() < 0.12) {
+        const n = 1 + int(3), tip = ctx.trail.length - 1;
+        stats.backs++;
+        for (const [dir, seq] of [['back', Array.from({length: n}, (_, i) => tip - 1 - i)], ['forward', Array.from({length: n}, (_, i) => tip - n + 1 + i)]]) {
+          for (const i of seq) {
+            where = ctx.size.name + ' ' + dir + ' to #' + ctx.trail[i].hash;
+            await step(page, dir);
+            const e = ctx.trail[i];
+            say(await hashOf(page) === e.hash, dir + ' did not land on the earlier address', {got: await hashOf(page), want: e.hash});
+            const again = await sourceSnapshot(page);
+            say(again === e.snap, dir + ' to #' + e.hash + ' shows a different page', again === e.snap ? undefined : firstDifference(again, e.snap));
+          }
+        }
+      }
+      if (stats.sourceLoads < 3 || rng() < 0.06) {
+        const e = ctx.trail[ctx.trail.length - 1];
+        stats.loads++; stats.sourceLoads++;
+        where = ctx.size.name + ' fresh load of #' + e.hash;
+        const fresh = await open(ctx.size, e.hash);
+        say(await hashOf(fresh) === e.hash, 'a fresh load changed the address', {got: await hashOf(fresh), want: e.hash});
+        const again = await sourceSnapshot(fresh);
+        say(again === e.snap, 'a fresh load of #' + e.hash + ' shows a different page', again === e.snap ? undefined : firstDifference(again, e.snap));
+        await fresh.close();
+        await page.bringToFront();
+      }
+    } catch (err) {
+      problems.push('the check itself failed: ' + err.message);
+      await ctx.page.close().catch(e => console.error('could not close the page: ' + e.message));
+      ctx.page = await open(ctx.size, '');
+      ctx.trail = []; ctx.at = '';
+    }
+    stats.states++;
+    stats.byFamily.source = (stats.byFamily.source || 0) + 1;
+    const name = `source ${ctx.size.name} #${addr}`;
+    if (problems.length) { failures.push(name); console.log('  FAIL', name + '\n       ' + problems.slice(0, 6).join('\n       ')); }
+    else { passes++; if (VERBOSE) console.log('  PASS', name); }
+    if (stats.states % 200 === 0) console.log(`  … ${stats.states} states, ${failures.length} failed  [${Math.round((Date.now() - T0) / 1000)}s]`);
+  }
+
   let k = 0;
   const runs = f => ONLY === null || ONLY === f;
   console.log('\nP1. Each way of using Claude alone');
@@ -383,6 +512,15 @@ const T0 = Date.now();
   if (runs('pair')) for (const st of pairs()) await runState(ctxs[k++ % 2], st, 'pair', k % 3 === 0);
   console.log('\nP3. Random selections, typed as a reader might');
   if (runs('random')) for (let i = 0; i < N; i++) await runState(ctxs[k++ % 2], randomState(), 'random', true);
+
+  console.log('\nP3s. Start from a memory source, typed as a reader might');
+  if (runs('source')) {
+    for (const ctx of ctxs) ctx.trail = []; // Back and Forward walks below stay within this family's own steps
+    // every source at once, each side of the setup switch, with and without classic projects: every link gets drawn
+    for (const classic of [false, true]) for (const setup of [false, true])
+      await runSourceState(ctxs[k++ % 2], {sources: classic ? SOURCES_CLASSIC : SOURCES_PLAIN, picks: [], classic, setup, scope: 'both', full: false, view: classic ? 'constellation' : 'columns', mode: 'sources'}, false);
+    for (let i = 0; i < N_SOURCE; i++) await runSourceState(ctxs[k++ % 2], randomSourceState(), true);
+  }
 
   console.log('\nP4. The whole run');
   where = 'end';
@@ -395,6 +533,9 @@ const T0 = Date.now();
   const missed = [...drawable].filter(id => !verified.has(id));
   // a run of one family cannot promise the whole model
   if (ONLY === null) tally(missed.length === 0, `P4.4 every link the model can draw was drawn in some state (${drawable.size} links)`, missed.slice(0, 8));
+  const reachable = new Set(ORACLE.reach({classic: true, setup: false}).all.concat(ORACLE.reach({classic: true, setup: true}).all).map(l => l.id));
+  const missedSource = [...reachable].filter(id => !verifiedSource.has(id));
+  if (ONLY === null || ONLY === 'source') tally(missedSource.length === 0, `P4.4s every link a source can show was shown in some state of the second way in (${reachable.size} links)`, missedSource.slice(0, 8));
   tally(stats.loads > 0 && stats.details > 0 && (stats.backs > 0 || stats.states < 40), 'P4.5 the run walked Back and Forward, loaded addresses afresh and opened details', stats);
 
   await browser.close();

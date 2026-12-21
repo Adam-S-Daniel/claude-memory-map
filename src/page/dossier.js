@@ -59,7 +59,7 @@
   // a swatch in the chip's own style, with no text of its own: the words beside it say what the style means
   const kindChip = kind => '<span class="kchip ' + kind + '" aria-hidden="true">' + (kind === 'setup' ? '<span class="g">⚙</span>' : '') + '</span>';
   const head = (title, sub) => '<h2 id="dossier-title" tabindex="-1">' + title + '</h2>' + (sub ? '<div class="kind">' + sub + '</div>' : '');
-  const agentsNote = chipId => (chipId.startsWith('agents_md') || chipId === 'repo_agents_md')
+  const agentsNote = chipId => chipId.startsWith('agents_md')
     ? '<div class="fn">* ' + esc(D.footnotes.agents.text) + (S.setup ? ' ' + esc(D.footnotes.agents.setupText) : '')
       + D.footnotes.agents.quote.map(MM.quoteHTML).join('') + '</div>' : '';
   const and = xs => (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1] : xs.join(''));
@@ -74,7 +74,8 @@
       if (!groups.has(key)) groups.set(key, {labels: [], on: it.on, extra: it.extra, body, ev: MM.evidenceKind(it.r)});
       groups.get(key).labels.push(it.label);
     });
-    return [...groups.values()].map(g => '<div class="evcard' + (g.on ? '' : ' notpicked') + '" data-evidence="' + g.ev + '"><h3>'
+    // the sessions the reader picked come first: their evidence is what the lines above rest on
+    return [...groups.values()].sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0)).map(g => '<div class="evcard' + (g.on ? '' : ' notpicked') + '" data-evidence="' + g.ev + '"><h3>'
       + GL(esc(g.labels.join(', '))) + (g.on ? '' : ' (not picked)')
       + (g.extra ? ' <span class="modes">· ' + esc(g.extra) + '</span>' : '') + '</h3>' + g.body + '</div>').join('');
   }
@@ -207,7 +208,7 @@
       + '<p class="scopetag">' + ((st.store ? D.stores[st.store].scope : c.scope) === 'across' ? 'Carries across projects and repos' : 'Stays in one project or repo') + '</p>'
       + '<p class="full">' + esc(c.full) + '</p>'
       + '<dl><dt>Shared?</dt><dd>' + sync + '</dd>'
-      + (siblings.length ? '<dt>See also</dt><dd><p class="seehint">The same kind of thing, kept somewhere else: each is its own store.</p>'
+      + (siblings.length ? '<dt>See also</dt><dd><p class="seehint">' + (st.store ? 'The same kind of thing, kept somewhere else: each is its own store.' : 'The same kind of thing in another place.') + '</p>'
         + siblings.map(s => '<button type="button" class="clink" data-target="node|' + esc(s.id) + '">' + esc(nodeLabel(s.chip, s.home, false)) + '</button>').join(' ') + '</dd>' : '')
       + '<dt>Reached by</dt><dd>' + ev + '</dd>'
       + (general ? '<dt>Docs</dt><dd>' + general + '</dd>' : '') + '</dl>' + agentsNote(chipId);
