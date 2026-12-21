@@ -60,7 +60,7 @@ function summarizeChecks(checkRuns, statuses){
     if (s.state === 'pending') pending.push(s.context);
     else if (s.state === 'failure' || s.state === 'error') failed.push({ name: s.context, url: s.target_url });
   }
-  const state = failed.length ? 'failure' : (pending.length || !latest.size) ? 'pending' : 'success';
+  const state = failed.length ? 'failure' : (pending.length || (!latest.size && !(statuses || []).length)) ? 'pending' : 'success';
   return { state, failed, pending };
 }
 
@@ -145,6 +145,8 @@ function splitPath(p){ const i = p.lastIndexOf('/'); return i < 0 ? ['', p] : [p
 async function watchPreviews(gh, cfg){
   const owner = cfg.siteRepo.split('/')[0];
   const prs = await gh('GET', `/repos/${cfg.repo}/pulls?state=open&per_page=100`) || [];
+  const [dir, name] = splitPath(cfg.sourceFile);
+  const mainBlob = await blobSha(gh, cfg.repo, dir, name, 'main');
   const done = [];
   for (const pr of prs){
     if (pr.head.repo?.full_name !== cfg.repo) continue;
@@ -152,10 +154,12 @@ async function watchPreviews(gh, cfg){
     const m = mirrors[0];
     let status = null;
     if (m){
-      const [dir, name] = splitPath(cfg.sourceFile);
       const [same, mirrored] = await Promise.all([
         blobSha(gh, cfg.repo, dir, name, pr.head.sha),
         blobSha(gh, cfg.siteRepo, cfg.assetDir, name, m.head.sha)]);
+      // A later push dropped the file change: an open mirror is left over, and the
+      // merge changes nothing on the site, so there is nothing to report.
+      if (same !== null && same === mainBlob){ done.push(`#${pr.number}: no site change`); continue; }
       const sameBuild = same !== null && same === mirrored;
       status = previewStatus({ mirror: { number: m.number, url: m.html_url }, sameBuild,
         checks: sameBuild ? await checksFor(gh, cfg.siteRepo, m.head.sha) : null });
@@ -222,14 +226,28 @@ async function actOnIssue(gh, cfg, decision, issue, text){
   return 'no issue change';
 }
 
+// Site-repo calls go through the site token; everything else through GITHUB_TOKEN.
+// A fine-grained PAT without Checks or Commit statuses read gets 403 on those
+// endpoints, while a public site answers them with GITHUB_TOKEN, so a site GET that
+// gets 403 is retried with it.
+function siteRouter(gh, site, siteRepo){
+  return async (method, path, payload) => {
+    if (!path.startsWith(`/repos/${siteRepo}/`)) return gh(method, path, payload);
+    try { return await site(method, path, payload); }
+    catch (err){
+      if (site === gh || method !== 'GET' || !/HTTP 403$/.test(err.message)) throw err;
+      return gh(method, path, payload);
+    }
+  };
+}
+
 async function main(env, now = Date.now()){
   const cfg = config(env);
   for (const name of ['GITHUB_TOKEN', 'GITHUB_RUN_ID']) if (!env[name]) throw new Error(`${name} is not set`);
   const gh = client({ token: env.GITHUB_TOKEN });
   // Site reads use the site token when there is one (the site repo may be private);
   // writes all go to this repo with GITHUB_TOKEN.
-  const site = env.SITE_TOKEN ? client({ token: env.SITE_TOKEN }) : gh;
-  const both = (method, path, payload) => (path.startsWith(`/repos/${cfg.siteRepo}/`) ? site : gh)(method, path, payload);
+  const both = siteRouter(gh, env.SITE_TOKEN ? client({ token: env.SITE_TOKEN }) : gh, cfg.siteRepo);
   const previews = await watchPreviews(both, cfg);
   const decision = await watchLive(both, cfg, now);
   const runUrl = `${env.GITHUB_SERVER_URL || 'https://github.com'}/${cfg.repo}/actions/runs/${env.GITHUB_RUN_ID}`;
@@ -239,7 +257,7 @@ async function main(env, now = Date.now()){
   process.stdout.write(`previews: ${previews.join('; ') || 'no open PRs'}\nlive: ${decision.action} -> ${done}\n`);
 }
 
-module.exports = { summarizeChecks, previewStatus, syncDecision, issueBody, client, blobSha, watchPreviews,
+module.exports = { siteRouter, summarizeChecks, previewStatus, syncDecision, issueBody, client, blobSha, watchPreviews,
   watchLive, findIssue, actOnIssue, config, main, TITLE, MARKER };
 
 if (require.main === module)

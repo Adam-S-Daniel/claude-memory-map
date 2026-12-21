@@ -20,6 +20,10 @@ test('checks: the newest run of each name counts, skipped is fine, none yet is p
   assert.deepEqual(s.failed, [{ name: 'e2e', url: 'https://example.com/2' }]);
 });
 
+test('checks: a site that reports only legacy statuses is judged on them', () => {
+  assert.equal(W.summarizeChecks([], [{ context: 'ci', state: 'success' }]).state, 'success');
+});
+
 test('checks: legacy statuses count too', () => {
   const ok = [run('e2e', 1, 'completed', 'success')];
   assert.equal(W.summarizeChecks(ok, [{ context: 'deploy/preview', state: 'pending' }]).state, 'pending');
@@ -93,6 +97,7 @@ test('config derives every site path from the slug', () => {
 
 test('watchPreviews sets the status on the source head, and skips an unchanged one', async () => {
   const responses = [
+    ['GET', /^\/repos\/o\/tool\/contents\/\?ref=main$/, [{ name: 'index.html', type: 'file', sha: 'blob0' }]],
     ['GET', /^\/repos\/o\/tool\/pulls\?/, [{ number: 7, head: { sha: 'h7', repo: { full_name: 'o/tool' } } }]],
     ['GET', /^\/repos\/o\/site\/pulls\?state=open&head=o:tool-preview%2Ftool-pr-7$/, [{ number: 50, html_url: 'm50', head: { sha: 'm' } }]],
     ['GET', /^\/repos\/o\/tool\/contents\/\?ref=h7$/, [{ name: 'index.html', type: 'file', sha: 'blob1' }]],
@@ -111,6 +116,28 @@ test('watchPreviews sets the status on the source head, and skips an unchanged o
     { statuses: [{ context: 'site-checks', state: 'failure', description: post[2].description }] }]]);
   assert.deepEqual(await W.watchPreviews(same.gh, CFG), ['#7: failure (unchanged)']);
   assert.ok(!same.calls.some(c => c[0] === 'POST'));
+});
+
+test('watchPreviews reports nothing once a later push drops the file change', async () => {
+  const { gh, calls } = fakeGh([
+    ['GET', /^\/repos\/o\/tool\/contents\/\?ref=main$/, [{ name: 'index.html', type: 'file', sha: 'blob0' }]],
+    ['GET', /^\/repos\/o\/tool\/pulls\?/, [{ number: 7, head: { sha: 'h7', repo: { full_name: 'o/tool' } } }]],
+    ['GET', /^\/repos\/o\/site\/pulls\?/, [{ number: 50, html_url: 'm50', head: { sha: 'm' } }]],
+    ['GET', /^\/repos\/o\/tool\/contents\/\?ref=h7$/, [{ name: 'index.html', type: 'file', sha: 'blob0' }]],
+    ['GET', /^\/repos\/o\/site\/contents\//, [{ name: 'index.html', type: 'file', sha: 'blob1' }]]]);
+  assert.deepEqual(await W.watchPreviews(gh, CFG), ['#7: no site change']);
+  assert.ok(!calls.some(c => c[0] === 'POST'));
+});
+
+test('site reads that the site token may not make fall back to GITHUB_TOKEN; writes and other errors do not', async () => {
+  const denied = async () => { throw new Error('GitHub API GET /repos/o/site/commits/x/check-runs: HTTP 403'); };
+  const used = [];
+  const gh = async (m, p) => { used.push(p); return 'repo-token'; };
+  const route = W.siteRouter(gh, denied, 'o/site');
+  assert.equal(await route('GET', '/repos/o/site/commits/x/check-runs'), 'repo-token');
+  assert.equal(await route('GET', '/repos/o/tool/pulls'), 'repo-token');
+  await assert.rejects(W.siteRouter(gh, async () => { throw new Error('GitHub API GET /x: HTTP 500'); }, 'o/site')('GET', '/repos/o/site/x'), /HTTP 500/);
+  await assert.rejects(W.siteRouter(gh, denied, 'o/site')('POST', '/repos/o/site/x', {}), /HTTP 403/);
 });
 
 test('watchPreviews leaves fork PRs and PRs without a mirror alone', async () => {
