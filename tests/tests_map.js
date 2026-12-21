@@ -741,21 +741,26 @@ function differences(got, want, {hash = true, full = false} = {}){
           'H5 chat and Claude Code share no store, and the summary says so in words', s.text.slice(0, 160));
     s = await sum({picks: ['pj_coord', 'pj_thread_local_wsl']});
     const pjmemWho = (s.some.find(o => o.stores.includes('pjmem')) || {who: []}).who.join('+');
-    check(s.all.join() === 'pjins' && pjmemWho === 'pj_coord+pj_thread_cloud' && s.notes.some(n => n.includes('but not with its memory files')),
-          'H6 a project: the conversation, its cloud threads and a thread on your computer share the project instructions; project memory and files stay with the cloud ones, and a note says so', {all: s.all, pjmemWho});
+    check(s.all.join() === 'pjins,pjmem,pjfiles' && pjmemWho === '' && s.notes.some(n => n.includes('Anthropic says it starts without the project’s memory files')),
+          'H6 a project with a thread in WSL: all three share the project instructions, memory and files, because a WSL session was seen with the memory index; a note gives Anthropic’s different account', {all: s.all, pjmemWho});
+    s = await sum({picks: ['pj_coord', 'pj_thread_local_win']});
+    const pjmemWin = (s.some.find(o => o.stores.includes('pjmem')) || {who: []}).who.join('+');
+    check(s.all.join() === 'pjins,pjfiles' && pjmemWin === 'pj_coord+pj_thread_cloud',
+          'H6w a project with a thread on Windows: instructions and files reach all three; project memory stays with the cloud sessions, since no Windows session was seen with it', {all: s.all, pjmemWin});
     s = await sum({picks: ['duet', 'ch_standalone']});
-    check(s.all.join() === 'chatmem,chatsearch' && ids(s.some) === 'duet_chat+duet_own:duetrules,duetnotes,duetfiles' && s.notes.some(n => n.includes('uses and adds to your memory')),
-          'H7 Duet and chat share Your memory and the search of past chats; Duet’s rules, working notes and files stay with Duet', {all: s.all, some: ids(s.some)});
+    check(s.all.join() === 'chatmem,chatsearch,prefs' && ids(s.some) === 'duet_chat+duet_own:duetrules,duetnotes,duetfiles,repo' && s.notes.some(n => n.includes('uses and adds to your memory') && n.includes('opens one only with a tool')),
+          'H7 Duet and chat share Your memory, the search of past chats and Instructions for Claude; Duet’s rules, working notes and files stay with Duet, and it opens a repo’s instruction files only with a tool', {all: s.all, some: ids(s.some)});
     s = await sum({picks: ['ch_standalone', 'cw_local_noproj']});
-    check(!s.all.includes('chatsearch') && ids(s.one).includes('cw_local_noproj:') && /cwmem/.test(ids(s.one)) && s.notes.some(n => n.includes('don\'t use memory') && n.includes('read-only')),
-          'H8 a task on your computer keeps its own memory, does not search your past chats, and the note gives Anthropic’s sentence beside what was seen', {all: s.all, one: ids(s.one)});
+    check(s.all.join() === 'chatmem,prefs' && ids(s.one) === 'ch_standalone:chatsearch | cw_local_noproj:cwmem,cwfi'
+          && s.notes.some(n => n.includes('don\'t use memory') && n.includes('a tool read it') && n.includes('no task there was seen writing it')),
+          'H8 a task on your computer was seen with Your memory and Instructions for Claude, keeps its own memory besides, does not search your past chats, and the note gives Anthropic’s sentence beside what was seen', {all: s.all, one: ids(s.one)});
     s = await sum({picks: ['ch_standalone']});
     const cnt = await p.$eval('#sync-count', e => e.textContent);
     check(cnt === 'You picked 1 kind of session · it uses 3 stores' && s.heads.join() === 'Used by Chats' && /Pick a second way you use Claude/.test(s.text),
           'H9 one pick: the summary says what that one kind of session uses and invites a second pick', {cnt, heads: s.heads});
     s = await sum({picks: ['code_web']});
-    check(s.one.length === 1 && s.one[0].stores.join() === 'repo' && !/when they open the same repo/.test(s.text),
-          'H10 a cloud session alone reaches one store, the repo file, with no "shared when" condition since nothing shares it yet', s.text.slice(0, 200));
+    check(s.one.length === 1 && s.one[0].stores.join() === 'prefs,repo' && !/when they open the same repo/.test(s.text),
+          'H10 a cloud session alone reaches two stores, Instructions for Claude and the repo file, with no "shared when" condition since nothing shares them yet', s.text.slice(0, 200));
 
     // who-lists: three names in full, four shortened
     const short = await p.evaluate(() => [MM.whoText(['A', 'B', 'C']), MM.whoText(['A', 'B', 'C', 'D'])]);
@@ -776,9 +781,14 @@ function differences(got, want, {hash = true, full = false} = {}){
           'H13 the account box gives the search of past chats to chats alone, not to a task on your computer', top1.account);
     await setState(p, {picks: ['pj_coord', 'pj_thread_local_wsl']});
     const top2 = (await readPage(p)).top;
-    check(line(top2.project, 'pjins') === 'Used by Project conversation, Project threads (cloud), Project thread on this computer (WSL)'
-          && line(top2.project, 'pjmem') === 'Used by Project conversation, Project threads (cloud)' && line(top2.project, 'pjfiles') === line(top2.project, 'pjmem'),
-          'H14 the project box gives a thread on your computer the instructions only: memory and files stay with the cloud sessions', top2.project);
+    const all3 = side => 'Used by Project conversation, Project threads (cloud), Project thread on this computer (' + side + ')';
+    check(['pjins', 'pjmem', 'pjfiles'].every(id => line(top2.project, id) === all3('WSL')),
+          'H14 the project box gives a thread in WSL the instructions, the files and the memory that a WSL session was seen with', top2.project);
+    await setState(p, {picks: ['pj_coord', 'pj_thread_local_win']});
+    const top3 = (await readPage(p)).top;
+    check(line(top3.project, 'pjins') === all3('Windows') && line(top3.project, 'pjfiles') === all3('Windows')
+          && line(top3.project, 'pjmem') === 'Used by Project conversation, Project threads (cloud)',
+          'H14w the project box gives a thread on Windows the instructions and the files; project memory stays with the cloud sessions', top3.project);
 
     // dashed means documented only, and the summary explains the dash whenever it shows one
     await setState(p, {picks: ['mac_cli', 'mac_vscode']});
@@ -1030,8 +1040,18 @@ function differences(got, want, {hash = true, full = false} = {}){
 
     // a thread on your computer
     await setPicks(p, ['pj_coord', 'pj_thread_local_wsl']);
-    check(await cardOn(p, 'wsl_thread') && !(await cardOn(p, 'win_thread')) && !(await chipThere(p, 'wsl', 'project_memory')),
-          'P:PJ5 a thread on your computer is a Claude Code session on that side: its card is in the WSL column only, with no project memory chip');
+    check(await cardOn(p, 'wsl_thread') && !(await cardOn(p, 'win_thread')) && await chipLit(p, 'wsl', 'project_instructions') && await chipLit(p, 'wsl', 'project_memory')
+          && await chipLit(p, 'wsl', 'repo_instructions_opened') && !(await chipThere(p, 'wsl', 'team_memory')) && !(await chipLit(p, 'wsl', 'agents_md_imported')),
+          'P:PJ5 a thread on your computer is a Claude Code session on that side: its card is in the WSL column only; it starts with the project’s instructions and the memory index a WSL session was seen with, opens a repo’s instruction files with a tool, and has no project memory folder');
+    await p.click('#view-columns .chip[data-col="wsl"][data-chip="project_memory"]');
+    const pmText = await dossierText(p);
+    await p.keyboard.press('Escape'); await pause(150);
+    check(/but not with its memory files loaded/.test(pmText) && /project-session-on-device@wsl/.test(pmText),
+          'P:PJ5b the project memory chip in WSL shows the session group it was seen in and quotes Anthropic’s page, which says a thread there starts without it', pmText.slice(0, 200));
+    await setPicks(p, ['pj_coord', 'pj_thread_local_win']);
+    check(await cardOn(p, 'win_thread') && !(await chipThere(p, 'win', 'project_memory')) && await chipLit(p, 'win', 'project_files'),
+          'P:PJ5w a thread on Windows was not seen with the project memory index, so the Windows column has no project memory chip; project files are read there');
+    await setPicks(p, ['pj_coord', 'pj_thread_local_wsl']);
     await p.click('#view-columns .scard.on[data-card="wsl_thread"]');
     const hc = await p.evaluate(() => ({text: document.getElementById('dossier').textContent, code: [...document.querySelectorAll('#dossier code')].map(c => c.textContent),
       caveat: document.querySelectorAll('#dossier .caveat').length}));
@@ -1045,14 +1065,15 @@ function differences(got, want, {hash = true, full = false} = {}){
     await setPicks(p, ['duet']);
     const du = await p.evaluate(() => {
       const at = band => [...document.querySelectorAll('#view-columns [data-band="' + band + '"][data-in="duet"] .chip')].map(c => c.textContent);
-      const repo = document.querySelector('#view-columns .chip[data-col="duet"][data-chip="repo_claude_md"]');
-      return {start: at('start'), band: repo && repo.closest('[data-band]').dataset.band, lit: !!repo && repo.dataset.lit === '1', writes: !!repo && repo.dataset.writes === '1'};
+      const repo = document.querySelector('#view-columns .chip[data-col="duet"][data-chip="repo_instructions_opened"]');
+      return {start: at('start'), band: repo && repo.closest('[data-band]').dataset.band, lit: !!repo && repo.dataset.lit === '1',
+        old: !!document.querySelector('#view-columns .chip[data-col="duet"][data-chip="repo_claude_md"]')};
     });
-    await p.click('#view-columns .chip[data-col="duet"][data-chip="repo_claude_md"]');
+    await p.click('#view-columns .chip[data-col="duet"][data-chip="repo_instructions_opened"]');
     const duText = await dossierText(p);
     await p.keyboard.press('Escape'); await pause(150);
-    check(du.start.length > 0 && !du.start.some(t => /CLAUDE\.md|AGENTS\.md/.test(t)) && du.band === 'during' && du.lit && !du.writes && /Not loaded at start/.test(duText) && /duet@cloud-ccs/.test(duText),
-          'P:DU3 Duet loads no CLAUDE.md at start: no such chip at start; the repo CLAUDE.md is read during the session, with "Not loaded at start" and its observed evidence', du);
+    check(du.start.length > 0 && !du.start.some(t => /CLAUDE\.md|AGENTS\.md/.test(t)) && du.band === 'during' && du.lit && !du.old && /Not loaded at start/.test(duText) && /duet@cloud-ccs/.test(duText),
+          'P:DU3 Duet loads no CLAUDE.md at start: no such chip at start; a repo’s CLAUDE.md or AGENTS.md is opened with a tool during the session, with "Not loaded at start" and its observed evidence', du);
 
     // Instructions for Claude
     await setPicks(p, ['ch_standalone']);
@@ -1062,6 +1083,7 @@ function differences(got, want, {hash = true, full = false} = {}){
     const fullSync = (await readPage(p)).sync.text;
     await p.click('#labelmode');
     check(fullSync.includes('Instructions for Claude (Settings → Your Claude): preferences that apply to every conversation'), 'P:E3 full labels say where Instructions for Claude is set and what it covers', fullSync.slice(0, 300));
+    check(fullSync.includes('Not seen in cloud scheduled tasks or in Claude Code on a computer'), 'P:E3b the full label also says where real sessions did not carry them');
     const body = await p.evaluate(() => document.body.textContent);
     check(!body.includes('Capabilities') && !/Cowork global instructions/.test(body) && !/Chat memory|memory summary|memory edits|Memory from chat history/.test(body),
           'P:SETX no retired name is on the page: no Capabilities page, no separate Cowork global instructions, no legacy memory labels');
@@ -1100,7 +1122,7 @@ function differences(got, want, {hash = true, full = false} = {}){
     const auto = await legendEntry(p, 'Auto memory (Mac / Windows / WSL)');
     check(auto && ['permissions.blockReadsOutsideWorkingDirectories', 'even inside the repo', '200 lines or 25KB', 'topic files load on demand'].every(t => auto.text.includes(t))
           && auto.links.some(a => a.href.endsWith('/docs/portable-memory.md')), 'P:V48e the auto-memory legend surfaces the permission and index caveats with the detailed guide');
-    check(auto && /No cloud session was seen loading it/.test(auto.text), 'K3 the auto-memory legend says no cloud session was seen loading it');
+    check(auto && /used only on a computer: no cloud session loaded, read or wrote it/.test(auto.text), 'K3 the auto-memory legend says it is used only on a computer: no cloud session loaded, read or wrote it');
     const everyStore = Object.keys(MODEL.stores).filter(id => !MODEL.legend.some(e => (e.stores || []).includes(id)));
     check(everyStore.length === 0, 'K4 every store the summary can name has a legend entry', everyStore);
 
@@ -1453,12 +1475,12 @@ function differences(got, want, {hash = true, full = false} = {}){
     const mm = (await readPage(p)).chips.filter(c => c.chip === 'memory_mcp_server').map(c => c.col);
     check(mm.join() === 'duet', 'N6 the memory tool chip stays in the Duet column under "across" (Duet’s notes carry across) and leaves the Projects column (project memory does not)', mm);
     // a column left with nothing still shows, and says so
-    await setState(p, {picks: ['code_web'], scope: 'across'});
+    await setState(p, {picks: ['routines'], scope: 'across'});
     const emptyCol = await p.evaluate(() => ({cols: [...document.querySelectorAll('#view-columns [data-column]')].map(e => e.dataset.column),
       nothing: [...document.querySelectorAll('#view-columns .nochips')].length, sync: document.getElementById('sync').textContent}));
-    const wantEmpty = ORACLE.read({picks: ['code_web'], scope: 'across'});
+    const wantEmpty = ORACLE.read({picks: ['routines'], scope: 'across'});
     check(emptyCol.cols.join() === 'cloud' && wantEmpty.sessions[0] && Object.keys(wantEmpty.sessions[0].stores).length === 0 && /No shared store on this map\./.test(emptyCol.sync),
-          'N7 a cloud session under "across" keeps its column and says it has no shared store there', emptyCol.cols);
+          'N7 a cloud scheduled task under "across" keeps its column and says it has no shared store there', emptyCol.cols);
     await setState(p, {picks: []});
     await p.select('#scope', 'within');
     check(await p.evaluate(() => !document.getElementById('lensnote') && location.hash === '#scope=within'), 'N8 with nothing picked the filter shows no note, and the address still records it');

@@ -329,25 +329,96 @@ test('evidence: every edge has an observed key or a quote; setup edges are obser
       // listNote is the few words shown beside the link in a session's list; the note behind it says the rest
       if (r.listNote !== undefined) assert.ok(typeof r.listNote === 'string' && r.listNote.length > 3 && r.listNote.length <= 40 && r.note,
         `${where} -> ${r.card}: listNote`);
-      if (r.writes !== undefined) assert.equal(typeof r.writes, 'boolean', `${where} -> ${r.card}: writes`);
+      if (r.writes !== undefined) assert.equal(r.writes, true, `${where} -> ${r.card}: writes is true or absent`);
     }
-    if (p.writes !== undefined) assert.equal(p.writes, true, `${where}: placement writes is true or absent`);
+    // a write is marked on the link it was seen or documented for, never on the chip for every session at once
+    assert.equal(p.writes, undefined, `${where}: writes belongs on each reach entry`);
   }
 });
 
-test('evidence: "seen at start" means the app loaded it, and "seen writing" means a write was seen', () => {
+test('evidence: "seen at start" means the app loaded it', () => {
   const mode = key => /:(flag|att)\./.test(key) ? 'flag' : key.slice(key.lastIndexOf('.') + 1);
   for (const {col, band, p} of placements) for (const r of p.reach) {
-    if (!r.observed || p.kind === 'setup') continue;
+    if (!r.observed) continue;
     const where = `${col.id}/${band}/${p.chip} -> ${r.card}`;
     const modes = new Set(r.observed.map(mode));
     // a chip in the start band shows as seen only when the record shows the app loading it (or a flag for it)
     if (band === 'start') assert.ok(modes.has('loaded') || modes.has('flag'), `${where}: seen at start without a loaded key (${[...modes]})`);
-    // an edge drawn as seen and as writing rests on a seen write, a flag, or a quote that says it writes
-    const writes = r.writes !== undefined ? r.writes : Boolean(p.writes);
-    if (writes) assert.ok(modes.has('wrote') || modes.has('flag') || r.quote || (model.chips[p.chip].quotes || []).length > 0,
-      `${where}: draws a write with no write seen and no quote for it`);
   }
+});
+
+test('write marks: a seen write is always marked, and a write that was not seen rests on a quote or a reason of its own', () => {
+  let seenWrites = 0, documented = 0;
+  for (const {col, band, p} of placements) for (const r of p.reach) {
+    const where = `${col.id}/${band}/${p.chip} -> ${r.card}`;
+    const wrote = (r.observed || []).some(k => k.endsWith('.wrote'));
+    if (wrote) { assert.equal(r.writes, true, `${where}: a write was seen and the link is not marked`); seenWrites++; }
+    if (r.writes && !wrote) {
+      assert.ok(r.quote || r.inferred, `${where}: marks a write that was not seen and gives no quote or reason for it`);
+      documented++;
+    }
+  }
+  assert.ok(seenWrites > 30 && documented > 5, `${seenWrites} seen and ${documented} documented writes`);
+  // what the 2026-12-21 audit took off the map stays off: none of these was ever loaded into a session
+  for (const gone of ['memory_path_prefixes', 'task_memory_rules', 'repo_agents_md']) assert.equal(model.chips[gone], undefined, gone);
+  // a subagent was seen reading auto memory files, never writing one
+  for (const c of ['wsl_subagents', 'win_subagents']) {
+    const r = placements.find(x => x.p.chip === 'auto_memory_files' && x.p.reach.some(y => y.card === c)).p.reach.find(y => y.card === c);
+    assert.ok(!r.writes && r.observed.every(k => k.endsWith('.read')), `${c}: auto memory files are read only`);
+  }
+});
+
+test('the 2026-12-21 audit: what real sessions contradicted is not drawn', () => {
+  const at = (colId, chip) => placements.find(x => x.col.id === colId && x.p.chip === chip);
+  const reach = (colId, chip, card) => { const x = at(colId, chip); return x && x.p.reach.find(r => r.card === card); };
+  // tasks on your computer: no user CLAUDE.md of that computer, your memory read only
+  assert.equal(reach('win', 'user_claude_md', 'win_tasks'), undefined);
+  assert.equal(reach('win', 'fleet_guidance', 'win_tasks'), undefined);
+  for (const chip of ['your_memory', 'memory_tool']) {
+    const r = reach('win', chip, 'win_tasks');
+    assert.ok(r && r.observed && !r.writes && r.listNote === 'read only', `win_tasks/${chip}: seen, read only`);
+  }
+  // a tool call for the recent chat is a call during the run, not a load at start
+  assert.equal(at('duet', 'recent_chat').band, 'during');
+  assert.ok(reach('duet', 'recent_chat', 'proj_duet_own').observed.every(k => /recent_chat_tool\.read$/.test(k)));
+  // Duet and project sessions on a computer open a repository's instruction files with a tool; none loads at start
+  assert.equal(at('duet', 'repo_claude_md'), undefined);
+  for (const [col, card] of [['duet', 'proj_duet_chat'], ['duet', 'proj_duet_own'], ['wsl', 'wsl_thread'], ['win', 'win_thread']]) {
+    assert.equal(at(col, 'repo_instructions_opened').band, 'during');
+    assert.ok(reach(col, 'repo_instructions_opened', card).observed.length > 0, `${card}: opened with a tool`);
+    assert.equal(reach(col, 'agents_md_imported', card), undefined, `${card}: no AGENTS.md import at start`);
+  }
+  // project files on a computer: read through the project's tool, not written
+  for (const [col, card] of [['wsl', 'wsl_thread'], ['win', 'win_thread']]) {
+    const r = reach(col, 'project_files', card);
+    assert.ok(!r.writes && r.observed.every(k => k.endsWith('project_files.read')), `${card}: project files read only`);
+    assert.equal(reach(col, 'team_memory', card), undefined, `${card}: the project memory folder is not on the computer`);
+  }
+  // auto memory is used only on a computer
+  for (const x of placements.filter(y => ['auto_memory_index', 'auto_memory_files'].includes(y.p.chip)))
+    assert.equal(x.col.side, 'computer', `${x.col.id}/${x.p.chip}`);
+  // Instructions for Claude: seen wherever a prompt was recorded, and not drawn for cloud scheduled tasks or Claude Code on a computer
+  const prefs = placements.filter(x => x.p.chip === 'instructions_for_claude').flatMap(x => x.p.reach.map(r => [r.card, Boolean(r.observed)]));
+  assert.deepEqual(Object.fromEntries(prefs), {chat_standalone: false, chat_classic: false, chat_tasks: true, proj_conv: true,
+    proj_duet_chat: true, proj_duet_own: true, cloud_web: true, cloud_threads: true, win_tasks: true});
+  // Remote Control cites sessions that were steered or that the cloud listed on a computer, not every session that could be reached
+  for (const k of model.remoteControl.observed)
+    assert.ok(/flag\.(steered_by_remote_client|remote_control_spawn)$|@remote-control-device:/.test(k), `remoteControl: ${k}`);
+});
+
+test('observedLabels: every group a card cites has a plain name for its surface and its side', () => {
+  const {surfaces, sides} = model.observedLabels;
+  for (const [id, {card}] of cards) for (const g of card.observed || []) {
+    const [surface, side] = g.split('@');
+    assert.ok(surfaces[surface], `${id}: no plain name for ${surface}`);
+    assert.ok(sides[side], `${id}: no plain name for ${side}`);
+  }
+  for (const k of model.remoteControl.observed) {
+    const [, surface, side] = /^observed-memory:(.+)@([a-z-]+):/.exec(k);
+    assert.ok(surfaces[surface] && sides[side], `remoteControl: ${surface}@${side}`);
+  }
+  // the second cloud runtime is named as what it is: seen, and on no Anthropic page
+  assert.match(sides['cloud-ccs'], /no Anthropic page names/);
 });
 
 test('Mac sessions stay documented: no Mac session has been recorded', () => {

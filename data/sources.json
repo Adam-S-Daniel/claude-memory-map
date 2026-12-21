@@ -467,6 +467,18 @@
           "shown": true,
           "backs": "auto memory is kept under ~/.claude on one side of one computer, one set per project",
           "text": "Each project gets its own memory directory at ~/.claude/projects/<project>/memory/."
+        },
+        {
+          "id": "ask-claude-add-to-claude-md",
+          "shown": false,
+          "backs": "the write mark on CLAUDE.md links where no write was recorded: Claude edits a CLAUDE.md when asked",
+          "text": "To add instructions to CLAUDE.md instead, ask Claude directly"
+        },
+        {
+          "id": "claude-saves-notes-itself",
+          "shown": false,
+          "backs": "the write mark on auto memory files where no write was recorded: Claude saves these notes itself",
+          "text": "As it works, Claude saves four kinds of notes for itself."
         }
       ]
     },

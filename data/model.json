@@ -1,6 +1,6 @@
 {
  "schema": 2,
- "about": "Single source of the memory map's data. The page (src/build_map.py builds index.html) reads: picker (the one checkbox tree both views share; a row or heading marked classic shows only with 'Include classic projects' on, and a row's solo label replaces its own when that option is off), sessions (one per kind of session a reader can pick: the card it shows as and the picker rows that turn it on), stores (every shared store: brief and full label, scope, and which box at the top of the Columns view lists it), legend, columns (the columns, their session cards and their chips banded by when they reach a session), chips (the chip vocabulary both views use: label, full label, where it lives, scope, and the store it stands for; a chip with no store is not a shared store, each session gets its own), homes (where stores live; the constellation's anchors), setup, remoteControl, topStores, footnotes, pageHints and syncNotes. There is no second table of what a session reaches: the sync summary, the boxes at the top and the chips all come from the chips' reach entries. A reach entry {card, rows?, observed?, quote?, inferred?, note?, writes?} is one edge from that session card to that chip's store at the column's home; rows limits it to some of the card's picker rows. Evidence: 'observed' lists keys 'observed-memory:<surface>@<side>:<store>.<mode>', ':flag.<flag>' or ':att.<attachment>' that a test resolves against data/observed-memory.json; 'quote' lists '<sourceId>/<quoteId>' in data/sources.json; 'inferred' gives the reason. A reach entry with an observed key shows as seen (teal), one with only a quote as documented (dashed); a placement of kind 'setup' (pink) exists only because of the example setup and has observed keys or an inferred reason. The remaining keys (nodes, nodeSuffixes, classDefs, nodeClass, subgraphs, edges, hints) feed only the static Mermaid suite.",
+ "about": "Single source of the memory map's data. The page (src/build_map.py builds index.html) reads: picker (the one checkbox tree both views share; a row or heading marked classic shows only with 'Include classic projects' on, and a row's solo label replaces its own when that option is off), sessions (one per kind of session a reader can pick: the card it shows as and the picker rows that turn it on), stores (every shared store: brief and full label, scope, and which box at the top of the Columns view lists it), legend, columns (the columns, their session cards and their chips banded by when they reach a session), chips (the chip vocabulary both views use: label, full label, where it lives, scope, and the store it stands for; a chip with no store is not a shared store, each session gets its own), homes (where stores live; the constellation's anchors), setup, remoteControl, topStores, footnotes, pageHints and syncNotes. There is no second table of what a session reaches: the sync summary, the boxes at the top and the chips all come from the chips' reach entries. A reach entry {card, rows?, observed?, quote?, inferred?, note?, listNote?, writes?} is one edge from that session card to that chip's store at the column's home; rows limits it to some of the card's picker rows. Evidence: 'observed' lists keys 'observed-memory:<surface>@<side>:<store>.<mode>', ':flag.<flag>' or ':att.<attachment>' that a test resolves against data/observed-memory.json; 'quote' lists '<sourceId>/<quoteId>' in data/sources.json; 'inferred' gives the reason. 'writes' marks a session that writes the store: the write is seen when one of the entry's observed keys ends in .wrote, and otherwise rests on a quote or the inferred reason of the same entry. A link in the start band that cites observed keys cites at least one load: a read or a write alone is a tool call during the session. observedLabels gives the plain names the page shows for the groups those keys name. A reach entry with an observed key shows as seen (teal), one with only a quote as documented (dashed); a placement of kind 'setup' (pink) exists only because of the example setup and has observed keys or an inferred reason. The remaining keys (nodes, nodeSuffixes, classDefs, nodeClass, subgraphs, edges, hints) feed only the static Mermaid suite.",
  "nodes": {
   "C1": "C1[\"Chats not inside a Project\n  (&quot;standalone&quot; chats)\"]",
   "C2": "C2[\"Chats inside a Project\"]",
@@ -940,7 +940,7 @@
    "scope": "across",
    "top": "account",
    "topLabel": "Your memory",
-   "full": "Your memory (Settings → Your Claude → Open): topics Claude saves as you chat, used across your chats, Claude Duet and tasks in the cloud"
+   "full": "Your memory (Settings → Your Claude → Open): topics Claude saves as you chat, used across your chats, Claude Duet and tasks in the cloud; tasks on your computer were seen reading it"
   },
   "chatsearch": {
    "brief": "Past chats (searched when you ask)",
@@ -954,7 +954,7 @@
    "scope": "across",
    "top": "account",
    "topLabel": "Instructions for Claude",
-   "full": "Instructions for Claude (Settings → Your Claude): preferences that apply to every conversation; Cowork’s Global instructions setting is now part of it"
+   "full": "Instructions for Claude (Settings → Your Claude): preferences that apply to every conversation; Cowork’s Global instructions setting is now part of it. Not seen in cloud scheduled tasks or in Claude Code on a computer"
   },
   "duetrules": {
    "brief": "Duet rules and instructions",
@@ -1116,18 +1116,18 @@
   },
   {
    "term": "Instructions for Claude",
-   "html": "The free-text box in claude.ai Settings (“Instructions” in the app). The Settings page: “Claude will keep these in mind across chats and Cowork within Anthropic’s guidelines.” Docs add: account-wide, “applied to all of your conversations.” Now at Settings → Your Claude (older layout: Settings → Account).",
+   "html": "The free-text box in claude.ai Settings (“Instructions” in the app). The Settings page: “Claude will keep these in mind across chats and Cowork within Anthropic’s guidelines.” Docs add: account-wide, “applied to all of your conversations.” Now at Settings → Your Claude (older layout: Settings → Account). In the author’s sessions they are in the recorded prompt of tasks, cloud Claude Code sessions, project threads, the project conversation and Claude Duet, and in no recorded prompt of a cloud scheduled task, a Claude Code session on a computer or a subagent. A chat cannot be checked: the export keeps no prompt.",
    "stores": [
     "prefs"
    ]
   },
   {
    "term": "One memory across chat, Duet and tasks in the cloud",
-   "html": "Anthropic: “Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don’t use memory.” Claude Duet “also uses and adds to your memory”. The Cowork Global instructions setting is now part of Instructions for Claude. Claude Code’s memory (CLAUDE.md, auto memory) is not part of this store."
+   "html": "Anthropic: “Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don’t use memory.” Claude Duet “also uses and adds to your memory”. In the author’s sessions, tasks on a computer still had your memory in their prompt and read it with a tool; none was seen writing it. The Cowork Global instructions setting is now part of Instructions for Claude. Claude Code’s memory (CLAUDE.md, auto memory) is not part of this store."
   },
   {
    "term": "Duet rules, working notes and files",
-   "html": "Anthropic says Claude Duet “also keeps some working notes that don’t appear in Settings”, and that you change a rule by telling it or in its Settings. Where either is stored isn’t documented. In real Duet sessions an instructions block and a memory index load at start, and a files folder is read and written; this map reads those as Duet’s rules, its working notes and its files. Duet’s channels “share the same memory”.",
+   "html": "Anthropic says Claude Duet “also keeps some working notes that don’t appear in Settings”, and that you change a rule by telling it or in its Settings. Where either is stored isn’t documented. In real Duet sessions an instructions block and a memory index load at start, memory tools read and write a folder of notes, and a files folder is read and written; this map reads those as Duet’s rules, its working notes and its files. Duet’s channels “share the same memory”.",
    "stores": [
     "duetrules",
     "duetnotes",
@@ -1143,14 +1143,14 @@
   },
   {
    "term": "Project memory",
-   "html": "In a project with a coordinator: notes Claude keeps about the project, stored as files. Every cloud thread reads the index file <code>MEMORY.md</code> when it starts and opens the other files when it needs them; the project conversation works from recent messages, recent threads and project memory. View or delete the files at Project settings → Memory. A thread on your computer starts without them. It is separate from the auto memory of your local sessions. See the <a href=\"https://code.claude.com/docs/en/claude-projects\">Projects docs</a>.",
+   "html": "In a project with a coordinator: notes Claude keeps about the project, stored as files. Every cloud thread reads the index file <code>MEMORY.md</code> when it starts and opens the other files when it needs them; the project conversation works from recent messages, recent threads and project memory. In a cloud sandbox the same notes are also mounted as a folder, and the app adds matching notes to a turn while a session works. View or delete the files at Project settings → Memory. Anthropic says a thread on your computer starts without them. It is separate from the auto memory of your local sessions. See the <a href=\"https://code.claude.com/docs/en/claude-projects\">Projects docs</a>.",
    "stores": [
     "pjmem"
    ]
   },
   {
    "term": "Project files",
-   "html": "The project’s Context tab: the files and folders you added and the files that threads produced. Cloud threads read and write them as a shared folder.",
+   "html": "The project’s Context tab: the files and folders you added and the files that threads produced. Cloud threads read and write them as a shared folder. A thread on your computer reads them only through the project’s own tool; the folder is not on the computer.",
    "stores": [
     "pjfiles"
    ]
@@ -1174,7 +1174,7 @@
   },
   {
    "term": "CLAUDE.md (repo; AGENTS.md fallback)",
-   "html": "The project notes file saved with the repo, read at session start by whatever opens it. By default, Claude Code v2.1.277+ reads <code>AGENTS.md</code> when no project <code>CLAUDE.md</code> or <code>CLAUDE.local.md</code> exists in the working directory or above. When both files exist, <code>CLAUDE.md</code> takes precedence; the two files are not combined automatically. Project instructions in <code>/config</code> can change this choice. See the <a href=\"https://code.claude.com/docs/en/memory#agents-md\">instruction-file docs</a>. The v2.1.281+ expansion to Amazon Bedrock, Google Vertex AI, Microsoft Foundry, LLM gateways, and sessions with telemetry disabled is documented in the <a href=\"https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21281\">Claude Code changelog</a>.",
+   "html": "The project notes file saved with the repo, read at session start by whatever opens it. By default, Claude Code v2.1.277+ reads <code>AGENTS.md</code> when no project <code>CLAUDE.md</code> or <code>CLAUDE.local.md</code> exists in the working directory or above. When both files exist, <code>CLAUDE.md</code> takes precedence; the two files are not combined automatically. Project instructions in <code>/config</code> can change this choice. A session that does not start in the repo’s folder loads none at start: in the author’s sessions, Claude Duet and project threads on a computer opened these files only with a tool. See the <a href=\"https://code.claude.com/docs/en/memory#agents-md\">instruction-file docs</a>. The v2.1.281+ expansion to Amazon Bedrock, Google Vertex AI, Microsoft Foundry, LLM gateways, and sessions with telemetry disabled is documented in the <a href=\"https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21281\">Claude Code changelog</a>.",
    "stores": [
     "repo"
    ]
@@ -1199,7 +1199,7 @@
   },
   {
    "term": "Auto memory (Mac / Windows / WSL)",
-   "html": "Claude’s own notes (auto memory), on by default in local sessions: one set per project, per side by default, at <code>~/.claude/projects/&lt;project&gt;/memory/</code>. On Windows, notes from a WSL session usually stay separate from notes saved outside WSL. <code>autoMemoryDirectory</code> can relocate them into a repo-tracked folder; <code>permissions.blockReadsOutsideWorkingDirectories</code> blocks repository-chosen memory even inside the repo. At startup, <code>MEMORY.md</code> loads its first 200 lines or 25KB, whichever comes first; topic files load on demand. No cloud session was seen loading it. See the <a href=\"https://github.com/Adam-S-Daniel/claude-memory-map/blob/main/docs/portable-memory.md\">portable-memory guide</a> for limits and caveats.",
+   "html": "Claude’s own notes (auto memory), on by default in local sessions: one set per project, per side by default, at <code>~/.claude/projects/&lt;project&gt;/memory/</code>. On Windows, notes from a WSL session usually stay separate from notes saved outside WSL. <code>autoMemoryDirectory</code> can relocate them into a repo-tracked folder; <code>permissions.blockReadsOutsideWorkingDirectories</code> blocks repository-chosen memory even inside the repo. At startup, <code>MEMORY.md</code> loads its first 200 lines or 25KB, whichever comes first; topic files load on demand. It is used only on a computer: no cloud session loaded, read or wrote it. See the <a href=\"https://github.com/Adam-S-Daniel/claude-memory-map/blob/main/docs/portable-memory.md\">portable-memory guide</a> for limits and caveats.",
    "stores": [
     "wslauto",
     "winauto",
@@ -1436,6 +1436,14 @@
        "chip": "your_memory",
        "reach": [
         {
+         "card": "chat_classic",
+         "quote": [
+          "memory-help/project-uses-account-memory",
+          "memory-help/use-account-memory-toggle"
+         ],
+         "note": "Real chats are recorded as one group, so the data cannot tell a classic project chat from any other chat. With “Use account memory” off on the project’s page, the project keeps to its own memory."
+        },
+        {
          "card": "chat_standalone",
          "observed": [
           "observed-memory:claude-ai-chat@claude-ai:chat_memory_snapshot.loaded"
@@ -1444,16 +1452,9 @@
         {
          "card": "chat_tasks",
          "observed": [
-          "observed-memory:claude-ai-task@claude-ai:chat_memory_snapshot.loaded"
+          "observed-memory:claude-ai-task@claude-ai:chat_memory_snapshot.loaded",
+          "observed-memory:cowork-remote@cloud-sandbox:user_memory_block.loaded"
          ]
-        },
-        {
-         "card": "chat_classic",
-         "quote": [
-          "memory-help/project-uses-account-memory",
-          "memory-help/use-account-memory-toggle"
-         ],
-         "note": "Real chats are recorded as one group, so the data cannot tell a classic project chat from any other chat. With “Use account memory” off on the project’s page, the project keeps to its own memory."
         }
        ]
       },
@@ -1464,16 +1465,21 @@
          "card": "chat_standalone",
          "quote": [
           "one-claude-help/instructions-every-conversation"
-         ]
+         ],
+         "note": "The chat export keeps no system prompt, so a chat cannot be seen receiving them. The preferences inside the memory snapshot a chat is handed are a different text, taken from your memory."
         },
         {
          "card": "chat_classic",
          "quote": [
           "one-claude-help/instructions-every-conversation"
-         ]
+         ],
+         "note": "The chat export keeps no system prompt, so a chat cannot be seen receiving them. The preferences inside the memory snapshot a chat is handed are a different text, taken from your memory."
         },
         {
          "card": "chat_tasks",
+         "observed": [
+          "observed-memory:cowork-remote@cloud-sandbox:user_preferences_block.loaded"
+         ],
          "quote": [
           "one-claude-help/instructions-every-conversation"
          ]
@@ -1508,8 +1514,18 @@
          "quote": [
           "memory-help/project-memory-in-chats"
          ],
-         "note": "Read only from outside the project: new memory made in a project is saved to that project.",
-         "writes": false
+         "note": "Read only from outside the project: new memory made in a project is saved to that project."
+        }
+       ]
+      },
+      {
+       "chip": "skills_listing",
+       "reach": [
+        {
+         "card": "chat_tasks",
+         "observed": [
+          "observed-memory:cowork-remote@cloud-sandbox:skills_listing.loaded"
+         ]
         }
        ]
       },
@@ -1519,20 +1535,8 @@
         {
          "card": "chat_tasks",
          "observed": [
-          "observed-memory:claude-ai-task@claude-ai:att.mcp_instructions_delta"
-         ]
-        }
-       ]
-      },
-      {
-       "chip": "startup_hook_output",
-       "kind": "setup",
-       "view": "setup",
-       "reach": [
-        {
-         "card": "chat_tasks",
-         "observed": [
-          "observed-memory:cowork-remote@cloud-sandbox:session_start_hook_context.loaded"
+          "observed-memory:claude-ai-task@claude-ai:att.mcp_instructions_delta",
+          "observed-memory:cowork-remote@cloud-sandbox:att.mcp_instructions_delta"
          ]
         }
        ]
@@ -1541,7 +1545,6 @@
      "during": [
       {
        "chip": "memory_tool",
-       "writes": true,
        "reach": [
         {
          "card": "chat_standalone",
@@ -1550,14 +1553,18 @@
           "observed-memory:claude-ai-chat@claude-ai:chat_memory_edits.wrote",
           "observed-memory:claude-ai-chat@claude-ai:chat_memory_files.read",
           "observed-memory:claude-ai-chat@claude-ai:chat_memory_files.wrote"
-         ]
+         ],
+         "writes": true
         },
         {
          "card": "chat_tasks",
          "observed": [
           "observed-memory:claude-ai-task@claude-ai:chat_memory_files.read",
-          "observed-memory:claude-ai-task@claude-ai:chat_memory_files.wrote"
-         ]
+          "observed-memory:claude-ai-task@claude-ai:chat_memory_files.wrote",
+          "observed-memory:cowork-remote@cloud-sandbox:memory_tool_unscoped.read",
+          "observed-memory:cowork-remote@cloud-sandbox:memory_tool_unscoped.wrote"
+         ],
+         "writes": true
         }
        ]
       },
@@ -1601,15 +1608,15 @@
        ]
       },
       {
-       "chip": "repo_agents_md",
-       "kind": "setup",
-       "view": "setup",
+       "chip": "nested_claude_md",
        "reach": [
         {
          "card": "chat_tasks",
          "observed": [
-          "observed-memory:cowork-remote@cloud-sandbox:project_agents_md.read"
-         ]
+          "observed-memory:cowork-remote@cloud-sandbox:nested_claude_md.loaded"
+         ],
+         "note": "Seen: a task in the cloud that cloned a repository loaded a CLAUDE.md from it once it worked on files there. Anthropic’s pages do not describe this for tasks.",
+         "listNote": "only in a repository the task cloned"
         }
        ]
       },
@@ -1631,13 +1638,15 @@
      "after": [
       {
        "chip": "post_turn_memory",
-       "writes": true,
        "reach": [
         {
          "card": "chat_tasks",
          "observed": [
-          "observed-memory:cowork-remote@cloud-sandbox:flag.post_turn_memory"
-         ]
+          "observed-memory:cowork-remote@cloud-sandbox:flag.post_turn_memory",
+          "observed-memory:cowork-remote@cloud-sandbox:memory_saved_notice.wrote"
+         ],
+         "note": "Seen: the app told the person that memory was saved, also in sessions whose own tool calls wrote none.",
+         "writes": true
         }
        ]
       }
@@ -1708,7 +1717,10 @@
         {
          "card": "proj_conv",
          "observed": [
-          "observed-memory:project-coordinator@cloud-ccs:project_memory_block.loaded"
+          "observed-memory:project-coordinator@cloud-ccs:project_memory_block.loaded",
+          "observed-memory:project-coordinator@cloud-ccs:flag.prompt_project_memory_section",
+          "observed-memory:project-coordinator@cloud-sandbox:flag.prompt_project_memory_section",
+          "observed-memory:project-coordinator@cloud-sandbox:sandbox_team_memory.loaded"
          ],
          "quote": [
           "projects-docs/coordinator-working-set"
@@ -1721,19 +1733,12 @@
        "reach": [
         {
          "card": "proj_conv",
+         "observed": [
+          "observed-memory:project-coordinator@cloud-ccs:user_preferences_block.loaded",
+          "observed-memory:project-coordinator@cloud-sandbox:user_preferences_block.loaded"
+         ],
          "quote": [
           "one-claude-help/instructions-every-conversation"
-         ]
-        }
-       ]
-      },
-      {
-       "chip": "memory_path_prefixes",
-       "reach": [
-        {
-         "card": "proj_conv",
-         "observed": [
-          "observed-memory:project-coordinator@cloud-ccs:flag.memory_path_prefixes"
          ]
         }
        ]
@@ -1744,7 +1749,8 @@
         {
          "card": "proj_conv",
          "observed": [
-          "observed-memory:project-coordinator@cloud-ccs:skills_listing.loaded"
+          "observed-memory:project-coordinator@cloud-ccs:skills_listing.loaded",
+          "observed-memory:project-coordinator@cloud-sandbox:skills_listing.loaded"
          ]
         }
        ]
@@ -1755,16 +1761,45 @@
         {
          "card": "proj_conv",
          "observed": [
-          "observed-memory:project-coordinator@cloud-ccs:att.mcp_instructions_delta"
+          "observed-memory:project-coordinator@cloud-ccs:att.mcp_instructions_delta",
+          "observed-memory:project-coordinator@cloud-sandbox:att.mcp_instructions_delta"
          ]
         }
        ]
+      },
+      {
+       "chip": "fleet_guidance",
+       "reach": [
+        {
+         "card": "proj_conv",
+         "observed": [
+          "observed-memory:project-coordinator@cloud-sandbox:session_start_hook_names_claude_md.loaded",
+          "observed-memory:project-coordinator@cloud-sandbox:user_claude_md.loaded"
+         ],
+         "note": "Seen when this session ran in a cloud sandbox, where this setup’s start-up hook runs."
+        }
+       ],
+       "kind": "setup",
+       "view": "setup"
+      },
+      {
+       "chip": "startup_hook_output",
+       "reach": [
+        {
+         "card": "proj_conv",
+         "observed": [
+          "observed-memory:project-coordinator@cloud-sandbox:session_start_hook_context.loaded"
+         ],
+         "note": "Seen when this session ran in a cloud sandbox, where this setup’s start-up hook runs."
+        }
+       ],
+       "kind": "setup",
+       "view": "setup"
       }
      ],
      "during": [
       {
        "chip": "memory_mcp_server",
-       "writes": true,
        "reach": [
         {
          "card": "proj_conv",
@@ -1775,21 +1810,33 @@
           "observed-memory:project-coordinator@cloud-ccs:project_memory_tool.wrote",
           "observed-memory:project-coordinator@cloud-sandbox:project_memory_tool.read",
           "observed-memory:project-coordinator@cloud-sandbox:project_memory_tool.wrote"
+         ],
+         "writes": true
+        }
+       ]
+      },
+      {
+       "chip": "project_memory_recall",
+       "reach": [
+        {
+         "card": "proj_conv",
+         "observed": [
+          "observed-memory:project-coordinator@cloud-ccs:project_memory_recall.loaded",
+          "observed-memory:project-coordinator@cloud-sandbox:project_memory_recall.loaded"
          ]
         }
        ]
       },
       {
        "chip": "project_files",
-       "writes": true,
        "reach": [
         {
          "card": "proj_conv",
          "observed": [
           "observed-memory:project-coordinator@cloud-ccs:project_files.read",
-          "observed-memory:project-coordinator@cloud-ccs:project_files.wrote",
-          "observed-memory:project-coordinator@cloud-sandbox:project_files.read"
-         ]
+          "observed-memory:project-coordinator@cloud-ccs:project_files.wrote"
+         ],
+         "writes": true
         }
        ]
       }
@@ -1857,6 +1904,10 @@
        "reach": [
         {
          "card": "proj_duet_chat",
+         "observed": [
+          "observed-memory:duet-own-chat@cloud-ccs:user_memory_block.loaded",
+          "observed-memory:duet-own-chat@cloud-sandbox:user_memory_block.loaded"
+         ],
          "quote": [
           "memory-help/duet-uses-memory",
           "duet-help/duet-account-memory"
@@ -1864,9 +1915,38 @@
         },
         {
          "card": "proj_duet_own",
+         "observed": [
+          "observed-memory:duet@cloud-ccs:user_memory_block.loaded",
+          "observed-memory:duet@cloud-sandbox:user_memory_block.loaded"
+         ],
          "quote": [
           "memory-help/duet-uses-memory",
           "duet-help/duet-account-memory"
+         ]
+        }
+       ]
+      },
+      {
+       "chip": "instructions_for_claude",
+       "reach": [
+        {
+         "card": "proj_duet_chat",
+         "observed": [
+          "observed-memory:duet-own-chat@cloud-ccs:user_preferences_block.loaded",
+          "observed-memory:duet-own-chat@cloud-sandbox:user_preferences_block.loaded"
+         ],
+         "quote": [
+          "one-claude-help/instructions-every-conversation"
+         ]
+        },
+        {
+         "card": "proj_duet_own",
+         "observed": [
+          "observed-memory:duet@cloud-ccs:user_preferences_block.loaded",
+          "observed-memory:duet@cloud-sandbox:user_preferences_block.loaded"
+         ],
+         "quote": [
+          "one-claude-help/instructions-every-conversation"
          ]
         }
        ]
@@ -1904,22 +1984,25 @@
         {
          "card": "proj_duet_chat",
          "observed": [
-          "observed-memory:duet-own-chat@cloud-ccs:project_memory_block.loaded"
+          "observed-memory:duet-own-chat@cloud-ccs:project_memory_block.loaded",
+          "observed-memory:duet-own-chat@cloud-sandbox:sandbox_team_memory.loaded"
          ],
          "quote": [
           "memory-help/duet-working-notes"
          ],
-         "note": "Seen: a memory index block loads at start in Duet sessions. Calling it Duet’s working notes is this map’s reading; Anthropic says the notes exist, not where they are kept."
+         "note": "Seen: a memory index loads at start in Duet sessions. Calling it Duet’s working notes is this map’s reading; Anthropic says the notes exist, not where they are kept."
         },
         {
          "card": "proj_duet_own",
          "observed": [
-          "observed-memory:duet@cloud-ccs:project_memory_block.loaded"
+          "observed-memory:duet@cloud-ccs:project_memory_block.loaded",
+          "observed-memory:duet@cloud-sandbox:project_memory_block.loaded",
+          "observed-memory:duet@cloud-sandbox:sandbox_team_memory.loaded"
          ],
          "quote": [
           "memory-help/duet-working-notes"
          ],
-         "note": "Seen: a memory index block loads at start in Duet sessions. Calling it Duet’s working notes is this map’s reading; Anthropic says the notes exist, not where they are kept."
+         "note": "Seen: a memory index loads at start in Duet sessions. Calling it Duet’s working notes is this map’s reading; Anthropic says the notes exist, not where they are kept."
         }
        ]
       },
@@ -1943,30 +2026,20 @@
        ]
       },
       {
-       "chip": "memory_path_prefixes",
+       "chip": "skills_listing",
        "reach": [
         {
          "card": "proj_duet_chat",
          "observed": [
-          "observed-memory:duet-own-chat@cloud-ccs:flag.memory_path_prefixes"
+          "observed-memory:duet-own-chat@cloud-ccs:skills_listing.loaded",
+          "observed-memory:duet-own-chat@cloud-sandbox:skills_listing.loaded"
          ]
         },
         {
          "card": "proj_duet_own",
          "observed": [
-          "observed-memory:duet@cloud-ccs:flag.memory_path_prefixes",
-          "observed-memory:duet@cloud-sandbox:flag.memory_path_prefixes"
-         ]
-        }
-       ]
-      },
-      {
-       "chip": "skills_listing",
-       "reach": [
-        {
-         "card": "proj_duet_own",
-         "observed": [
-          "observed-memory:duet@cloud-ccs:skills_listing.loaded"
+          "observed-memory:duet@cloud-ccs:skills_listing.loaded",
+          "observed-memory:duet@cloud-sandbox:skills_listing.loaded"
          ]
         }
        ]
@@ -1975,24 +2048,56 @@
        "chip": "mcp_instructions",
        "reach": [
         {
+         "card": "proj_duet_chat",
+         "observed": [
+          "observed-memory:duet-own-chat@cloud-ccs:att.mcp_instructions_delta",
+          "observed-memory:duet-own-chat@cloud-sandbox:att.mcp_instructions_delta"
+         ]
+        },
+        {
          "card": "proj_duet_own",
          "observed": [
-          "observed-memory:duet@cloud-ccs:att.mcp_instructions_delta"
+          "observed-memory:duet@cloud-ccs:att.mcp_instructions_delta",
+          "observed-memory:duet@cloud-sandbox:att.mcp_instructions_delta"
          ]
         }
        ]
       },
       {
-       "chip": "recent_chat",
+       "chip": "fleet_guidance",
        "reach": [
+        {
+         "card": "proj_duet_chat",
+         "observed": [
+          "observed-memory:duet-own-chat@cloud-sandbox:user_claude_md.loaded",
+          "observed-memory:duet-own-chat@cloud-sandbox:session_start_hook_names_claude_md.loaded"
+         ],
+         "note": "Seen when your chat with Duet ran in a cloud sandbox: this setup’s start-up hook wrote a user CLAUDE.md there and the session loaded it. Not seen in Duet’s other sessions."
+        }
+       ],
+       "kind": "setup",
+       "view": "setup"
+      },
+      {
+       "chip": "startup_hook_output",
+       "reach": [
+        {
+         "card": "proj_duet_chat",
+         "observed": [
+          "observed-memory:duet-own-chat@cloud-sandbox:session_start_hook_context.loaded"
+         ],
+         "note": "Seen when this session ran in a cloud sandbox, where this setup’s start-up hook runs."
+        },
         {
          "card": "proj_duet_own",
          "observed": [
-          "observed-memory:duet@cloud-ccs:flag.routine_reads_recent_conversation",
-          "observed-memory:duet@cloud-sandbox:flag.routine_reads_recent_conversation"
-         ]
+          "observed-memory:duet@cloud-sandbox:session_start_hook_context.loaded"
+         ],
+         "note": "Seen when this session ran in a cloud sandbox, where this setup’s start-up hook runs."
         }
-       ]
+       ],
+       "kind": "setup",
+       "view": "setup"
       }
      ],
      "during": [
@@ -2007,6 +2112,7 @@
          "quote": [
           "memory-help/duet-uses-memory"
          ],
+         "note": "Seen: your chat with Duet read your memory with the memory tool. A write was not seen from this chat; Anthropic says Duet “also uses and adds to your memory”.",
          "writes": true
         },
         {
@@ -2043,13 +2149,39 @@
          "observed": [
           "observed-memory:duet@cloud-ccs:memory_tool_channel_private.read",
           "observed-memory:duet@cloud-ccs:memory_tool_channel_private.wrote",
-          "observed-memory:duet@cloud-ccs:project_memory_tool.read",
           "observed-memory:duet@cloud-sandbox:memory_tool_channel_private.read",
           "observed-memory:duet@cloud-sandbox:memory_tool_channel_private.wrote",
           "observed-memory:duet@cloud-sandbox:project_memory_tool.read",
           "observed-memory:duet@cloud-sandbox:project_memory_tool.wrote"
          ],
          "note": "Seen: Duet reads and writes its own memory folder with memory tools. That this folder holds its working notes is this map’s reading.",
+         "writes": true
+        }
+       ]
+      },
+      {
+       "chip": "project_memory_recall",
+       "reach": [
+        {
+         "card": "proj_duet_own",
+         "observed": [
+          "observed-memory:duet@cloud-ccs:project_memory_recall.loaded",
+          "observed-memory:duet@cloud-sandbox:project_memory_recall.loaded"
+         ]
+        }
+       ]
+      },
+      {
+       "chip": "team_memory",
+       "reach": [
+        {
+         "card": "proj_duet_own",
+         "observed": [
+          "observed-memory:duet@cloud-sandbox:sandbox_team_memory.loaded",
+          "observed-memory:duet@cloud-sandbox:sandbox_team_memory.read",
+          "observed-memory:duet@cloud-sandbox:sandbox_team_memory.wrote"
+         ],
+         "note": "Seen when Duet ran in a cloud sandbox. This map reads the folder as the same notes its memory tools reach; that reading is an inference.",
          "writes": true
         }
        ]
@@ -2070,6 +2202,19 @@
           "duet-help/duet-searches-chats",
           "memory-help/duet-search-toggle"
          ]
+        }
+       ]
+      },
+      {
+       "chip": "recent_chat",
+       "reach": [
+        {
+         "card": "proj_duet_own",
+         "observed": [
+          "observed-memory:duet@cloud-ccs:recent_chat_tool.read",
+          "observed-memory:duet@cloud-sandbox:recent_chat_tool.read"
+         ],
+         "note": "Seen: a scheduled run calls a tool that returns the recent messages of its conversation, as the first step its prompt asks for."
         }
        ]
       },
@@ -2098,20 +2243,32 @@
        ]
       },
       {
-       "chip": "repo_claude_md",
+       "chip": "repo_instructions_opened",
        "reach": [
+        {
+         "card": "proj_duet_chat",
+         "observed": [
+          "observed-memory:duet-own-chat@cloud-ccs:project_agents_md.read",
+          "observed-memory:duet-own-chat@cloud-ccs:flag.no_start_folder",
+          "observed-memory:duet-own-chat@cloud-ccs:flag.repo_clone_outside_start_folder"
+         ],
+         "note": "Not loaded at start: Duet starts with no working folder and clones repositories outside it, so it sees a repository’s CLAUDE.md or AGENTS.md only when it opens the file with a tool."
+        },
         {
          "card": "proj_duet_own",
          "observed": [
           "observed-memory:duet@cloud-ccs:project_claude_md.read",
           "observed-memory:duet@cloud-sandbox:project_claude_md.read",
           "observed-memory:duet@cloud-ccs:project_agents_md.read",
+          "observed-memory:duet@cloud-ccs:project_agents_md.wrote",
           "observed-memory:duet@cloud-sandbox:project_agents_md.read",
+          "observed-memory:duet@cloud-sandbox:project_agents_md.wrote",
           "observed-memory:duet@cloud-ccs:flag.no_start_folder",
-          "observed-memory:duet@cloud-ccs:flag.repo_clone_outside_start_folder"
+          "observed-memory:duet@cloud-ccs:flag.repo_clone_outside_start_folder",
+          "observed-memory:duet@cloud-sandbox:flag.repo_clone_outside_start_folder"
          ],
-         "note": "Not loaded at start: Duet starts with no working folder and clones repositories outside it, so neither a repository’s CLAUDE.md or AGENTS.md nor a user CLAUDE.md loads at start. It reads one only by opening the file.",
-         "listNote": "opened, not loaded at start"
+         "note": "Not loaded at start: Duet starts with no working folder and clones repositories outside it, so it sees a repository’s CLAUDE.md or AGENTS.md only when it opens the file with a tool.",
+         "writes": true
         }
        ]
       }
@@ -2119,21 +2276,26 @@
      "after": [
       {
        "chip": "post_turn_memory",
-       "writes": true,
        "reach": [
         {
          "card": "proj_duet_chat",
          "observed": [
           "observed-memory:duet-own-chat@cloud-ccs:flag.post_turn_memory",
-          "observed-memory:duet-own-chat@cloud-sandbox:flag.post_turn_memory"
-         ]
+          "observed-memory:duet-own-chat@cloud-sandbox:flag.post_turn_memory",
+          "observed-memory:duet-own-chat@cloud-ccs:memory_saved_notice.wrote",
+          "observed-memory:duet-own-chat@cloud-sandbox:memory_saved_notice.wrote"
+         ],
+         "writes": true
         },
         {
          "card": "proj_duet_own",
          "observed": [
           "observed-memory:duet@cloud-ccs:flag.post_turn_memory",
-          "observed-memory:duet@cloud-sandbox:flag.post_turn_memory"
-         ]
+          "observed-memory:duet@cloud-sandbox:flag.post_turn_memory",
+          "observed-memory:duet@cloud-ccs:memory_saved_notice.wrote",
+          "observed-memory:duet@cloud-sandbox:memory_saved_notice.wrote"
+         ],
+         "writes": true
         }
        ]
       }
@@ -2179,7 +2341,8 @@
       ],
       "observed": [
        "routine@cloud-sandbox"
-      ]
+      ],
+      "caveat": "No recorded prompt of a cloud scheduled task holds Instructions for Claude, your memory or project memory. That sets these runs apart from every other kind of cloud session recorded."
      },
      {
       "id": "cloud_threads",
@@ -2198,39 +2361,53 @@
      "start": [
       {
        "chip": "repo_claude_md",
-       "writes": true,
        "reach": [
         {
          "card": "cloud_web",
          "observed": [
+          "observed-memory:cloud-from-web@cloud-sandbox:project_claude_md.loaded",
           "observed-memory:cloud-from-web@cloud-sandbox:project_claude_md.read",
           "observed-memory:cloud-from-web@cloud-sandbox:project_claude_md.wrote",
           "observed-memory:cloud-from-ios@cloud-sandbox:project_claude_md.loaded",
           "observed-memory:cloud-from-ios@cloud-sandbox:project_claude_md.read",
           "observed-memory:cloud-from-ios@cloud-sandbox:project_claude_md.wrote",
-          "observed-memory:cloud-other@cloud-sandbox:project_claude_md.loaded"
-         ]
+          "observed-memory:cloud-from-desktop@cloud-sandbox:project_claude_md.loaded",
+          "observed-memory:cloud-from-desktop@cloud-sandbox:project_claude_md.read",
+          "observed-memory:cloud-from-desktop@cloud-sandbox:project_claude_md.wrote",
+          "observed-memory:cloud-other@cloud-sandbox:project_claude_md.loaded",
+          "observed-memory:cloud-other@cloud-sandbox:project_claude_md.read",
+          "observed-memory:cloud-other@cloud-sandbox:project_claude_md.wrote"
+         ],
+         "writes": true
         },
         {
          "card": "cloud_routines",
          "observed": [
-          "observed-memory:routine@cloud-sandbox:project_claude_md.loaded"
-         ]
+          "observed-memory:routine@cloud-sandbox:project_claude_md.loaded",
+          "observed-memory:routine@cloud-sandbox:project_claude_md.read"
+         ],
+         "quote": [
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "writes": true
         },
         {
          "card": "cloud_threads",
-         "observed": [
-          "observed-memory:project-thread@cloud-sandbox:project_claude_md.loaded"
-         ],
          "quote": [
           "projects-docs/thread-reads-repo-claude-md"
-         ]
+         ],
+         "observed": [
+          "observed-memory:project-thread@cloud-ccs:project_claude_md.loaded",
+          "observed-memory:project-thread@cloud-sandbox:project_claude_md.loaded",
+          "observed-memory:project-thread@cloud-sandbox:project_claude_md.read",
+          "observed-memory:project-thread@cloud-sandbox:project_claude_md.wrote"
+         ],
+         "writes": true
         }
        ]
       },
       {
        "chip": "agents_md",
-       "writes": true,
        "view": "stock",
        "reach": [
         {
@@ -2256,37 +2433,46 @@
       {
        "chip": "agents_md_imported",
        "kind": "setup",
-       "writes": true,
        "view": "setup",
        "reach": [
         {
          "card": "cloud_web",
          "observed": [
+          "observed-memory:cloud-from-web@cloud-sandbox:project_agents_md.loaded",
           "observed-memory:cloud-from-web@cloud-sandbox:project_agents_md.read",
           "observed-memory:cloud-from-web@cloud-sandbox:project_agents_md.wrote",
           "observed-memory:cloud-from-ios@cloud-sandbox:project_agents_md.loaded",
           "observed-memory:cloud-from-ios@cloud-sandbox:project_agents_md.read",
           "observed-memory:cloud-from-ios@cloud-sandbox:project_agents_md.wrote",
+          "observed-memory:cloud-from-desktop@cloud-sandbox:project_agents_md.loaded",
           "observed-memory:cloud-from-desktop@cloud-sandbox:project_agents_md.read",
           "observed-memory:cloud-from-desktop@cloud-sandbox:project_agents_md.wrote",
+          "observed-memory:cloud-from-cli@cloud-sandbox:project_agents_md.read",
           "observed-memory:cloud-other@cloud-sandbox:project_agents_md.loaded",
           "observed-memory:cloud-other@cloud-sandbox:project_agents_md.read",
           "observed-memory:cloud-other@cloud-sandbox:project_agents_md.wrote"
-         ]
+         ],
+         "writes": true
         },
         {
          "card": "cloud_routines",
          "observed": [
-          "observed-memory:routine@cloud-sandbox:project_agents_md.loaded"
-         ]
+          "observed-memory:routine@cloud-sandbox:project_agents_md.loaded",
+          "observed-memory:routine@cloud-sandbox:project_agents_md.read",
+          "observed-memory:routine@cloud-sandbox:project_agents_md.wrote"
+         ],
+         "writes": true
         },
         {
          "card": "cloud_threads",
          "observed": [
+          "observed-memory:project-thread@cloud-ccs:project_agents_md.loaded",
+          "observed-memory:project-thread@cloud-ccs:project_agents_md.read",
           "observed-memory:project-thread@cloud-sandbox:project_agents_md.loaded",
           "observed-memory:project-thread@cloud-sandbox:project_agents_md.read",
           "observed-memory:project-thread@cloud-sandbox:project_agents_md.wrote"
-         ]
+         ],
+         "writes": true
         }
        ]
       },
@@ -2299,6 +2485,7 @@
           "observed-memory:cloud-from-web@cloud-sandbox:skills_listing.loaded",
           "observed-memory:cloud-from-ios@cloud-sandbox:skills_listing.loaded",
           "observed-memory:cloud-from-desktop@cloud-sandbox:skills_listing.loaded",
+          "observed-memory:cloud-from-cli@cloud-sandbox:skills_listing.loaded",
           "observed-memory:cloud-other@cloud-sandbox:skills_listing.loaded"
          ]
         },
@@ -2323,7 +2510,10 @@
         {
          "card": "cloud_web",
          "observed": [
+          "observed-memory:cloud-from-web@cloud-sandbox:att.mcp_instructions_delta",
           "observed-memory:cloud-from-ios@cloud-sandbox:att.mcp_instructions_delta",
+          "observed-memory:cloud-from-desktop@cloud-sandbox:att.mcp_instructions_delta",
+          "observed-memory:cloud-from-cli@cloud-sandbox:att.mcp_instructions_delta",
           "observed-memory:cloud-other@cloud-sandbox:att.mcp_instructions_delta"
          ]
         },
@@ -2348,6 +2538,7 @@
         {
          "card": "cloud_threads",
          "observed": [
+          "observed-memory:project-thread@cloud-ccs:project_instructions_block.loaded",
           "observed-memory:project-thread@cloud-sandbox:project_instructions_block.loaded"
          ],
          "quote": [
@@ -2362,7 +2553,10 @@
         {
          "card": "cloud_threads",
          "observed": [
-          "observed-memory:project-thread@cloud-sandbox:project_memory_block.loaded"
+          "observed-memory:project-thread@cloud-ccs:project_memory_block.loaded",
+          "observed-memory:project-thread@cloud-sandbox:project_memory_block.loaded",
+          "observed-memory:project-thread@cloud-ccs:flag.prompt_project_memory_section",
+          "observed-memory:project-thread@cloud-sandbox:flag.prompt_project_memory_section"
          ],
          "quote": [
           "projects-docs/thread-reads-memory-index"
@@ -2374,7 +2568,23 @@
        "chip": "instructions_for_claude",
        "reach": [
         {
+         "card": "cloud_web",
+         "observed": [
+          "observed-memory:cloud-from-web@cloud-sandbox:user_preferences_block.loaded",
+          "observed-memory:cloud-from-ios@cloud-sandbox:user_preferences_block.loaded",
+          "observed-memory:cloud-from-desktop@cloud-sandbox:user_preferences_block.loaded",
+          "observed-memory:cloud-other@cloud-sandbox:user_preferences_block.loaded"
+         ],
+         "quote": [
+          "one-claude-help/instructions-every-conversation"
+         ]
+        },
+        {
          "card": "cloud_threads",
+         "observed": [
+          "observed-memory:project-thread@cloud-ccs:user_preferences_block.loaded",
+          "observed-memory:project-thread@cloud-sandbox:user_preferences_block.loaded"
+         ],
          "quote": [
           "one-claude-help/instructions-every-conversation"
          ]
@@ -2393,7 +2603,9 @@
           "observed-memory:cloud-from-ios@cloud-sandbox:session_start_hook_names_claude_md.loaded",
           "observed-memory:cloud-from-desktop@cloud-sandbox:session_start_hook_names_claude_md.loaded",
           "observed-memory:cloud-other@cloud-sandbox:session_start_hook_names_claude_md.loaded",
+          "observed-memory:cloud-from-web@cloud-sandbox:user_claude_md.loaded",
           "observed-memory:cloud-from-ios@cloud-sandbox:user_claude_md.loaded",
+          "observed-memory:cloud-from-desktop@cloud-sandbox:user_claude_md.loaded",
           "observed-memory:cloud-other@cloud-sandbox:user_claude_md.loaded"
          ]
         },
@@ -2407,7 +2619,9 @@
         {
          "card": "cloud_threads",
          "observed": [
+          "observed-memory:project-thread@cloud-ccs:session_start_hook_names_claude_md.loaded",
           "observed-memory:project-thread@cloud-sandbox:session_start_hook_names_claude_md.loaded",
+          "observed-memory:project-thread@cloud-ccs:user_claude_md.loaded",
           "observed-memory:project-thread@cloud-sandbox:user_claude_md.loaded"
          ]
         }
@@ -2443,6 +2657,7 @@
           "observed-memory:cloud-from-web@cloud-sandbox:session_start_hook_context.loaded",
           "observed-memory:cloud-from-ios@cloud-sandbox:session_start_hook_context.loaded",
           "observed-memory:cloud-from-desktop@cloud-sandbox:session_start_hook_context.loaded",
+          "observed-memory:cloud-from-cli@cloud-sandbox:session_start_hook_context.loaded",
           "observed-memory:cloud-other@cloud-sandbox:session_start_hook_context.loaded"
          ]
         },
@@ -2455,6 +2670,7 @@
         {
          "card": "cloud_threads",
          "observed": [
+          "observed-memory:project-thread@cloud-ccs:session_start_hook_context.loaded",
           "observed-memory:project-thread@cloud-sandbox:session_start_hook_context.loaded"
          ]
         }
@@ -2487,7 +2703,10 @@
         {
          "card": "cloud_web",
          "observed": [
-          "observed-memory:cloud-from-ios@cloud-sandbox:nested_claude_md.loaded"
+          "observed-memory:cloud-from-web@cloud-sandbox:nested_claude_md.loaded",
+          "observed-memory:cloud-from-ios@cloud-sandbox:nested_claude_md.loaded",
+          "observed-memory:cloud-from-desktop@cloud-sandbox:nested_claude_md.loaded",
+          "observed-memory:cloud-other@cloud-sandbox:nested_claude_md.loaded"
          ]
         },
         {
@@ -2506,22 +2725,24 @@
       },
       {
        "chip": "team_memory",
-       "writes": true,
        "reach": [
         {
          "card": "cloud_threads",
          "observed": [
           "observed-memory:project-thread@cloud-ccs:sandbox_team_memory.read",
+          "observed-memory:project-thread@cloud-sandbox:sandbox_team_memory.loaded",
           "observed-memory:project-thread@cloud-sandbox:sandbox_team_memory.read",
-          "observed-memory:project-thread@cloud-sandbox:sandbox_team_memory.wrote"
+          "observed-memory:project-thread@cloud-sandbox:sandbox_team_memory.wrote",
+          "observed-memory:project-thread@cloud-ccs:flag.prompt_team_memory_folder",
+          "observed-memory:project-thread@cloud-sandbox:flag.prompt_team_memory_folder"
          ],
-         "note": "The same store as project memory: the files carry the same names under both paths."
+         "note": "The app sets this folder up: the session’s start-up record names it and its prompt has a section for it. This map reads it as the same notes the project memory tool reaches, because many of the same note names are under both; that reading is an inference.",
+         "writes": true
         }
        ]
       },
       {
        "chip": "memory_mcp_server",
-       "writes": true,
        "reach": [
         {
          "card": "cloud_threads",
@@ -2530,13 +2751,25 @@
           "observed-memory:project-thread@cloud-ccs:memory_tool_channel_private.wrote",
           "observed-memory:project-thread@cloud-sandbox:memory_tool_channel_private.read",
           "observed-memory:project-thread@cloud-sandbox:memory_tool_channel_private.wrote"
+         ],
+         "writes": true
+        }
+       ]
+      },
+      {
+       "chip": "project_memory_recall",
+       "reach": [
+        {
+         "card": "cloud_threads",
+         "observed": [
+          "observed-memory:project-thread@cloud-ccs:project_memory_recall.loaded",
+          "observed-memory:project-thread@cloud-sandbox:project_memory_recall.loaded"
          ]
         }
        ]
       },
       {
        "chip": "project_files",
-       "writes": true,
        "reach": [
         {
          "card": "cloud_threads",
@@ -2545,7 +2778,8 @@
           "observed-memory:project-thread@cloud-ccs:project_files.wrote",
           "observed-memory:project-thread@cloud-sandbox:project_files.read",
           "observed-memory:project-thread@cloud-sandbox:project_files.wrote"
-         ]
+         ],
+         "writes": true
         }
        ]
       }
@@ -2602,7 +2836,7 @@
       "quote": [
        "desktop-wsl-docs/code-tab-runs-wsl"
       ],
-      "caveat": "Only a few such sessions have been recorded. What they were not seen to load is shown as documented."
+      "caveat": "One such session has been recorded: the desktop app ran it inside WSL, and nothing steered it from another device. What it was not seen to load is shown as documented."
      },
      {
       "id": "wsl_scripted",
@@ -2655,6 +2889,9 @@
        "reach": [
         {
          "card": "wsl_thread",
+         "observed": [
+          "observed-memory:project-session-on-device@wsl:project_instructions_block.loaded"
+         ],
          "quote": [
           "projects-docs/local-thread-starts-with-instructions"
          ]
@@ -2662,46 +2899,74 @@
        ]
       },
       {
+       "chip": "project_memory",
+       "reach": [
+        {
+         "card": "wsl_thread",
+         "observed": [
+          "observed-memory:project-session-on-device@wsl:project_memory_block.loaded"
+         ],
+         "note": "Seen: a project memory block was handed to a project session in WSL. Anthropic’s page says a thread on your computer starts with the project’s instructions “but not with its memory files loaded”. The session record does not say whether the project’s conversation or one of its threads started the session that received the block.",
+         "listNote": "seen in WSL; Anthropic says not loaded"
+        }
+       ]
+      },
+      {
        "chip": "user_claude_md",
-       "writes": true,
        "reach": [
         {
          "card": "wsl_cli",
          "observed": [
           "observed-memory:cli@wsl:user_claude_md.loaded",
+          "observed-memory:cli@wsl:user_claude_md.read",
           "observed-memory:cli@wsl:user_claude_md.wrote",
           "observed-memory:no-entrypoint@wsl:user_claude_md.loaded"
-         ]
+         ],
+         "writes": true
         },
         {
          "card": "wsl_desktop",
          "observed": [
           "observed-memory:desktop-code@wsl:user_claude_md.loaded"
-         ]
+         ],
+         "quote": [
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "writes": true
         },
         {
          "card": "wsl_scripted",
          "observed": [
-          "observed-memory:entrypoint:sdk-cli@wsl:user_claude_md.loaded"
-         ]
+          "observed-memory:entrypoint:sdk-cli@wsl:user_claude_md.loaded",
+          "observed-memory:entrypoint:sdk-cli@wsl:user_claude_md.read"
+         ],
+         "quote": [
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "writes": true
         },
         {
          "card": "wsl_thread",
          "observed": [
-          "observed-memory:project-session-on-device@wsl:user_claude_md.loaded"
-         ]
+          "observed-memory:project-session-on-device@wsl:user_claude_md.loaded",
+          "observed-memory:project-session-on-device@wsl:user_claude_md.read"
+         ],
+         "quote": [
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "writes": true
         },
         {
          "card": "wsl_subagents",
          "observed": [
-          "observed-memory:subagent@wsl:user_claude_md.loaded"
+          "observed-memory:subagent@wsl:user_claude_md.loaded",
+          "observed-memory:subagent@wsl:user_claude_md.read"
          ]
         }
        ]
       },
       {
        "chip": "repo_claude_md",
-       "writes": true,
        "reach": [
         {
          "card": "wsl_cli",
@@ -2709,42 +2974,50 @@
           "observed-memory:cli@wsl:project_claude_md.loaded",
           "observed-memory:cli@wsl:project_claude_md.read",
           "observed-memory:cli@wsl:project_claude_md.wrote"
-         ]
+         ],
+         "writes": true
         },
         {
          "card": "wsl_scripted",
          "observed": [
           "observed-memory:entrypoint:sdk-cli@wsl:project_claude_md.loaded",
-          "observed-memory:entrypoint:sdk-cli@wsl:project_claude_md.read"
-         ]
+          "observed-memory:entrypoint:sdk-cli@wsl:project_claude_md.read",
+          "observed-memory:entrypoint:sdk-cli@wsl:project_claude_md.wrote"
+         ],
+         "writes": true
         },
         {
          "card": "wsl_subagents",
          "observed": [
           "observed-memory:subagent@wsl:project_claude_md.loaded",
-          "observed-memory:subagent@wsl:project_claude_md.read"
-         ]
-        },
-        {
-         "card": "wsl_thread",
-         "quote": [
-          "projects-docs/local-thread-is-claude-code",
-          "memory-docs/you-write-claude-reads"
+          "observed-memory:subagent@wsl:project_claude_md.read",
+          "observed-memory:subagent@wsl:project_claude_md.wrote"
          ],
-         "note": "Not seen loading at start in the recorded sessions; a thread on your computer is a Claude Code session in a folder there, and Claude Code reads the folder’s CLAUDE.md at start."
+         "writes": true
         },
         {
          "card": "wsl_desktop",
          "quote": [
           "desktop-docs/cli-desktop-share-claude-md",
-          "memory-docs/you-write-claude-reads"
-         ]
+          "memory-docs/you-write-claude-reads",
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "writes": true
+        },
+        {
+         "card": "wsl_thread",
+         "quote": [
+          "projects-docs/local-thread-is-claude-code",
+          "memory-docs/you-write-claude-reads",
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "note": "Not seen: the author’s threads on a computer did not start in a repository folder. A thread on your computer is a Claude Code session in the folder you connected, and Claude Code reads that folder’s CLAUDE.md at start.",
+         "writes": true
         }
        ]
       },
       {
        "chip": "agents_md",
-       "writes": true,
        "view": "stock",
        "reach": [
         {
@@ -2782,7 +3055,6 @@
       {
        "chip": "agents_md_imported",
        "kind": "setup",
-       "writes": true,
        "view": "setup",
        "reach": [
         {
@@ -2790,8 +3062,10 @@
          "observed": [
           "observed-memory:cli@wsl:project_agents_md.loaded",
           "observed-memory:cli@wsl:project_agents_md.read",
-          "observed-memory:cli@wsl:project_agents_md.wrote"
-         ]
+          "observed-memory:cli@wsl:project_agents_md.wrote",
+          "observed-memory:no-entrypoint@wsl:project_agents_md.read"
+         ],
+         "writes": true
         },
         {
          "card": "wsl_scripted",
@@ -2799,14 +3073,8 @@
           "observed-memory:entrypoint:sdk-cli@wsl:project_agents_md.loaded",
           "observed-memory:entrypoint:sdk-cli@wsl:project_agents_md.read",
           "observed-memory:entrypoint:sdk-cli@wsl:project_agents_md.wrote"
-         ]
-        },
-        {
-         "card": "wsl_thread",
-         "observed": [
-          "observed-memory:project-session-on-device@wsl:project_agents_md.read",
-          "observed-memory:project-session-on-device@wsl:project_agents_md.wrote"
-         ]
+         ],
+         "writes": true
         },
         {
          "card": "wsl_subagents",
@@ -2814,11 +3082,12 @@
           "observed-memory:subagent@wsl:project_agents_md.loaded",
           "observed-memory:subagent@wsl:project_agents_md.read",
           "observed-memory:subagent@wsl:project_agents_md.wrote"
-         ]
+         ],
+         "writes": true
         },
         {
          "card": "wsl_desktop",
-         "inferred": "Not seen in the few recorded sessions. This setup’s repos import AGENTS.md from CLAUDE.md, and a Code tab session in WSL reads CLAUDE.md like the CLI does."
+         "inferred": "Not seen in the one recorded session. This setup’s repos import AGENTS.md from CLAUDE.md, and a Code tab session in WSL reads CLAUDE.md like the CLI does."
         }
        ]
       },
@@ -2828,8 +3097,10 @@
         {
          "card": "wsl_scripted",
          "observed": [
-          "observed-memory:entrypoint:sdk-cli@wsl:claude_local_md.loaded"
-         ]
+          "observed-memory:entrypoint:sdk-cli@wsl:claude_local_md.loaded",
+          "observed-memory:entrypoint:sdk-cli@wsl:claude_local_md.wrote"
+         ],
+         "writes": true
         },
         {
          "card": "wsl_cli",
@@ -3110,8 +3381,22 @@
        ]
       },
       {
+       "chip": "repo_instructions_opened",
+       "reach": [
+        {
+         "card": "wsl_thread",
+         "observed": [
+          "observed-memory:project-session-on-device@wsl:project_claude_md.read",
+          "observed-memory:project-session-on-device@wsl:project_agents_md.read",
+          "observed-memory:project-session-on-device@wsl:project_agents_md.wrote"
+         ],
+         "note": "Seen: these sessions read and edited a repository’s CLAUDE.md and AGENTS.md with tools. None was loaded at start, because the sessions did not start in a repository folder.",
+         "writes": true
+        }
+       ]
+      },
+      {
        "chip": "auto_memory_files",
-       "writes": true,
        "reach": [
         {
          "card": "wsl_cli",
@@ -3120,34 +3405,53 @@
           "observed-memory:cli@wsl:auto_memory_files.wrote",
           "observed-memory:no-entrypoint@wsl:auto_memory_files.read",
           "observed-memory:no-entrypoint@wsl:auto_memory_files.wrote"
-         ]
+         ],
+         "writes": true
         },
         {
          "card": "wsl_scripted",
          "observed": [
           "observed-memory:entrypoint:sdk-cli@wsl:auto_memory_files.read",
           "observed-memory:entrypoint:sdk-cli@wsl:auto_memory_files.wrote"
-         ]
+         ],
+         "writes": true
         },
         {
          "card": "wsl_thread",
          "observed": [
           "observed-memory:project-session-on-device@wsl:auto_memory_files.read",
           "observed-memory:project-session-on-device@wsl:auto_memory_files.wrote"
-         ]
+         ],
+         "writes": true
         },
         {
          "card": "wsl_subagents",
          "observed": [
-          "observed-memory:subagent@wsl:auto_memory_files.read",
-          "observed-memory:subagent@wsl:auto_memory_files.wrote"
-         ]
+          "observed-memory:subagent@wsl:auto_memory_files.read"
+         ],
+         "listNote": "read only",
+         "note": "Seen: subagents read auto memory files. None was seen writing one."
         },
         {
          "card": "wsl_desktop",
          "quote": [
-          "memory-docs/topic-files-on-demand"
-         ]
+          "memory-docs/topic-files-on-demand",
+          "memory-docs/claude-saves-notes-itself"
+         ],
+         "writes": true
+        }
+       ]
+      },
+      {
+       "chip": "project_files",
+       "reach": [
+        {
+         "card": "wsl_thread",
+         "observed": [
+          "observed-memory:project-session-on-device@wsl:project_files.read"
+         ],
+         "note": "Read through the project’s own tool. The project files folder is not on the computer, and no write was seen.",
+         "listNote": "read only, through the project’s tool"
         }
        ]
       }
@@ -3231,7 +3535,7 @@
       "observed": [
        "desktop-code@windows"
       ],
-      "caveat": "The desktop app’s local scheduled tasks run as these sessions; one was seen on Windows."
+      "caveat": "Many of the recorded sessions are the desktop app’s local scheduled tasks, which run as these sessions."
      },
      {
       "id": "win_tasks",
@@ -3278,10 +3582,30 @@
     "chips": {
      "start": [
       {
+       "chip": "your_memory",
+       "reach": [
+        {
+         "card": "win_tasks",
+         "observed": [
+          "observed-memory:cowork@desktop-app:user_memory_block.loaded",
+          "observed-memory:cowork@desktop-app:flag.account_memory_read_only"
+         ],
+         "quote": [
+          "memory-help/cowork-cloud-shared-memory"
+         ],
+         "note": "Seen: every recorded prompt of a task on this computer holds your memory, in all but one with wording that the task cannot write it, and a tool read it. Anthropic’s page says tasks that run on your computer don’t use memory.",
+         "listNote": "read only"
+        }
+       ]
+      },
+      {
        "chip": "project_instructions",
        "reach": [
         {
          "card": "win_thread",
+         "observed": [
+          "observed-memory:project-session-on-device@windows:project_instructions_block.loaded"
+         ],
          "quote": [
           "projects-docs/local-thread-starts-with-instructions"
          ]
@@ -3294,26 +3618,34 @@
         {
          "card": "win_cli",
          "observed": [
-          "observed-memory:cli@windows:user_claude_md.loaded"
-         ]
+          "observed-memory:cli@windows:user_claude_md.loaded",
+          "observed-memory:cli@windows:user_claude_md.read"
+         ],
+         "quote": [
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "writes": true
         },
         {
          "card": "win_desktop",
          "observed": [
-          "observed-memory:desktop-code@windows:user_claude_md.loaded"
-         ]
-        },
-        {
-         "card": "win_tasks",
-         "observed": [
-          "observed-memory:cowork@desktop-app:user_claude_md.loaded"
-         ]
+          "observed-memory:desktop-code@windows:user_claude_md.loaded",
+          "observed-memory:desktop-code@windows:user_claude_md.read"
+         ],
+         "quote": [
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "writes": true
         },
         {
          "card": "win_thread",
          "observed": [
           "observed-memory:project-session-on-device@windows:user_claude_md.loaded"
-         ]
+         ],
+         "quote": [
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "writes": true
         },
         {
          "card": "win_subagents",
@@ -3340,19 +3672,27 @@
       },
       {
        "chip": "repo_claude_md",
-       "writes": true,
        "reach": [
         {
          "card": "win_cli",
          "observed": [
           "observed-memory:cli@windows:project_claude_md.loaded"
-         ]
+         ],
+         "quote": [
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "writes": true
         },
         {
          "card": "win_desktop",
          "observed": [
-          "observed-memory:desktop-code@windows:project_claude_md.loaded"
-         ]
+          "observed-memory:desktop-code@windows:project_claude_md.loaded",
+          "observed-memory:desktop-code@windows:project_claude_md.read"
+         ],
+         "quote": [
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "writes": true
         },
         {
          "card": "win_subagents",
@@ -3360,21 +3700,23 @@
           "observed-memory:subagent@windows:project_claude_md.loaded",
           "observed-memory:subagent@windows:project_claude_md.read",
           "observed-memory:subagent@windows:project_claude_md.wrote"
-         ]
+         ],
+         "writes": true
         },
         {
          "card": "win_thread",
          "quote": [
           "projects-docs/local-thread-is-claude-code",
-          "memory-docs/you-write-claude-reads"
+          "memory-docs/you-write-claude-reads",
+          "memory-docs/ask-claude-add-to-claude-md"
          ],
-         "note": "Not seen loading at start in the recorded sessions; a thread on your computer is a Claude Code session in a folder there, and Claude Code reads the folder’s CLAUDE.md at start."
+         "note": "Not seen: the author’s threads on a computer did not start in a repository folder. A thread on your computer is a Claude Code session in the folder you connected, and Claude Code reads that folder’s CLAUDE.md at start.",
+         "writes": true
         }
        ]
       },
       {
        "chip": "agents_md",
-       "writes": true,
        "view": "stock",
        "reach": [
         {
@@ -3406,7 +3748,6 @@
       {
        "chip": "agents_md_imported",
        "kind": "setup",
-       "writes": true,
        "view": "setup",
        "reach": [
         {
@@ -3415,7 +3756,8 @@
           "observed-memory:cli@windows:project_agents_md.loaded",
           "observed-memory:cli@windows:project_agents_md.read",
           "observed-memory:cli@windows:project_agents_md.wrote"
-         ]
+         ],
+         "writes": true
         },
         {
          "card": "win_desktop",
@@ -3423,14 +3765,8 @@
           "observed-memory:desktop-code@windows:project_agents_md.loaded",
           "observed-memory:desktop-code@windows:project_agents_md.read",
           "observed-memory:desktop-code@windows:project_agents_md.wrote"
-         ]
-        },
-        {
-         "card": "win_thread",
-         "observed": [
-          "observed-memory:project-session-on-device@windows:project_agents_md.read",
-          "observed-memory:project-session-on-device@windows:project_agents_md.wrote"
-         ]
+         ],
+         "writes": true
         },
         {
          "card": "win_subagents",
@@ -3438,7 +3774,8 @@
           "observed-memory:subagent@windows:project_agents_md.loaded",
           "observed-memory:subagent@windows:project_agents_md.read",
           "observed-memory:subagent@windows:project_agents_md.wrote"
-         ]
+         ],
+         "writes": true
         }
        ]
       },
@@ -3571,17 +3908,6 @@
        ]
       },
       {
-       "chip": "task_memory_rules",
-       "reach": [
-        {
-         "card": "win_tasks",
-         "observed": [
-          "observed-memory:cowork@desktop-app:cowork_memory_rules.loaded"
-         ]
-        }
-       ]
-      },
-      {
        "chip": "fleet_guidance",
        "kind": "setup",
        "view": "setup",
@@ -3596,12 +3922,6 @@
          "card": "win_desktop",
          "observed": [
           "observed-memory:desktop-code@windows:session_start_hook_names_claude_md.loaded"
-         ]
-        },
-        {
-         "card": "win_tasks",
-         "observed": [
-          "observed-memory:cowork@desktop-app:session_start_hook_names_claude_md.loaded"
          ]
         },
         {
@@ -3653,16 +3973,17 @@
          ]
         },
         {
-         "card": "win_tasks",
-         "observed": [
-          "observed-memory:cowork@desktop-app:session_start_hook_context.loaded"
-         ]
-        },
-        {
          "card": "win_thread",
          "observed": [
           "observed-memory:project-session-on-device@windows:session_start_hook_context.loaded"
          ]
+        },
+        {
+         "card": "win_tasks",
+         "observed": [
+          "observed-memory:cowork@desktop-app:session_start_hook_context.loaded"
+         ],
+         "note": "Seen: this setup’s start-up hook ran in tasks on the computer. In one task it also wrote a CLAUDE.md into that task’s own configuration folder; that file is not the Windows user CLAUDE.md, and the desktop app does not load one for tasks."
         }
        ]
       }
@@ -3679,9 +4000,8 @@
          "quote": [
           "memory-help/cowork-cloud-shared-memory"
          ],
-         "note": "Seen: tasks on a computer read your memory with read-only tools and did not write it. Anthropic’s page says tasks that run on your computer don’t use memory.",
-         "listNote": "read only",
-         "writes": false
+         "note": "Seen: every recorded prompt of a task on this computer holds your memory, in all but one with wording that the task cannot write it, and a tool read it. Anthropic’s page says tasks that run on your computer don’t use memory.",
+         "listNote": "read only"
         }
        ]
       },
@@ -3744,8 +4064,8 @@
         },
         {
          "card": "win_desktop",
-         "observed": [
-          "observed-memory:desktop-code@windows:nested_claude_md.loaded"
+         "quote": [
+          "memory-docs/nested-claude-md-on-demand"
          ]
         },
         {
@@ -3763,35 +4083,67 @@
        ]
       },
       {
+       "chip": "repo_instructions_opened",
+       "reach": [
+        {
+         "card": "win_thread",
+         "observed": [
+          "observed-memory:project-session-on-device@windows:project_claude_md.read",
+          "observed-memory:project-session-on-device@windows:project_agents_md.read",
+          "observed-memory:project-session-on-device@windows:project_agents_md.wrote"
+         ],
+         "note": "Seen: these sessions read and edited a repository’s CLAUDE.md and AGENTS.md with tools. None was loaded at start, because the sessions did not start in a repository folder.",
+         "writes": true
+        }
+       ]
+      },
+      {
        "chip": "auto_memory_files",
-       "writes": true,
        "reach": [
         {
          "card": "win_cli",
-         "observed": [
-          "observed-memory:cli@windows:auto_memory_files.read"
-         ]
+         "quote": [
+          "memory-docs/topic-files-on-demand",
+          "memory-docs/claude-saves-notes-itself"
+         ],
+         "writes": true
         },
         {
          "card": "win_desktop",
          "observed": [
           "observed-memory:desktop-code@windows:auto_memory_files.read",
           "observed-memory:desktop-code@windows:auto_memory_files.wrote"
-         ]
+         ],
+         "writes": true
         },
         {
          "card": "win_thread",
          "observed": [
           "observed-memory:project-session-on-device@windows:auto_memory_files.read",
           "observed-memory:project-session-on-device@windows:auto_memory_files.wrote"
-         ]
+         ],
+         "writes": true
         },
         {
          "card": "win_subagents",
          "observed": [
-          "observed-memory:subagent@windows:auto_memory_files.read",
-          "observed-memory:subagent@windows:auto_memory_files.wrote"
-         ]
+          "observed-memory:subagent@windows:auto_memory_files.read"
+         ],
+         "listNote": "read only",
+         "note": "Seen: subagents read auto memory files. None was seen writing one."
+        }
+       ]
+      },
+      {
+       "chip": "project_files",
+       "reach": [
+        {
+         "card": "win_thread",
+         "observed": [
+          "observed-memory:project-session-on-device@windows:project_files.read"
+         ],
+         "note": "Read through the project’s own tool. The project files folder is not on the computer, and no write was seen.",
+         "listNote": "read only, through the project’s tool"
         }
        ]
       }
@@ -3876,38 +4228,44 @@
         {
          "card": "mac_cli",
          "quote": [
-          "memory-docs/you-write-claude-reads"
-         ]
+          "memory-docs/you-write-claude-reads",
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "writes": true
         },
         {
          "card": "mac_desktop",
          "quote": [
-          "memory-docs/you-write-claude-reads"
-         ]
+          "memory-docs/you-write-claude-reads",
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "writes": true
         }
        ]
       },
       {
        "chip": "repo_claude_md",
-       "writes": true,
        "reach": [
         {
          "card": "mac_cli",
          "quote": [
-          "memory-docs/you-write-claude-reads"
-         ]
+          "memory-docs/you-write-claude-reads",
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "writes": true
         },
         {
          "card": "mac_desktop",
          "quote": [
-          "memory-docs/you-write-claude-reads"
-         ]
+          "memory-docs/you-write-claude-reads",
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
+         "writes": true
         }
        ]
       },
       {
        "chip": "agents_md",
-       "writes": true,
        "reach": [
         {
          "card": "mac_cli",
@@ -3995,21 +4353,24 @@
       },
       {
        "chip": "auto_memory_files",
-       "writes": true,
        "reach": [
         {
          "card": "mac_cli",
          "quote": [
           "memory-docs/topic-files-on-demand",
-          "memory-docs/auto-memory-per-project-dir"
-         ]
+          "memory-docs/auto-memory-per-project-dir",
+          "memory-docs/claude-saves-notes-itself"
+         ],
+         "writes": true
         },
         {
          "card": "mac_desktop",
          "quote": [
           "memory-docs/topic-files-on-demand",
-          "memory-docs/auto-memory-per-project-dir"
-         ]
+          "memory-docs/auto-memory-per-project-dir",
+          "memory-docs/claude-saves-notes-itself"
+         ],
+         "writes": true
         }
        ]
       }
@@ -4044,14 +4405,14 @@
   },
   "instructions_for_claude": {
    "label": "Instructions for Claude",
-   "full": "Instructions for Claude: your preferences for every conversation (Settings → Your Claude)",
+   "full": "Instructions for Claude: your preferences, set once in Settings → Your Claude",
    "lives": "account",
    "scope": "across",
    "quotes": [
     "one-claude-help/instructions-every-conversation"
    ],
    "store": "prefs",
-   "where": "On your account: one text box in Settings, applied to every conversation"
+   "where": "On your account: one text box in Settings"
   },
   "mcp_instructions": {
    "label": "MCP instructions",
@@ -4101,16 +4462,6 @@
    "store": "projknow",
    "classic": true
   },
-  "repo_agents_md": {
-   "label": "repo AGENTS.md",
-   "full": "repo AGENTS.md: read through your repos’ @AGENTS.md import",
-   "lives": "repo",
-   "scope": "within",
-   "quotes": [
-    "memory-docs/claude-md-imports-agents-md"
-   ],
-   "store": "repo"
-  },
   "post_turn_memory": {
    "label": "post-turn memory",
    "full": "post-turn memory: after each turn, Claude may save what it learned to your memory",
@@ -4152,13 +4503,6 @@
    ],
    "store": "pjmem"
   },
-  "memory_path_prefixes": {
-   "label": "memory path prefixes",
-   "full": "memory path prefixes: which memory folders this session may read and write",
-   "lives": "project",
-   "scope": "within",
-   "where": "Not a store: sent to each session when it starts"
-  },
   "skills_listing": {
    "label": "skills listing",
    "full": "skills listing: the names and descriptions of the skills this session can use",
@@ -4171,10 +4515,10 @@
   },
   "recent_chat": {
    "label": "recent chat (scheduled runs)",
-   "full": "recent chat (scheduled runs): a scheduled run reads the recent conversation it belongs to",
+   "full": "recent chat (scheduled runs): a scheduled run calls a tool for the recent messages of the conversation it belongs to",
    "lives": "project",
    "scope": "within",
-   "where": "Not a store: read from the conversation the scheduled run belongs to"
+   "where": "Not a store: fetched with a tool call during the run"
   },
   "memory_mcp_server": {
    "label": "project memory tool",
@@ -4235,7 +4579,7 @@
     "wslfs": "wslumd",
     "winfs": "winumd"
    },
-   "where": "Written into the user CLAUDE.md at start by a hook or a setup script; in a cloud sandbox it lasts for that session only",
+   "where": "Written into a user CLAUDE.md at start by a hook or a setup script; in the cloud it lasts for that session only",
    "quotes": [
     "cloud-env-docs/setup-script-user-claude-md"
    ]
@@ -4272,7 +4616,8 @@
    "quotes": [
     "memory-docs/topic-files-on-demand",
     "memory-docs/auto-memory-per-project-dir",
-    "desktop-docs/wsl-notes-separate"
+    "desktop-docs/wsl-notes-separate",
+    "memory-docs/claude-saves-notes-itself"
    ],
    "store": {
     "wslfs": "wslauto",
@@ -4283,11 +4628,14 @@
   },
   "team_memory": {
    "label": "project memory folder",
-   "full": "project memory folder: in some cloud threads the project’s memory files are also mounted as a folder in the sandbox",
+   "full": "project memory folder: in a cloud sandbox the memory kept here is also mounted as a folder of files",
    "lives": "project",
    "scope": "within",
-   "store": "pjmem",
-   "where": "Kept with the project; the session sees a copy mounted in its sandbox"
+   "store": {
+    "project": "pjmem",
+    "duet": "duetnotes"
+   },
+   "where": "The session sees a copy mounted in its sandbox; the folder is not on your computer"
   },
   "user_claude_md": {
    "label": "user CLAUDE.md",
@@ -4333,13 +4681,6 @@
     "macfs": "macauto"
    },
    "where": "~/.claude/projects/<project>/memory/MEMORY.md on that side of the computer"
-  },
-  "task_memory_rules": {
-   "label": "task memory rules",
-   "full": "task memory rules: the rules a task on your computer gets about using memory",
-   "lives": "cwloc",
-   "scope": "across",
-   "where": "Not a store: part of what the desktop app sends each task"
   },
   "stop_hook_checks": {
    "label": "Stop hook checks",
@@ -4418,6 +4759,24 @@
    "quotes": [
     "cowork-get-started/folder-instructions"
    ]
+  },
+  "project_memory_recall": {
+   "label": "memory recalled into a turn",
+   "lives": "project",
+   "scope": "within",
+   "store": {
+    "project": "pjmem",
+    "duet": "duetnotes"
+   },
+   "full": "memory recalled into a turn: notes from the memory kept here that the app adds while the session works",
+   "where": "Added by the app during the session; no tool call asks for it"
+  },
+  "repo_instructions_opened": {
+   "label": "repo CLAUDE.md / AGENTS.md (opened)",
+   "lives": "repo",
+   "scope": "within",
+   "store": "repo",
+   "full": "a repo’s CLAUDE.md or AGENTS.md, opened with a tool during the session, not loaded at start"
   }
  },
  "setup": {
@@ -4456,8 +4815,7 @@
     "name": "Repo stub",
     "sub": "a short AGENTS.md in each repo, imported by its CLAUDE.md",
     "chips": [
-     "agents_md_imported",
-     "repo_agents_md"
+     "agents_md_imported"
     ],
     "names": "AGENTS.md + @AGENTS.md import"
    },
@@ -4480,18 +4838,57 @@
   "title": "Remote Control",
   "text": "started from your project (its conversation or one of its threads: “Work locally”), claude.ai/code or the phone app. Needs the desktop app’s “start sessions here” switch or claude remote-control running here. It runs here, with this machine’s memory.",
   "observed": [
-   "observed-memory:cli@wsl:flag.remote_control",
-   "observed-memory:desktop-code@wsl:flag.remote_control",
-   "observed-memory:cli@windows:flag.remote_control",
-   "observed-memory:desktop-code@windows:flag.remote_control",
-   "observed-memory:cloud-from-ios@remote-control-device:flag.remote_control",
-   "observed-memory:cloud-from-desktop@remote-control-device:flag.remote_control",
-   "observed-memory:cloud-other@remote-control-device:flag.remote_control"
+   "observed-memory:desktop-code@windows:flag.steered_by_remote_client",
+   "observed-memory:desktop-code@windows:flag.remote_control_spawn",
+   "observed-memory:project-session-on-device@windows:flag.steered_by_remote_client",
+   "observed-memory:project-session-on-device@windows:flag.remote_control_spawn",
+   "observed-memory:cloud-from-cli@remote-control-device:user_claude_md.loaded",
+   "observed-memory:cloud-from-cli@remote-control-device:auto_memory_index.loaded",
+   "observed-memory:cloud-from-desktop@remote-control-device:user_claude_md.loaded",
+   "observed-memory:cloud-from-desktop@remote-control-device:auto_memory_index.loaded",
+   "observed-memory:cloud-from-ios@remote-control-device:user_claude_md.loaded",
+   "observed-memory:cloud-from-ios@remote-control-device:auto_memory_index.loaded",
+   "observed-memory:cloud-other@remote-control-device:user_claude_md.loaded",
+   "observed-memory:cloud-other@remote-control-device:auto_memory_index.loaded"
   ],
   "quote": [
    "remote-control-docs/rc-runs-on-machine",
    "projects-docs/local-thread-is-claude-code"
-  ]
+  ],
+  "note": "Seen: sessions steered from another device, in the desktop app’s own records, and sessions that ran on a computer while the cloud listed them. They loaded that computer’s user CLAUDE.md and auto memory index, and no recorded prompt of theirs held Instructions for Claude."
+ },
+ "observedLabels": {
+  "surfaces": {
+   "claude-ai-chat": "chats",
+   "claude-ai-task": "tasks",
+   "cowork": "tasks on the computer",
+   "cowork-remote": "tasks in the cloud",
+   "cli": "the CLI",
+   "no-entrypoint": "the CLI (older records)",
+   "entrypoint:sdk-cli": "the scripted CLI",
+   "desktop-code": "the desktop app’s Code tab",
+   "subagent": "subagents",
+   "cloud-from-web": "cloud sessions started on the web",
+   "cloud-from-ios": "cloud sessions started from the iPhone app",
+   "cloud-from-desktop": "cloud sessions started from the desktop app",
+   "cloud-from-cli": "cloud sessions started from the CLI",
+   "cloud-other": "cloud sessions that other sessions started",
+   "routine": "cloud scheduled tasks",
+   "project-coordinator": "the project conversation",
+   "project-thread": "project threads",
+   "project-session-on-device": "project sessions on the computer",
+   "duet": "Duet working on its own",
+   "duet-own-chat": "your chat with Duet"
+  },
+  "sides": {
+   "claude-ai": "in the claude.ai export",
+   "desktop-app": "in the desktop app",
+   "wsl": "in WSL",
+   "windows": "on Windows",
+   "cloud-sandbox": "in a cloud sandbox",
+   "cloud-ccs": "on a second cloud runtime (“ccs”, which no Anthropic page names)",
+   "remote-control-device": "on a computer the cloud listed (Remote Control)"
+  }
  },
  "topStores": {
   "account": {
@@ -4522,10 +4919,10 @@
   "remote_control_needs_computer": "Remote Control steers a Claude Code session that runs on your computer, with that computer’s memory. Also check how you run Claude Code there (for example, the CLI in WSL or the desktop app on Windows) to see it on the map."
  },
  "syncNotes": {
-  "remote_control": "Remote Control adds no memory of its own: the session runs on that computer, with that computer’s memory.",
+  "remote_control": "Remote Control adds no memory of its own: the session runs on that computer, with that computer’s memory. Seen: such sessions loaded that computer’s user CLAUDE.md and auto memory, and not your Instructions for Claude.",
   "ch_project": "A classic project chat uses the project’s memory alongside your account memory, unless “Use account memory” is off on the project’s page. A chat started with memory off uses neither.",
-  "thread_local": "A thread on your computer starts with the project’s instructions, but not with its memory files; it is a Claude Code session there and uses that computer’s Claude Code setup.",
-  "duet": "Claude Duet uses and adds to your memory; its working notes don’t appear in Settings. Seen: Duet starts with no working folder and clones repositories outside it, so no CLAUDE.md or AGENTS.md loads into it at start.",
-  "cw_any": "Anthropic: \"Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don't use memory.\" Seen in real tasks on a computer: they read your memory with read-only tools and did not write it."
+  "thread_local": "A thread on your computer starts with the project’s instructions. Anthropic says it starts without the project’s memory files; it is a Claude Code session there and uses that computer’s Claude Code setup. Seen: it reads project files only through the project’s own tool.",
+  "duet": "Claude Duet uses and adds to your memory; its working notes don’t appear in Settings. Seen: Duet starts with no working folder and clones repositories outside it, so no repository CLAUDE.md or AGENTS.md loads into it at start; it opens one only with a tool.",
+  "cw_any": "Anthropic: \"Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don't use memory.\" Seen in real tasks on a computer: your memory is in the task’s prompt and a tool read it; no task there was seen writing it."
  }
 }
