@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import subprocess
 import sys
 import tempfile
@@ -18,8 +19,9 @@ import weekly_refresh  # noqa: E402
 
 class FakeRunner:
     def __init__(self, changed: bool = True, open_prs: str = "0", fail: str | None = None,
-                 fetch: tuple[int, str] = (0, "cloud fetch: complete\n")) -> None:
+                 fetch: tuple[int, str] = (0, "cloud fetch: complete\n"), collected: str | None = None) -> None:
         self.changed = changed
+        self.collected = collected  # the public file the collector leaves, as text
         self.fetch = fetch
         self.open_prs = open_prs
         self.fail = fail
@@ -34,6 +36,8 @@ class FakeRunner:
             rc, out = self.fetch
         elif "observe_memory.py" in joined:
             out = "observe_memory: 123 sessions in 9 groups\n"
+            if self.collected is not None:
+                Path(cmd[cmd.index("--public-out") + 1]).write_text(self.collected, encoding="utf-8")
         elif cmd[:2] == ["git", "status"]:
             out = " M data/observed-memory.json\n" if self.changed else ""
         elif cmd[:3] == ["gh", "pr", "list"]:
@@ -43,15 +47,32 @@ class FakeRunner:
         return subprocess.CompletedProcess(cmd, rc, out, "")
 
 
-def run_main(runner: FakeRunner, *extra: str) -> tuple[int, str, Path]:
+def run_main(runner: FakeRunner, *extra: str, committed: str | None = None) -> tuple[int, str, Path]:
     tmp = Path(tempfile.mkdtemp())
     repo, state = tmp / "repo", tmp / "state"
-    repo.mkdir()
+    (repo / "data").mkdir(parents=True)
+    if committed is not None:
+        (repo / "data" / "observed-memory.json").write_text(committed, encoding="utf-8")
     buf = io.StringIO()
     with redirect_stdout(buf):
         rc = weekly_refresh.main(["--repo", str(repo), "--state", str(state), *extra], runner=runner,
                                  now=lambda: datetime(2026, 12, 20, 12, tzinfo=timezone.utc))
     return rc, buf.getvalue(), state
+
+
+def group(surface: str = "cli", side: str = "wsl", stores: dict[str, dict[str, bool]] | None = None,
+          flags: dict[str, bool] | None = None, attachments: dict[str, bool] | None = None) -> dict[str, object]:
+    return {"surface": surface, "side": side, "stores": stores or {}, "flags": flags or {},
+            "attachment_types": attachments or {}}
+
+
+def public(*groups: dict[str, object]) -> str:
+    return json.dumps({"schema_version": 1, "groups": list(groups)})
+
+
+def pr_body_of(runner: FakeRunner) -> str:
+    create = next(c for c in runner.calls if c[:3] == ["gh", "pr", "create"])
+    return create[create.index("--body") + 1]
 
 
 class WeeklyRefresh(unittest.TestCase):
@@ -68,6 +89,64 @@ class WeeklyRefresh(unittest.TestCase):
         body = create[create.index("--body") + 1]
         self.assertTrue(body.startswith("## TLDR"))
         self.assertIn("Cloud fetch: complete", body)
+
+    def test_the_pull_request_lists_what_went_away_and_what_is_new(self) -> None:
+        runner = FakeRunner(collected=public(group(stores={"project_claude_md": {"loaded": True, "read": True}},
+                                                   flags={"system_note": True}, attachments={"hook": True})))
+        rc, out, _ = run_main(runner, committed=public(
+            group(stores={"project_claude_md": {"loaded": True, "wrote": True}, "auto_memory": {"read": False}},
+                  flags={"wake": True}),
+            group(surface="routine", side="cloud-sandbox", stores={"user_claude_md": {"read": True}})))
+        self.assertEqual(rc, 0)
+        body = pr_body_of(runner)
+        self.assertIn("**Went away: 3**\n\n"
+                      "- `cli@wsl:flag.wake`\n"
+                      "- `cli@wsl:project_claude_md.wrote`\n"
+                      "- `routine@cloud-sandbox:user_claude_md.read`\n", body)
+        self.assertIn("**New: 3**\n\n"
+                      "- `cli@wsl:att.hook`\n"
+                      "- `cli@wsl:flag.system_note`\n"
+                      "- `cli@wsl:project_claude_md.read`\n", body)
+        self.assertIn("Read why each one went away before merging.", body)
+        self.assertNotIn("auto_memory", body)  # a cell that was never seen did not go away
+        self.assertEqual(len(out.strip().splitlines()), 1)
+        self.assertNotIn("cli@wsl", out)  # the task's log gets the status line only
+
+    def test_a_refresh_that_only_adds_says_nothing_went_away(self) -> None:
+        runner = FakeRunner(collected=public(group(flags={"wake": True, "system_note": True})))
+        run_main(runner, committed=public(group(flags={"wake": True})))
+        body = pr_body_of(runner)
+        self.assertIn("**Went away: 0**", body)
+        self.assertIn("**New: 1**\n\n- `cli@wsl:flag.system_note`\n", body)
+        self.assertIn("Nothing went away.", body)
+        self.assertNotIn("Read why", body)
+
+    def test_a_name_the_map_could_not_cite_is_counted_but_not_printed(self) -> None:
+        runner = FakeRunner(collected=public(group()))
+        run_main(runner, committed=public(group(flags={"wake": True, "x` <b>@Someone": True})))
+        body = pr_body_of(runner)
+        self.assertIn("**Went away: 2**\n\n- `cli@wsl:flag.wake`\n- and 1 more: read the diff\n", body)
+        self.assertNotIn("Someone", body)
+
+    def test_a_long_list_is_cut(self) -> None:
+        runner = FakeRunner(collected=public(group()))
+        run_main(runner, committed=public(group(flags={"flag_%03d" % n: True for n in range(70)})))
+        body = pr_body_of(runner)
+        self.assertIn("**Went away: 70**", body)
+        self.assertIn("- `cli@wsl:flag.flag_059`\n- and 10 more: read the diff\n", body)
+        self.assertNotIn("flag_060", body)
+
+    def test_a_public_file_that_cannot_be_read_is_said_not_guessed(self) -> None:
+        for committed, collected, when in ((None, public(group()), "before"), ("{not json", public(group()), "before"),
+                                           (public(group()), '{"groups": 3}', "after"),
+                                           (public(group()), '{"groups": ["x"]}', "after")):
+            with self.subTest(committed=committed, collected=collected):
+                runner = FakeRunner(collected=collected)
+                rc, _, _ = run_main(runner, committed=committed)
+                self.assertEqual(rc, 0)
+                body = pr_body_of(runner)
+                self.assertIn("Not compared: the public file could not be read " + when + " the run.", body)
+                self.assertNotIn("Went away", body)
 
     def test_output_never_carries_collector_counts(self) -> None:
         rc, out, _ = run_main(FakeRunner())

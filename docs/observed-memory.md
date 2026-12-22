@@ -81,7 +81,10 @@ earlier runs for sessions the service no longer lists.
 collector (every other input from the `OBSERVE_MEMORY_*` variables) and
 `--update-doc`; when the public file or the table changes it commits them on a
 fresh `observed-memory/refresh-<date>` branch and opens a pull request against
-`main`, unless an earlier refresh pull request is still open. It prints one
+`main`, unless an earlier refresh pull request is still open. The pull request
+lists the cells and flags that went away and the new ones, each by the key the
+map cites it with: a cell that vanishes means its records were removed or the
+collector misread them, so each is read before the merge. It prints one
 status line with no count or id. A weekly scheduled task on the owner's laptop,
 in [wsl-automation](https://github.com/Adam-S-Daniel/wsl-automation), runs it in
 a fresh clone of `main`. It exits 1 when the fetch ends without its status

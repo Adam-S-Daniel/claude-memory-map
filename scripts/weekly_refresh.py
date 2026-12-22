@@ -14,7 +14,9 @@ run-memory-map-refresh.sh), in a fresh clone of this repository's main:
      rewritten in the clone;
   3. when either public file changed, it commits them on a fresh branch, pushes
      the branch and opens a pull request against main. It never pushes to main,
-     and opens nothing while an earlier refresh pull request is still open.
+     and opens nothing while an earlier refresh pull request is still open. The
+     pull request lists the cells and flags that went away and the new ones, by
+     the key the map cites them with (a key holds no count, id or path).
 
 Output is one status line with no count, session id, title or path, so the
 task's log carries no personal data. The collector's own output (it prints
@@ -29,7 +31,9 @@ non-zero exit.
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
@@ -51,18 +55,82 @@ def run(cmd: Sequence[str], cwd: Path) -> "subprocess.CompletedProcess[str]":
     )
 
 
-def pr_body(fetch_status: str) -> str:
+# The keys of tests/tests_model.js, without the "observed-memory:" prefix: a name made of anything else is not printed.
+KEY_RE = re.compile(r"^[a-z0-9:_-]+@[a-z0-9_-]+:[a-z0-9_]+\.[a-z0-9_]+$")
+KEYS_LISTED = 60
+
+
+def presence_keys(path: Path) -> set[str] | None:
+    """What a public file marks as seen, as the keys the map cites; None when it cannot be read.
+
+    ``<surface>@<side>:<store>.<mode>``, ``...:flag.<flag>`` and ``...:att.<attachment>``.
+    """
+    try:
+        with path.open(encoding="utf-8") as handle:
+            groups = json.load(handle)["groups"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(groups, list):
+        return None
+    keys: set[str] = set()
+    for group in groups:
+        if not isinstance(group, dict):
+            return None
+        name = str(group.get("surface")) + "@" + str(group.get("side")) + ":"
+        stores = group.get("stores")
+        for store, modes in stores.items() if isinstance(stores, dict) else ():
+            for mode, seen in modes.items() if isinstance(modes, dict) else ():
+                if seen is True:
+                    keys.add(name + str(store) + "." + str(mode))
+        for field, prefix in (("flags", "flag."), ("attachment_types", "att.")):
+            marks = group.get(field)
+            for mark, seen in marks.items() if isinstance(marks, dict) else ():
+                if seen is True:
+                    keys.add(name + prefix + str(mark))
+    return keys
+
+
+def key_changes(before: set[str] | None, after: set[str] | None) -> list[str]:
+    """The pull request's lines on what went away and what is new."""
+    if before is None or after is None:
+        return ["### Cells and flags that changed", "",
+                "Not compared: the public file could not be read " + ("before" if before is None else "after")
+                + " the run. Read the diff."]
+    lines = ["### Cells and flags that changed", ""]
+    for title, keys in (("Went away", before - after), ("New", after - before)):
+        printable = sorted(key for key in keys if KEY_RE.match(key))
+        lines.append("**" + title + ": " + str(len(keys)) + "**")
+        lines.append("")
+        lines += ["- `" + key + "`" for key in printable[:KEYS_LISTED]]
+        if len(keys) > len(printable[:KEYS_LISTED]):
+            lines.append("- and " + str(len(keys) - len(printable[:KEYS_LISTED])) + " more: read the diff")
+        if keys:
+            lines.append("")
+    if before - after:
+        lines += ["Read why each one went away before merging. The records mostly grow, so a cell that",
+                  "vanishes means that the records behind it were removed or that the collector misread",
+                  "them, then or now. It has been a collector defect more than once. CI fails when the",
+                  "map still cites a key that went away."]
+    else:
+        lines.append("Nothing went away.")
+    return lines
+
+
+def pr_body(fetch_status: str, changes: Sequence[str] = ()) -> str:
     return "\n".join([
         "## TLDR",
         "",
         "The weekly refresh reran the observed-memory collector on the owner's laptop and the",
         "presence-only data changed. This updates `data/observed-memory.json` and the table in",
-        "`docs/observed-memory.md`; review the diff for cells that appeared or went away.",
+        "`docs/observed-memory.md`. The cells and flags that went away and the new ones are listed",
+        "below; review the diff with them.",
         "",
         "- Cloud fetch: " + fetch_status,
         "- Opened by wsl-automation's weekly `Memory Map Refresh` task, from a fresh clone of `main`.",
         "- Presence only: counts, session ids and titles stay in the private report on the laptop.",
         "",
+        *changes,
+        *([""] if changes else []),
         "Part of #136.",
         "",
         "<sub>🤖 Opened by a scheduled script on behalf of @Adam-S-Daniel</sub>",
@@ -107,6 +175,7 @@ def refresh(repo: Path, state: Path, runner: Runner, today: str, dry_run: bool,
         collect_cmd += ["--cloud-session-list", str(cloud / "sessions_list.jsonl")]
     if (cloud / "transcripts").is_dir():
         collect_cmd += ["--cloud-transcripts", str(cloud / "transcripts")]
+    before = presence_keys(repo / PUBLIC_FILES[0])
     collect = runner(collect_cmd, repo)
     if collect.returncode != 0:
         return 1, "memory map refresh: collector failed (exit " + str(collect.returncode) + "); cloud fetch " + fetch_status
@@ -127,6 +196,7 @@ def refresh(repo: Path, state: Path, runner: Runner, today: str, dry_run: bool,
         return ok, "memory map refresh: changed, but an earlier refresh pull request is still open; cloud fetch " + fetch_status
 
     branch = BRANCH_PREFIX + today
+    changes = key_changes(before, presence_keys(repo / PUBLIC_FILES[0]))
     steps: list[tuple[str, list[str]]] = [
         ("create the branch", ["git", "checkout", "-q", "-b", branch]),
         ("commit", ["git", "commit", "-q", "-m",
@@ -135,7 +205,7 @@ def refresh(repo: Path, state: Path, runner: Runner, today: str, dry_run: bool,
         ("push the branch", ["git", "push", "-q", "-u", "origin", "HEAD:refs/heads/" + branch]),
         ("open the pull request", ["gh", "pr", "create", "--base", "main", "--head", branch,
                                    "--title", "Weekly observed-memory refresh " + today,
-                                   "--body", pr_body(fetch_status)]),
+                                   "--body", pr_body(fetch_status, changes)]),
     ]
     for what, cmd in steps:
         if runner(cmd, repo).returncode != 0:
