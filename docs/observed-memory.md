@@ -136,8 +136,10 @@ tool's own path argument, or a path a shell command reads or writes), never
 from text the call carries. In a shell command only known readers (`cat`,
 `grep` after its pattern, `ls`, `cd` and the like) read, and only known writers
 (`cp`, `mkdir`, `curl -o` and the like) and redirections write; other commands,
-heredoc bodies and comments are not accesses. A Glob pattern or a Grep glob
-does not read an instruction file. Four more rules keep a mention
+heredoc bodies and comments are not accesses. A heredoc body with no
+terminator line runs to the end of the command: the compact extract cuts a
+long command, and prose in a cut body is not a command. A Glob pattern or a
+Grep glob does not read an instruction file. Four more rules keep a mention
 from passing as an access:
 
 - A call whose result says it failed is not counted, and when any result
@@ -317,8 +319,8 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | cloud-from-desktop | cloud-sandbox | L | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-desktop | remote-control-device | L R | · | · | R | L | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-ios | cloud-sandbox | L | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-ios | cloud-unknown | · | · | R W | R W | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-ios | remote-control-device | L R | L R | W | R | L | R | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | cloud-unknown | · | · | W | R W | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-ios | remote-control-device | L R | L R | · | R | L | R | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | cloud-sandbox | L R W | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | remote-control-device | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
@@ -339,13 +341,13 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | project-coordinator | cloud-ccs | · | · | · | · | · | · | · | · | · | L | L | · | L | L | L | L | R W | R W | · | R W | · | · | · | · | · | · |
 | project-coordinator | cloud-sandbox | L | · | · | · | · | · | · | L | L | L | L | · | L | · | · | L | R W | · | · | · | L | · | · | · | · | · |
 | project-session-on-device | windows | L | · | R | R W | L | R W | L | L | L | L | · | · | · | L | · | · | · | · | · | R | · | · | · | · | · | · |
-| project-session-on-device | wsl | L R | R | R W | R W | L | R W | L | L | L | L | · | · | · | L | · | · | · | · | · | R | · | · | · | · | · | · |
+| project-session-on-device | wsl | L R | R | R | R W | L | R W | L | L | L | L | · | · | · | L | · | · | · | · | · | R | · | · | · | · | · | · |
 | project-thread | cloud-ccs | L R | · | L | L R | · | · | · | L | L | L | L | · | L | L | L | L | · | R W | · | R W | R | · | · | · | · | · |
 | project-thread | cloud-sandbox | L R | · | L R W | L R W | · | · | L | L | L | L | L | · | L | L | L | L | · | R W | · | R W | L R W | · | · | · | · | · |
 | routine | cloud-sandbox | L R | · | L R | L R W | · | · | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | cloud-ccs | R | · | · | R | · | · | · | · | · | L | · | · | · | · | · | · | · | R | · | R W | · | · | · | · | · | · |
-| subagent | cloud-sandbox | L R W | · | L R W | L R W | · | · | L | L | · | L | · | L | · | · | · | · | · | R | · | R W | R | · | · | · | · | · |
-| subagent | cloud-unknown | · | · | R | R | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| subagent | cloud-sandbox | L R | · | L R W | L R W | · | · | L | L | · | L | · | L | · | · | · | · | · | R | · | R W | R | · | · | · | · | · |
+| subagent | cloud-unknown | · | · | · | R | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | desktop-app | · | · | · | · | · | · | · | · | · | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | remote-control-device | L R | L | R | R W | L | · | L | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | windows | L | · | L R W | L R W | L | R | L | · | · | L | · | · | · | · | · | · | · | · | · | R | · | · | · | · | · | · |
@@ -626,6 +628,9 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
 - A read or write is counted only when its call shows it happened. A command
   that hides its errors among other commands is left out
   (`path_probe_unverified`), so a real access made that way is missed.
+- A path reached through a shell variable (`F=/path/to/file; cat "$F"`) is
+  not counted: the collector does not follow assignments, and a variable set
+  from a command could point anywhere. A real access made that way is missed.
 - A Bash command is counted as a write only when it redirects, tees, copies or
   moves into the path, removes it or edits it in place.
 - The surface of an older project session on a device is told from its prompt
