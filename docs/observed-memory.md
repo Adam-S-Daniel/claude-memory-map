@@ -64,7 +64,8 @@ it reported for a cloud session was a subagent's. A file saved in an older
 layout is fetched again. A network, server or bad-response failure leaves a session due and makes the
 run `partial`; from the third failure at one `updated_at` (`errors.json`) the
 session is retried like an unserved one (below) and no longer makes a run
-`partial`. A session that none of the three requests serves (403, 404 or
+`partial`. When several fail and none is answered, it is an outage: none is
+set aside and the run stays `partial`. A session that none of the three requests serves (403, 404 or
 no events on each) is not marked fetched: it goes in `empty.json` at
 its `updated_at`, and later runs try it again only after every session not yet
 tried, so one left over does not make a run `partial`. They are counted by

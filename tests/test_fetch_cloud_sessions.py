@@ -476,6 +476,14 @@ class Budget(unittest.TestCase):
             self.assertEqual(json.loads((state / "errors.json").read_text()), {})
             self.assertEqual(json.loads((state / "empty.json").read_text()), {})
 
+    def test_an_outage_of_every_transcript_keeps_the_run_partial(self) -> None:
+        api = StreamApi([session("cse_a", "t2"), session("cse_b", "t1")], main={"cse_a": 500, "cse_b": 500})
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            statuses = [run(api, state, day="2026-12-0%d" % week)[0] for week in range(1, 6)]
+            self.assertEqual(statuses[-1], "partial (errors), 5 runs in a row")
+            self.assertFalse((state / "empty.json").exists())
+
     def test_the_status_line_carries_no_session_count(self) -> None:
         api = FakeApi([session("cse_" + str(i), "t" + str(i)) for i in range(12)])
         with tempfile.TemporaryDirectory() as tmp:

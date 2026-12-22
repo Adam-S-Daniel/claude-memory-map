@@ -434,7 +434,8 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
     status = "complete"
     failed: collections.Counter[str] = collections.Counter()
     done = 0
-    errors = False
+    answered = False
+    errored: dict[str, int] = {}  # session id -> runs in a row that ended in an error
     # Report even when a login or rate-limit error ends the run early.
     try:
         for row in due:
@@ -454,19 +455,14 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
             except ApiError as err:
                 # A network, server or bad-response failure says nothing about whether the
                 # session is served: it stays due (not in empty.json) and the run is partial.
-                # One that keeps failing would do so every run, so from ERROR_LIMIT it waits like
-                # an unserved session.
                 failed["http " + str(err.status) if err.status else "other error"] += 1
                 before = failures.get(row["id"])
                 count = 1 + (before[1] if before and before[0] == row.get("updated_at") else 0)
                 failures[row["id"]] = [row.get("updated_at"), count]
                 write_atomic(failures_path, json.dumps(failures, sort_keys=True))
-                if count < ERROR_LIMIT:
-                    errors = True
-                else:
-                    empty[row["id"]] = row.get("updated_at")
-                    write_atomic(empty_path, json.dumps(empty, sort_keys=True))
+                errored[row["id"]] = count
                 continue
+            answered = True
             if not lines:
                 failed[reason] += 1
                 empty[row["id"]] = row.get("updated_at")
@@ -483,7 +479,14 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
         if failed:
             report("cloud fetch: not fetched this run: "
                    + ", ".join(k + " " + str(v) for k, v in sorted(failed.items())))
-    if errors and status == "complete":
+    # A session that keeps failing would keep every run partial, so from ERROR_LIMIT it waits like an
+    # unserved one. When several fail and none is answered the fault is not theirs: none is set aside.
+    outage = len(errored) > 1 and not answered
+    parked = set() if outage else {i for i, count in errored.items() if count >= ERROR_LIMIT}
+    if parked:
+        empty.update({r["id"]: r.get("updated_at") for r in due if r["id"] in parked})
+        write_atomic(empty_path, json.dumps(empty, sort_keys=True))
+    if len(errored) > len(parked) and status == "complete":
         status = "partial (errors)"
     streak = record_run(state, status != "complete", (day or utc_day)())
     if streak > 1:
