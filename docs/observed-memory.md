@@ -138,8 +138,10 @@ from text the call carries. In a shell command only known readers (`cat`,
 (`cp`, `mkdir`, `curl -o` and the like) and redirections write; other commands,
 heredoc bodies and comments are not accesses. A heredoc body with no
 terminator line runs to the end of the command: the compact extract cuts a
-long command, and prose in a cut body is not a command. A Glob pattern or a
-Grep glob does not read an instruction file. Four more rules keep a mention
+long command, and prose in a cut body is not a command. That holds only where
+the shell would open a heredoc, not for `<<` inside a quoted string, a comment
+or an arithmetic expression. A Glob pattern or a Grep glob does not read an
+instruction file. Four more rules keep a mention
 from passing as an access:
 
 - A call whose result says it failed is not counted, and when any result
@@ -633,6 +635,9 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   one absolute path, and never in a `grep`. A variable set from a command
   (`D=$(mktemp -d)`), set again, set in a branch or a loop or set in an
   earlier call could point anywhere, so a real access made that way is missed.
+- An instruction file (`CLAUDE.md`, `AGENTS.md`) named inside quotes, other
+  than through such a variable, is not counted, because a quoted name is most
+  often a pattern or prose. A real access made that way is missed.
 - A Bash command is counted as a write only when it redirects, tees, copies or
   moves into the path, removes it or edits it in place.
 - The surface of an older project session on a device is told from its prompt

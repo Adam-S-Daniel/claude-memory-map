@@ -511,10 +511,10 @@ def classify_instruction_file(rec: Record, entry: object) -> None:
         rec.unmodeled.add("instructions-type:" + safe_token(kind.lower()))
 
 
-# The rest of the opening line stays: it can redirect the command. A body with no
-# terminator line runs to the end, as in the shell: the compact extract cuts a long
-# command, and a body's prose read as commands would name files nothing touched.
-_HEREDOC_RE = re.compile(r"(?<!<)<<-?[^\S\n]*\\?(['\"]?)([A-Za-z_][\w-]*(?![\w-]))\1([^\n]*)(?=\n)(?s:.*?)(?:\n\s*\2(?![\w-])|\Z)")
+# the rest of the opening line stays: it can redirect the command
+_HEREDOC_RE = re.compile(r"(?<!<)<<-?[^\S\n]*\\?(['\"]?)([A-Za-z_][\w-]*(?![\w-]))\1([^\n]*)(?=\n)(?s:.*?)\n\s*\2(?![\w-])")
+# an opening line alone: what is left of a heredoc whose terminator line never comes
+_HEREDOC_OPEN_RE = re.compile(r"(?<!<)<<-?[^\S\n]*\\?(['\"]?)([A-Za-z_][\w-]*(?![\w-]))\1([^\n]*)\n")
 _SHELL_PATH_RE = re.compile(r"(?:~|\$HOME|\$\{HOME\}|/|[A-Za-z]:[\\/])[^\s\"'|;&<>()]*")
 _INPUT_KEY_RE = re.compile(r'"(file_path|notebook_path|path|path_prefix|command|glob|pattern)":\s*"((?:[^"\\]|\\.)*)')
 
@@ -651,6 +651,41 @@ _SEGMENT_RE = re.compile(r"\|\||&&|(?<![>&])&(?![>&])|(?<!>)\||[;()\n`]")
 # a quoted string, an escaped character or a comment, whichever starts first
 _QUOTE_OR_COMMENT_RE = re.compile(
     r'(?P<quoted>"(?:[^"\\]|\\.)*"|\'[^\']*\')|(?P<escaped>\\.)|(?P<comment>(?<![^\s;&|()])#[^\n]*)', re.DOTALL)
+
+
+def is_shell_code(text: str, at: int) -> bool:
+    """Whether the shell reads position ``at`` as code: not inside a quoted string, a comment or ``(( ))``."""
+    last: list[re.Match[str]] = []
+
+    def blank(match: re.Match[str]) -> str:
+        last[:] = [match]
+        return " " * len(match.group(0))
+
+    before = _QUOTE_OR_COMMENT_RE.sub(blank, text[:at])
+    if last and last[0].lastgroup == "comment" and last[0].end() == at:
+        return False
+    if "'" in before or '"' in before:
+        return False  # a quote opened earlier is still open here
+    line = before[before.rfind("\n") + 1:]
+    return line.count("((") <= line.count("))")
+
+
+def without_heredoc_bodies(command: str) -> str:
+    """The command with its heredoc bodies taken out; the rest of each opening line stays.
+
+    A body with no terminator line runs to the end of the command, as in the
+    shell. The compact extract cuts a long command, and the prose of a cut body
+    read as commands would name files that nothing touched. Only an opener the
+    shell would read as one starts such a body: ``<<`` and a word inside a
+    quoted string, a comment or an arithmetic expression hide nothing.
+    """
+    text = _HEREDOC_RE.sub(lambda m: m.group(3) + "\n", command)
+    for match in _HEREDOC_OPEN_RE.finditer(text):
+        if is_shell_code(text, match.start()):
+            return text[:match.start()] + match.group(3) + "\n"
+    return text
+
+
 # a redirection operator, a shell word (quoted parts included), or a quote that never closes
 _TOKEN_RE = re.compile(
     r'(?P<op>(?:\d+|&)?>>?(?:\||&(?:\d+|-))?|<+(?:&(?:\d+|-))?)'
@@ -861,7 +896,7 @@ def parse_shell(command: str) -> tuple[str, list[ShellWord]]:
     changes. Any other command, a heredoc body and a comment name nothing.
     A path that starts with a variable is followed as ``fixed_paths`` allows.
     """
-    text = _HEREDOC_RE.sub(lambda m: m.group(3) + "\n", command.replace("\\\n", "  "))
+    text = without_heredoc_bodies(command.replace("\\\n", "  "))
 
     def blank(match: re.Match[str]) -> str:
         found = match.group(0)
@@ -939,7 +974,7 @@ def shell_instruction_accesses(command: str) -> list[tuple[str, str, str]]:
     not count, and neither does a command that only names the file (``git
     add``, ``ls``, ``echo``).
     """
-    shows_reads = pipeline_prints_only_what_it_read(_QUOTED_RE.sub('""', _HEREDOC_RE.sub(r"\3\n", command)))
+    shows_reads = pipeline_prints_only_what_it_read(_QUOTED_RE.sub('""', without_heredoc_bodies(command)))
     found = []
     for word in parse_shell(command)[1]:
         name = norm(word.text)
