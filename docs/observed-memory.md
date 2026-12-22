@@ -628,9 +628,11 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
 - A read or write is counted only when its call shows it happened. A command
   that hides its errors among other commands is left out
   (`path_probe_unverified`), so a real access made that way is missed.
-- A path reached through a shell variable (`F=/path/to/file; cat "$F"`) is
-  not counted: the collector does not follow assignments, and a variable set
-  from a command could point anywhere. A real access made that way is missed.
+- A path that starts with a shell variable (`F=/path/to/file; cat "$F"`) is
+  followed only when the same Bash command opens by setting that variable to
+  one absolute path, and never in a `grep`. A variable set from a command
+  (`D=$(mktemp -d)`), set again, set in a branch or a loop or set in an
+  earlier call could point anywhere, so a real access made that way is missed.
 - A Bash command is counted as a write only when it redirects, tees, copies or
   moves into the path, removes it or edits it in place.
 - The surface of an older project session on a device is told from its prompt
