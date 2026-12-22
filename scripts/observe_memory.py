@@ -514,7 +514,7 @@ def classify_instruction_file(rec: Record, entry: object) -> None:
 # The rest of the opening line stays: it can redirect the command. A body with no
 # terminator line runs to the end, as in the shell: the compact extract cuts a long
 # command, and a body's prose read as commands would name files nothing touched.
-_HEREDOC_RE = re.compile(r"(?<!<)<<-?[^\S\n]*\\?(['\"]?)([A-Za-z_][\w-]*)\1([^\n]*)(?=\n)(?s:.*?)(?:\n\s*\2(?![\w-])|\Z)")
+_HEREDOC_RE = re.compile(r"(?<!<)<<-?[^\S\n]*\\?(['\"]?)([A-Za-z_][\w-]*(?![\w-]))\1([^\n]*)(?=\n)(?s:.*?)(?:\n\s*\2(?![\w-])|\Z)")
 _SHELL_PATH_RE = re.compile(r"(?:~|\$HOME|\$\{HOME\}|/|[A-Za-z]:[\\/])[^\s\"'|;&<>()]*")
 _INPUT_KEY_RE = re.compile(r'"(file_path|notebook_path|path|path_prefix|command|glob|pattern)":\s*"((?:[^"\\]|\\.)*)')
 
@@ -809,11 +809,12 @@ def _arguments(verb: str, words: list[tuple[str, int, int]]) -> Iterator[tuple[s
 
 # One plain statement at the start of a command: "cd" or "set", or an assignment of one absolute path.
 _OPENING_STATEMENT_RE = re.compile(
-    r"\s*(?:(?:cd|set)[^\S\n][\w./~$ -]*"
+    r"\s*(?:(?:cd|set)(?:[^\S\n]+[\w./~-]+)*[^\S\n]*[;\n]"
     r"|(?:export[^\S\n]+)?(?P<name>[A-Za-z_]\w*)=(?:(?P<bare>(?:~|\$HOME|\$\{HOME\}|[A-Za-z]:)?/[\w./@+-]*)"
-    r"|\"(?P<double>(?:\$HOME|\$\{HOME\}|[A-Za-z]:)?/[\w./@+-]*)\"|'(?P<single>(?:[A-Za-z]:)?/[\w./@+-]*)'))"
-    r"[^\S\n]*(?:;|&&|\n)")
-_RUNS_OTHER_CODE_RE = re.compile(r"(?:^|[\s;&|(])(?:eval|source)\s|(?:^|[\n;&|(])\s*\.\s")
+    r"|\"(?P<double>(?:\$HOME|\$\{HOME\}|[A-Za-z]:)?/[\w./@+-]*)\"|'(?P<single>(?:[A-Za-z]:)?/[\w./@+-]*)')"
+    r"[^\S\n]*(?:;|&&|\n))")
+_RUNS_OTHER_CODE_RE = re.compile(
+    r"(?:^|[\s;&|(])(?:eval|source)\s|(?:^|[\n;&|({]|\b(?:then|do|else)\b)[^\S\n]*\.[^\S\n]")
 _VARIABLE_PATH_RE = re.compile(r"\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})(?=/|$)")
 # In these a word can be the text searched for, and a wrong guess would be a read that never happened.
 _SEARCHERS = frozenset(("grep", "egrep", "fgrep", "rg", "select-string"))
@@ -838,7 +839,7 @@ def fixed_paths(text: str) -> dict[str, str]:
     named_again = set(re.findall(r"(?<![\w$])(?<!\$\{)[A-Za-z_]\w*", rest))
     home_changes = "HOME" in values or "HOME" in named_again
     return {name: value for name, value in values.items()
-            if name not in named_again and not (home_changes and "HOME" in value)}
+            if name not in named_again and not (home_changes and ("HOME" in value or value.startswith("~")))}
 
 
 def _followed(raw: str, known: dict[str, str]) -> str | None:
