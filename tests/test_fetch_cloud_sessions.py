@@ -3,14 +3,17 @@ stands in for the API. Run with:
 
     python3 -m unittest discover -s tests -p 'test_*.py' -v
 """
+import http.client
 import io
 import json
 import sys
 import tempfile
 import unittest
+import urllib.request
 from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import fetch_cloud_sessions as fc  # noqa: E402
@@ -308,6 +311,12 @@ class Refresh(unittest.TestCase):
                 fc.read_login(cred, acct, now_ms=2000)
             self.assertEqual(fc.read_login(cred, acct, now_ms=500), ("tok", "org"))
 
+    def test_a_response_cut_off_part_way_is_a_network_error(self) -> None:
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.side_effect = http.client.IncompleteRead(b"{", 100)
+        with mock.patch.object(urllib.request, "urlopen", return_value=response), self.assertRaises(fc.ApiError):
+            fc.http_fetcher("https://example.com", "tok", "org")("v1/code/sessions")
+
     def test_main_refuses_a_plain_http_base(self) -> None:
         self.assertEqual(fc.main(["--state", "/nonexistent", "--api-base", "http://example.com"]), 2)
 
@@ -450,6 +459,22 @@ class Budget(unittest.TestCase):
             api.calls.clear()
             run(api, state, retry_unserved_every=3)
             self.assertIn("cse_none", fetched_ids(api))
+
+    def test_a_session_that_always_errors_stops_keeping_the_run_partial(self) -> None:
+        api = StreamApi([session("cse_bad", "t2"), session("cse_ok", "t1")], main={"cse_bad": 500})
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            statuses = [run(api, state, day="2026-12-0%d" % week)[0] for week in range(1, 5)]
+            self.assertEqual(statuses, ["partial (errors)", "partial (errors), 2 runs in a row", "complete", "complete"])
+            self.assertEqual(json.loads((state / "empty.json").read_text()), {"cse_bad": "t2"})
+            # A new updated_at starts the count again.
+            api.sessions[0]["updated_at"] = "t3"
+            self.assertEqual(run(api, state, day="2026-12-05")[0], "partial (errors)")
+            # Once it is served it leaves both ledgers.
+            api.tables["teleport-events"] = {}
+            self.assertEqual(run(api, state, day="2026-12-06")[0], "complete")
+            self.assertEqual(json.loads((state / "errors.json").read_text()), {})
+            self.assertEqual(json.loads((state / "empty.json").read_text()), {})
 
     def test_the_status_line_carries_no_session_count(self) -> None:
         api = FakeApi([session("cse_" + str(i), "t" + str(i)) for i in range(12)])
