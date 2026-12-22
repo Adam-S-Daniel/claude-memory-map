@@ -1170,6 +1170,22 @@ class StrictMatching(unittest.TestCase):
             call = [tool_use("Bash", {"command": command}, "toolu_01"), tool_result("toolu_01", "some output")]
             self.assertEqual(self.scan(call)["stores"], want, command)
 
+    def test_a_heredoc_cut_before_its_terminator_is_still_a_body(self) -> None:
+        # The compact extract keeps the first few thousand characters of a command. A cut inside a
+        # heredoc leaves no terminator line; the shell would read on to the end, and so does this.
+        cases = [
+            ("cat > /tmp/report.md <<'EOF'\nthe hook installed it -> /root/.claude/CLAUDE.md\nit also wrote > AGENTS.md", {}),
+            ("python3 - <<'PY'\ntext = \"\"\"so the block lands in\n`<scratch>/CLAUDE.md` as a session gets it, then > /mnt/project-files/log.md", {}),
+            # the opening line still redirects the command
+            ("cat > CLAUDE.md <<EOF\nsee > AGENTS.md", {"project_claude_md": ["wrote"]}),
+            ("cat >> /mnt/project-files/log.md <<'EOF'\nnotes > ~/.claude/CLAUDE.md", {"project_files": ["wrote"]}),
+            # with its terminator, what follows the heredoc is read as before
+            ("cat > /tmp/report.md <<'EOF'\nprose > AGENTS.md\nEOF\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+        ]
+        for command, want in cases:
+            call = [tool_use("Bash", {"command": command}, "toolu_01"), tool_result("toolu_01", "some output")]
+            self.assertEqual(self.scan(call)["stores"], want, command)
+
     def test_a_shell_read_of_a_missing_instruction_file_is_not_a_read(self) -> None:
         rec = self.scan([
             tool_use("Bash", {"command": "cat AGENTS.md; echo done"}, "toolu_01"),

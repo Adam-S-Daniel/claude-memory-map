@@ -127,7 +127,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from collections.abc import Iterator
 
-COLLECTOR_VERSION = "0.6.5"
+COLLECTOR_VERSION = "0.6.6"
 SCHEMA_VERSION = 2
 COUNTS_SCHEMA_VERSION = 1
 SUPPRESS_BELOW = 3
@@ -511,8 +511,10 @@ def classify_instruction_file(rec: Record, entry: object) -> None:
         rec.unmodeled.add("instructions-type:" + safe_token(kind.lower()))
 
 
-# the rest of the opening line stays: it can redirect the command
-_HEREDOC_RE = re.compile(r"(?<!<)<<-?[^\S\n]*\\?(['\"]?)([A-Za-z_]\w*)\1([^\n]*)(?=\n)(?s:.*?)\n\s*\2\b")
+# The rest of the opening line stays: it can redirect the command. A body with no
+# terminator line runs to the end, as in the shell: the compact extract cuts a long
+# command, and a body's prose read as commands would name files nothing touched.
+_HEREDOC_RE = re.compile(r"(?<!<)<<-?[^\S\n]*\\?(['\"]?)([A-Za-z_]\w*)\1([^\n]*)(?=\n)(?s:.*?)(?:\n\s*\2\b|\Z)")
 _SHELL_PATH_RE = re.compile(r"(?:~|\$HOME|\$\{HOME\}|/|[A-Za-z]:[\\/])[^\s\"'|;&<>()]*")
 _INPUT_KEY_RE = re.compile(r'"(file_path|notebook_path|path|path_prefix|command|glob|pattern)":\s*"((?:[^"\\]|\\.)*)')
 
