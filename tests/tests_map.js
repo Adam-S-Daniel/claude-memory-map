@@ -599,8 +599,8 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
           'H5 chat and Claude Code share no store, and the summary says so in words', s.text.slice(0, 160));
     s = await sum({picks: ['pj_coord', 'pj_thread_local_wsl']});
     const pjmemWho = (s.some.find(o => o.stores.includes('pjmem')) || {who: []}).who.join('+');
-    check(s.all.join() === 'pjins,pjmem,pjfiles' && pjmemWho === '' && s.notes.some(n => n.includes('Anthropic says it starts without the project’s memory files')),
-          'H6 a project with a thread in WSL: all three share the project instructions, memory and files, because a WSL session was seen with the memory index; a note gives Anthropic’s different account', {all: s.all, pjmemWho});
+    check(s.all.join() === 'pjins,pjfiles' && pjmemWho === 'pj_coord+pj_thread_cloud' && s.notes.some(n => n.includes('Anthropic says it starts without the project’s memory files')),
+          'H6 a project with a thread in WSL: instructions and files reach all three; project memory stays with the cloud sessions, since no WSL session was seen with it; a note gives Anthropic’s account, which says the same', {all: s.all, pjmemWho});
     s = await sum({picks: ['pj_coord', 'pj_thread_local_win']});
     const pjmemWin = (s.some.find(o => o.stores.includes('pjmem')) || {who: []}).who.join('+');
     check(s.all.join() === 'pjins,pjfiles' && pjmemWin === 'pj_coord+pj_thread_cloud',
@@ -640,8 +640,9 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     await setState(p, {picks: ['pj_coord', 'pj_thread_local_wsl']});
     const top2 = (await readPage(p)).top;
     const all3 = side => 'Used by Project conversation (coordinator), Project threads (cloud), Project thread on this computer (' + side + ')';
-    check(['pjins', 'pjmem', 'pjfiles'].every(id => line(top2.project, id) === all3('WSL')),
-          'H14 the project box gives a thread in WSL the instructions, the files and the memory that a WSL session was seen with', top2.project);
+    check(line(top2.project, 'pjins') === all3('WSL') && line(top2.project, 'pjfiles') === all3('WSL')
+          && line(top2.project, 'pjmem') === 'Used by Project conversation (coordinator), Project threads (cloud)',
+          'H14 the project box gives a thread in WSL the instructions and the files; project memory stays with the cloud sessions', top2.project);
     await setState(p, {picks: ['pj_coord', 'pj_thread_local_win']});
     const top3 = (await readPage(p)).top;
     check(line(top3.project, 'pjins') === all3('Windows') && line(top3.project, 'pjfiles') === all3('Windows')
@@ -910,17 +911,17 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
 
     // a thread on this computer
     await setPicks(p, ['pj_coord', 'pj_thread_local_wsl']);
-    check(await cardOn(p, 'wsl_thread') && !(await cardOn(p, 'win_thread')) && await chipLit(p, 'wsl', 'project_instructions') && await chipLit(p, 'wsl', 'project_memory')
+    check(await cardOn(p, 'wsl_thread') && !(await cardOn(p, 'win_thread')) && await chipLit(p, 'wsl', 'project_instructions') && !(await chipThere(p, 'wsl', 'project_memory'))
           && await chipLit(p, 'wsl', 'repo_instructions_opened') && !(await chipThere(p, 'wsl', 'team_memory')) && !(await chipLit(p, 'wsl', 'agents_md_imported')),
-          'P:PJ5 a thread on this computer is a Claude Code session on that side: its card is in the WSL column only; it starts with the project’s instructions and the memory index a WSL session was seen with, opens a repo’s instruction files with a tool, and has no project memory folder');
-    await p.click('#view-columns .chip[data-col="wsl"][data-chip="project_memory"]');
-    const pmText = await dossierText(p);
+          'P:PJ5 a thread on this computer is a Claude Code session on that side: its card is in the WSL column only; it starts with the project’s instructions and without the project’s memory (no project memory chip), opens a repo’s instruction files with a tool, and has no project memory folder');
+    await p.click('#view-columns .chip[data-col="wsl"][data-chip="project_instructions"]');
+    const piText = await dossierText(p);
     await p.keyboard.press('Escape'); await pause(150);
-    check(/but not with its memory files loaded/.test(pmText) && /project-session-on-device@wsl/.test(pmText),
-          'P:PJ5b the project memory chip in WSL shows the session group it was seen in and quotes Anthropic’s page, which says a thread there starts without it', pmText.slice(0, 200));
+    check(/but not with its memory files loaded/.test(piText) && /project-session-on-device@wsl/.test(piText),
+          'P:PJ5b the project instructions chip in WSL shows the session group it was seen in and quotes Anthropic’s page, which says a thread there starts without the project’s memory files', piText.slice(0, 200));
     await setPicks(p, ['pj_coord', 'pj_thread_local_win']);
     check(await cardOn(p, 'win_thread') && !(await chipThere(p, 'win', 'project_memory')) && await chipLit(p, 'win', 'project_files'),
-          'P:PJ5w a thread on Windows was not seen with the project memory index, so the Windows column has no project memory chip; project files are read there');
+          'P:PJ5w a thread on Windows was not seen with the project memory index either, so neither computer column has a project memory chip; project files are read there');
     await setPicks(p, ['pj_coord', 'pj_thread_local_wsl']);
     await p.click('#view-columns .scard.on[data-card="wsl_thread"]');
     const hc = await p.evaluate(() => ({text: document.getElementById('dossier').textContent, code: [...document.querySelectorAll('#dossier code')].map(c => c.textContent),

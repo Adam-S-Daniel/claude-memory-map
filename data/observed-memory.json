@@ -1,5 +1,5 @@
 {
- "collector_version": "0.6.1",
+ "collector_version": "0.6.2",
  "groups": [
   {
    "attachment_types": {},
@@ -2008,6 +2008,7 @@
     "edited_text_file": true,
     "environment": true,
     "hook_additional_context": true,
+    "hook_blocking_error": true,
     "hook_cancelled": true,
     "hook_non_blocking_error": true,
     "hook_success": true,
@@ -2546,7 +2547,6 @@
    "flags": {
     "compaction": true,
     "coordinator_relay": true,
-    "cross_session_message": true,
     "path_probe_unverified": true,
     "project_session_unmarked": true,
     "project_wake_envelope": true,
@@ -2554,7 +2554,6 @@
     "prompt_project_memory_section": true,
     "prompt_remote_control_project": true,
     "remote_control": true,
-    "routine_fire_payload": true,
     "system_note": true
    },
    "side": "wsl",
@@ -2587,7 +2586,7 @@
     "project_claude_md": {
      "loaded": false,
      "read": true,
-     "wrote": false
+     "wrote": true
     },
     "project_files": {
      "loaded": false,
@@ -2595,11 +2594,6 @@
      "wrote": false
     },
     "project_instructions_block": {
-     "loaded": true,
-     "read": false,
-     "wrote": false
-    },
-    "project_memory_block": {
      "loaded": true,
      "read": false,
      "wrote": false
@@ -3074,6 +3068,7 @@
     "hook_additional_context": true,
     "hook_success": true,
     "instructions": true,
+    "invoked_skills": true,
     "mcp_instructions_delta": true,
     "model": true,
     "nested_memory": true,
