@@ -99,6 +99,22 @@
   const KIND_WORDS = Object.fromEntries(Object.entries(MM.KIND_WORDS).map(([k, v]) => [k, v.charAt(0).toLowerCase() + v.slice(1)]));
   const bandWord = id => MM.BAND[id].label.toLowerCase();
   const colName = col => col.title + ' · ' + col.subs[0];
+  // The headings the reach summary lists sessions under: a family of data/reach-sources.json (a project's
+  // conversation and its threads, which run in different columns) stands where its first session stands;
+  // every other session stays under its column.
+  const FAMILY = MM.table({});
+  SM.families.forEach(f => f.cards.forEach(c => { FAMILY[c] = f; }));
+  function sections(cs) {
+    const out = new Map();
+    COLS.forEach(col => cs.filter(c => c.col === col).forEach(c => {
+      const f = FAMILY[c.card.id], id = f ? f.id : col.id;
+      if (!out.has(id)) out.set(id, {id, tint: f ? f.tint : col.tint, name: f ? f.title : colName(col), cards: []});
+      out.get(id).cards.push(c);
+    }));
+    return [...out.values()];
+  }
+  // in a family the label also says where the session runs, as it does in the graph
+  const nameOf = card => FAMILY[card.id] && !S.full ? MM.cardLabel(card, false) : S.full ? card.full : card.label;
   // a link that holds for some of a card's picker rows only names the kinds of session those rows are
   function rowsNote(l) {
     if (!l.rows.length || l.rows.length >= CARD[l.card].card.picks.filter(MM.rowOffered).length) return '';
@@ -288,20 +304,18 @@
   function placeHTML(pl, r) {
     const h = D.homes[pl.home], multi = r.places.length > 1;
     let body = '';
-    COLS.forEach(col => {
-      const cs = pl.cards.filter(c => c.col === col);
-      if (!cs.length) return;
+    sections(pl.cards).forEach(sec => {
       const groups = new Map();
-      cs.forEach(({card}) => {
+      sec.cards.forEach(({card}) => {
         const ls = pl.links.filter(l => l.card === card.id);
         const sig = ls.map(l => [l.node, l.band, l.kind, l.ev, l.wk, rowsNote(l), l.r.listNote || ''].join('|')).join('||');
         if (!groups.has(sig)) groups.set(sig, {cards: [], ls});
         groups.get(sig).cards.push(card);
       });
-      body += '<div class="rcol t-' + col.tint + '" data-col="' + col.id + '"><h5 class="colname"><span class="inlinetick" aria-hidden="true"></span>' + esc(colName(col)) + '</h5>'
+      body += '<div class="rcol t-' + sec.tint + '" data-col="' + sec.id + '"><h5 class="colname"><span class="inlinetick" aria-hidden="true"></span>' + esc(sec.name) + '</h5>'
         + [...groups.values()].map(g => '<div class="rgroup"><ul class="rcards">'
           + g.cards.map(card => '<li data-card="' + card.id + '"><button type="button" class="clink" data-target="card|' + card.id + '" aria-haspopup="dialog">'
-            + GL(esc(S.full ? card.full : card.label)) + '</button></li>').join('') + '</ul>'
+            + GL(esc(nameOf(card))) + '</button></li>').join('') + '</ul>'
           + '<ul class="rlinks"' + (g.cards.length > 1 ? ' aria-label="Each of these ' + g.cards.length + '"' : '') + '>'
           + g.ls.map((l, i) => '<li data-glink="' + esc(l.node) + '" data-band="' + l.band + '" data-kind="' + l.kind
             + '" data-ev="' + l.ev + '" data-writes="' + (l.writes ? 1 : 0) + '" data-wk="' + l.wk + '" data-chip="' + l.chip + '">'
@@ -318,11 +332,9 @@
   function noneHTML(r, attr) {
     if (!r.unreached.length) return '<p class="none">' + (r.filtered.size ? 'Every other kind of session on this map is shown reached.' : 'Every kind of session on this map is shown reached.') + '</p>';
     let h = '<ul class="rnonelist">';
-    COLS.forEach(col => {
-      const cs = r.unreached.filter(c => c.col === col);
-      if (!cs.length) return;
-      h += '<li data-col="' + col.id + '"><span class="colname">' + esc(colName(col)) + ':</span> '
-        + cs.map(c => '<span ' + attr + '="' + c.card.id + '">' + GL(esc(S.full ? c.card.full : c.card.label)) + '</span>').join(', ') + '</li>';
+    sections(r.unreached).forEach(sec => {
+      h += '<li data-col="' + sec.id + '"><span class="colname">' + esc(sec.name) + ':</span> '
+        + sec.cards.map(c => '<span ' + attr + '="' + c.card.id + '">' + GL(esc(nameOf(c.card))) + '</span>').join(', ') + '</li>';
     });
     return h + '</ul><p class="absence">' + esc(SM.absence) + '</p>';
   }

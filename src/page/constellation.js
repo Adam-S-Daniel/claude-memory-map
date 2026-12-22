@@ -1,7 +1,9 @@
 // Constellation view (issue 126): the picked sessions and the stores they reach, as a graph.
 // The sessions you picked sit in one lane across the middle. Each store sits in a box for its home
 // (your account, a project, the cloud sandbox, the repo, each computer's ~/.claude), above the lane or
-// below it, near the sessions that reach it. A store several sessions share is a bigger dot with
+// below it, near the sessions that reach it. On a phone the sessions stand in a column on the left and
+// the boxes in a column on the right, so every line runs in the gap between them and crosses no text.
+// A store several sessions share is a bigger dot with
 // lines from each of them. The layout is fixed for a given set of picks and canvas width. On a wide
 // screen the docked details panel narrows the page, so the graph lays out again beside it (the same
 // boxes in the same order, nothing under the panel); on a narrower one the panel sits over the right
@@ -23,7 +25,7 @@
   let dock = 0; // how far the view slides left to clear the docked details panel (desktop)
   let M = {nodes: new Map(), lane: [], groups: [], links: [], key: '', words: {}}; // what is drawn, laid out
   let graphData = null, focusId = null, activeId = null, hoverId = null, laidFor = '', running = false;
-  const LANE = '@lane';
+  const LANE = '@lane', LANE_WORDS = 'THE SESSIONS YOU PICKED';
 
   // colors come from the page's CSS custom properties, so both views share one palette
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -115,7 +117,70 @@
     }
     return out;
   }
+  // a phone's layout: sessions left, boxes right, lines only in the gap between the two columns of dots
+  function layoutSides() {
+    const Z = sizes(), {pad, gap, lh} = Z, inner = 8, capLh = Z.fs + 2, rMax = 4.5 + 6 * 0.95;
+    const lw = Math.floor((W - 2 * pad) * 0.38), rw = Math.floor((W - 2 * pad) * 0.46), maxLines = S.full ? 6 : 4;
+    const lane = M.lane, n = lane.length;
+    g.font = FONT(11, true);
+    M.laneCap = n ? wrap(M.words.lane || LANE_WORDS, lw - 2 * inner, 4) : [];
+    g.font = FONT(Z.fs);
+    lane.forEach(s => {
+      s.lines = wrap(s.label, lw - inner - Z.rs * 2 - 14, maxLines);
+      s.rowH = Math.max(Z.row, s.lines.length * lh + 10);
+    });
+    const capH = n ? 8 + M.laneCap.length * 14 + 6 : 0;
+    const laneH = capH + lane.reduce((a, s) => a + s.rowH, 0) + (n ? 6 : 0);
+    const labelX = inner + rMax * 2 + 6;
+    M.groups.forEach(gr => {
+      gr.w = rw; gr.x = W - pad - rw;
+      g.font = FONT(12, true);
+      gr.cap = wrap(gr.label, rw - 2 * inner, 3);
+      g.font = FONT(Z.fs);
+      let y = 8 + gr.cap.length * capLh + 6;
+      gr.nodes.forEach(nd => {
+        nd.lines = wrap(nd.label, rw - labelX - inner, maxLines);
+        nd.rowY = y;
+        nd.rowH = Math.max(Z.row, nd.lines.length * lh + 10);
+        y += nd.rowH;
+      });
+      gr.h = y + 6;
+    });
+    const boxesH = M.groups.reduce((a, gr) => a + gr.h + gap, 0) - (M.groups.length ? gap : 0);
+    const span = Math.max(laneH, boxesH);
+    H = Math.max(200, Math.round(span + 2 * pad));
+    const y0 = (H - span) / 2;
+    // the sessions share out whatever height the boxes need beyond their own
+    const spare = n ? (span - laneH) / n : 0;
+    M.laneBox = {x: pad, y: y0, w: lw, h: span};
+    let y = y0 + capH;
+    lane.forEach(s => {
+      s.rowH += spare;
+      s.x = pad + lw - inner - Z.rs; s.y = y + s.rowH / 2;
+      s.box = {x: pad + 2, y, w: lw - 4, h: s.rowH};
+      y += s.rowH;
+    });
+    // each box as near the middle of its sessions as its neighbors allow
+    M.groups.forEach(gr => {
+      const ys = M.links.filter(l => M.nodes.get(l.b).group === gr.id).map(l => M.nodes.get(l.a).y);
+      gr.want = ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : H / 2;
+    });
+    const boxes = M.groups.slice().sort((a, b) => a.want - b.want || a.id.localeCompare(b.id));
+    let floor = y0;
+    boxes.forEach(gr => { gr.y = Math.max(floor, gr.want - gr.h / 2); floor = gr.y + gr.h + gap; });
+    let ceil = y0 + span;
+    boxes.slice().reverse().forEach(gr => { gr.y = Math.min(gr.y, ceil - gr.h); ceil = gr.y - gap; });
+    M.groups.forEach(gr => gr.nodes.forEach(nd => {
+      nd.x = gr.x + inner + rMax; nd.y = gr.y + nd.rowY + nd.rowH / 2;
+      nd.box = {x: gr.x + 2, y: gr.y + nd.rowY, w: rw - 4, h: nd.rowH};
+      nd.tx = gr.x + labelX;
+    }));
+    LW = W;
+  }
   function layout() {
+    M.sides = phone();
+    if (M.sides) { layoutSides(); return; }
+    M.laneCap = [M.words.lane || LANE_WORDS];
     const Z = sizes(), {pad, gap, lh} = Z, inner = 10, capLh = Z.fs + 2;
     const maxLines = S.full ? 4 : 3;
     // the lane: one slot per session, wrapping to more rows when the canvas is narrow
@@ -252,11 +317,12 @@
     g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
   }
   const hot = () => activeId || hoverId || (document.activeElement === cv ? focusId : null);
-  function edgePath(a, b) {
+  // a line as the eight numbers of its cubic curve: start, two control points, end
+  function curve(a, b) {
     const [x1, y1] = toScreen(a.x, a.y), [x2, y2] = toScreen(b.x, b.y);
     const tx = x2 - radius(b) - 1;
-    g.beginPath(); g.moveTo(x1, y1);
-    g.bezierCurveTo(x1, y1 + (y2 - y1) * 0.55, tx - Math.max(28, Math.abs(tx - x1) * 0.25), y2, tx, y2);
+    if (M.sides) { const mid = (x1 + tx) / 2; return [x1, y1, mid, y1, mid, y2, tx, y2]; }
+    return [x1, y1, x1, y1 + (y2 - y1) * 0.55, tx - Math.max(28, Math.abs(tx - x1) * 0.25), y2, tx, y2];
   }
   function draw() {
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -267,8 +333,6 @@
     if (M.lane.length) {
       const b = rectToScreen(M.laneBox);
       g.fillStyle = hexA(C.paper2, 0.7); roundRect(b.x, b.y, b.w, b.h, 6); g.fill();
-      g.fillStyle = C.muted; g.font = FONT(11, true); g.textAlign = 'left'; g.textBaseline = 'top';
-      g.fillText(M.words.lane || 'THE SESSIONS YOU PICKED', b.x + 10, b.y + 6);
     }
     M.groups.forEach(gr => {
       const b = rectToScreen(gr), col = tint(gr.tint);
@@ -288,9 +352,11 @@
       g.strokeStyle = hexA(setup ? C.setup : C.edge, l.alpha * (on ? 0.95 : h ? 0.14 : setup ? 0.55 : 0.4));
       g.lineWidth = on ? 2.2 : 1.3;
       g.setLineDash(l.style === 'setup-inferred' ? [2, 4] : l.style === 'doc' ? [6, 4] : []);
-      edgePath(a, b); g.stroke();
+      const c = curve(a, b);
+      g.beginPath(); g.moveTo(c[0], c[1]); g.bezierCurveTo(...c.slice(2)); g.stroke();
     });
     g.setLineDash([]);
+    drawLaneCaption(); // over the lines, on its own ground, so none runs through its words
     M.nodes.forEach(n => drawNode(n, h));
     M.nodes.forEach(n => drawLabel(n, h));
     const f = focusId && M.nodes.get(focusId);
@@ -299,6 +365,18 @@
       g.lineWidth = 4; g.strokeStyle = C.paper; roundRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4, 6); g.stroke();
       g.lineWidth = 2.5; g.strokeStyle = C.ink; roundRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2, 5); g.stroke();
     }
+  }
+  function laneCaptionBox() {
+    const b = rectToScreen(M.laneBox);
+    g.font = FONT(11, true);
+    return {x: b.x + 5, y: b.y + 4, w: Math.max(...M.laneCap.map(l => g.measureText(l).width)) + 6, h: M.laneCap.length * 14 + 2};
+  }
+  function drawLaneCaption() {
+    if (!M.lane.length) return;
+    const b = laneCaptionBox();
+    g.fillStyle = C.paper2; roundRect(b.x, b.y, b.w, b.h, 3); g.fill();
+    g.fillStyle = C.muted; g.textAlign = 'left'; g.textBaseline = 'top';
+    M.laneCap.forEach((l, i) => g.fillText(l, b.x + 3, b.y + 2 + i * 14));
   }
   function drawNode(n, h) {
     if (n.alpha < 0.01) return;
@@ -328,6 +406,7 @@
     const w = Math.max(...n.lines.map(l => g.measureText(l).width)), hh = n.lines.length * lh;
     if (n.group === LANE) {
       const [x, y] = toScreen(n.x, n.y);
+      if (M.sides) return {x: x - radius(n) - 6 - w - 6, y: y - hh / 2 - 1, w: w + 6, h: hh + 2, align: 'right'};
       return {x: x - w / 2 - 3, y: y + radius(n) + 5, w: w + 6, h: hh + 2, align: 'center'};
     }
     const [tx] = toScreen(n.tx, 0), [, y] = toScreen(0, n.y);
@@ -340,7 +419,7 @@
     g.fillStyle = hexA(C.paper, 0.92); roundRect(b.x, b.y, b.w, b.h, 4); g.fill();
     if (h === n.id || activeId === n.id) { g.strokeStyle = C.ink; g.lineWidth = 1; g.stroke(); }
     g.fillStyle = C.ink; g.textBaseline = 'top'; g.textAlign = b.align;
-    n.lines.forEach((l, i) => g.fillText(l, b.align === 'center' ? b.x + b.w / 2 : b.x + 3, b.y + 2 + i * lh));
+    n.lines.forEach((l, i) => g.fillText(l, b.align === 'center' ? b.x + b.w / 2 : b.align === 'right' ? b.x + b.w - 3 : b.x + 3, b.y + 2 + i * lh));
     g.globalAlpha = 1;
   }
 
@@ -626,6 +705,8 @@
     },
     regions() { return M.groups.map(gr => Object.assign({id: gr.id, label: gr.label}, rectToScreen(gr))); },
     links() { return graphData ? graphData.links.map(l => ({id: l.id, card: l.card, node: l.node, kind: l.kind, ev: l.ev})) : []; },
+    curves() { return M.links.map(l => ({id: l.id, c: curve(M.nodes.get(l.a), M.nodes.get(l.b))})); },
+    laneCaption() { return M.lane.length ? laneCaptionBox() : null; },
     focused() { return focusId; },
     view() { return {...view, dock}; },
     settle() { settle(); draw(); },

@@ -328,7 +328,7 @@ test('write marks: a seen write is always marked, and a write that was not seen 
 test('the 2026-12-21 audit: what real sessions contradicted is not drawn', () => {
   const at = (colId, chip) => placements.find(x => x.col.id === colId && x.p.chip === chip);
   const reach = (colId, chip, card) => { const x = at(colId, chip); return x && x.p.reach.find(r => r.card === card); };
-  // tasks on your computer: no user CLAUDE.md of that computer, your memory read only
+  // tasks on this computer: no user CLAUDE.md of that computer, your memory read only
   assert.equal(reach('win', 'user_claude_md', 'win_tasks'), undefined);
   assert.equal(reach('win', 'fleet_guidance', 'win_tasks'), undefined);
   for (const chip of ['your_memory', 'memory_tool']) {
@@ -429,7 +429,7 @@ test('the page model holds no session counts: observed data is presence only', (
   assert.ok(!/"(count|sessions_seen|n_sessions|session_count)"/.test(text));
 });
 
-test('a thread on your computer is one session per machine, observed, and its card says the record does not say which of the project conversation or its threads started it', () => {
+test('a thread on this computer is one session per machine, observed, and its card says the record does not say which of the project conversation or its threads started it', () => {
   assert.ok(!model.sessions.some(x => /handoff/.test(x.id)), 'no separate handoff session');
   // what a session reaches is read from the chips' reach entries, as the page does
   const reaches = cardId => new Set(placements.filter(x => x.p.view !== 'setup' && x.p.reach.some(r => r.card === cardId))

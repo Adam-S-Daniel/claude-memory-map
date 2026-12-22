@@ -1,5 +1,5 @@
 {
-  "about": "The hand-written part of the page’s second way in, “start from a memory source”. A source is what a reader picks there: a set of chips from data/model.json, and its reach is the reach entries of those chips, nothing else. Every chip is one source by itself (src/build_map.py makes those from model.chips: the chip’s id, label and full text) unless a merged source below folds it together with others. merged lists those: {id, label, chips}; the build writes a merged source’s full text by joining its chips’ own full texts, so nothing here restates what a chip says. A chip belongs to at most one merged source, and every chip named must exist in the model or the build fails. A source id travels in the address (src=, ids joined by dots), so it uses only lowercase letters, digits and underscores. sourceMode holds the sentences the mode shows (lede, perPlace, notShared, absence, setupOnly, stockOnly, related), the sources offered on its empty state (starts), which chips carry which footnote of the model (footnoteChips), and which other sources a source’s summary points to (relatedSources: a chip that stands for more than one file is its own source, and the sources for those files point to it).",
+  "about": "The hand-written part of the page’s second way in, “start from a memory source”. A source is what a reader picks there: a set of chips from data/model.json, and its reach is the reach entries of those chips, nothing else. Every chip is one source by itself (src/build_map.py makes those from model.chips: the chip’s id, label and full text) unless a merged source below folds it together with others. merged lists those: {id, label, chips}; the build writes a merged source’s full text by joining its chips’ own full texts, so nothing here restates what a chip says. A chip belongs to at most one merged source, and every chip named must exist in the model or the build fails. A source id travels in the address (src=, ids joined by dots), so it uses only lowercase letters, digits and underscores. sourceMode holds the sentences the mode shows (lede, perPlace, notShared, absence, setupOnly, stockOnly, related), the sources offered on its empty state (starts), which chips carry which footnote of the model (footnoteChips), and which other sources a source’s summary points to (relatedSources: a chip that stands for more than one file is its own source, and the sources for those files point to it). families names kinds of session that belong together though the Columns view keeps them in different columns: the reach summary lists each family under one heading, so a reader who looks for a project finds its conversation and its threads in one place. They stay separate kinds of session, because some sources reach one and not the other.",
   "merged": [
     {
       "id": "your_memory",
@@ -67,6 +67,19 @@
         "agents_md_imported"
       ]
     },
+    "families": [
+      {
+        "id": "projects",
+        "title": "Projects · the coordinator and its threads",
+        "tint": "plum",
+        "cards": [
+          "proj_conv",
+          "cloud_threads",
+          "wsl_thread",
+          "win_thread"
+        ]
+      }
+    ],
     "relatedSources": {
       "repo_claude_md": [
         "repo_instructions_opened"

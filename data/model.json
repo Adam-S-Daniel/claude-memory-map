@@ -44,7 +44,7 @@
       "tick": "plum"
      },
      {
-      "heading": "Do your project’s threads also use your computer?",
+      "heading": "Do your project’s threads also use this computer?",
       "level": 1
      },
      {
@@ -100,7 +100,7 @@
       "classic": true
      },
      {
-      "heading": "Tasks on your computer: older tasks, desktop app only",
+      "heading": "Tasks on this computer: older tasks, desktop app only",
       "classic": true
      },
      {
@@ -109,7 +109,7 @@
       "tick": "win",
       "indent": 2,
       "solo": {
-       "label": "Tasks on your computer",
+       "label": "Tasks on this computer",
        "note": "older tasks, desktop app only; shown with Windows, where they were seen",
        "indent": 0
       }
@@ -241,7 +241,7 @@
      {
       "id": "remote_control",
       "label": "Remote Control",
-      "note": "steer a Claude Code session on your computer from the phone app, claude.ai/code or a Projects thread; it runs there, with that computer’s memory",
+      "note": "steer a Claude Code session on this computer from the phone app, claude.ai/code or a Projects thread; it runs here, with this computer’s memory",
       "tick": "amber",
       "indent": 1
      }
@@ -303,7 +303,7 @@
    "picks": [
     "pj_coord"
    ],
-   "name": "Project conversation"
+   "name": "Project conversation (coordinator)"
   },
   {
    "id": "pj_thread_cloud",
@@ -417,8 +417,8 @@
    "picks": [
     "cw_local_noproj"
    ],
-   "name": "Tasks on your computer, outside a project",
-   "solo": "Tasks on your computer"
+   "name": "Tasks on this computer, outside a project",
+   "solo": "Tasks on this computer"
   },
   {
    "id": "cw_local_project",
@@ -426,7 +426,7 @@
    "picks": [
     "cw_local_project"
    ],
-   "name": "Tasks on your computer, in a classic project"
+   "name": "Tasks on this computer, in a classic project"
   },
   {
    "id": "pj_thread_local_win",
@@ -467,7 +467,7 @@
    "scope": "across",
    "top": "account",
    "topLabel": "Your memory",
-   "full": "Your memory (Settings → Your Claude → Open): topics Claude saves as you chat, used across your chats, Claude Duet and tasks in the cloud; tasks on your computer were seen reading it"
+   "full": "Your memory (Settings → Your Claude → Open): topics Claude saves as you chat, used across your chats, Claude Duet and tasks in the cloud; tasks on this computer were seen reading it"
   },
   "chatsearch": {
    "brief": "Past chats (searched when you ask)",
@@ -615,9 +615,9 @@
    "short": "auto memory"
   },
   "cwmem": {
-   "brief": "Memory kept with tasks on your computer",
+   "brief": "Memory kept with tasks on this computer",
    "scope": "within",
-   "full": "Memory kept with tasks on your computer: memory from tasks that ran only on your computer stays with those tasks"
+   "full": "Memory kept with tasks on this computer: memory from tasks that ran only on this computer stays with those tasks"
   },
   "cwfi": {
    "brief": "Folder instructions",
@@ -670,14 +670,14 @@
   },
   {
    "term": "Project memory",
-   "html": "In a project with a coordinator: notes Claude keeps about the project, stored as files. Every cloud thread reads the index file <code>MEMORY.md</code> when it starts and opens the other files when it needs them; the project conversation works from recent messages, recent threads and project memory. In a cloud sandbox the same notes are also mounted as a folder, and the app adds matching notes to a turn while a session works. View or delete the files at Project settings → Memory. Anthropic says a thread on your computer starts without them. It is separate from the auto memory of your local sessions. See the <a href=\"https://code.claude.com/docs/en/claude-projects\">Projects docs</a>.",
+   "html": "In a project with a coordinator: notes Claude keeps about the project, stored as files. Every cloud thread reads the index file <code>MEMORY.md</code> when it starts and opens the other files when it needs them; the project conversation works from recent messages, recent threads and project memory. In a cloud sandbox the same notes are also mounted as a folder, and the app adds matching notes to a turn while a session works. View or delete the files at Project settings → Memory. Anthropic says a thread on this computer starts without them. It is separate from the auto memory of your local sessions. See the <a href=\"https://code.claude.com/docs/en/claude-projects\">Projects docs</a>.",
    "stores": [
     "pjmem"
    ]
   },
   {
    "term": "Project files",
-   "html": "The project’s Context tab: the files and folders you added and the files that threads produced. Cloud threads read and write them as a shared folder. A thread on your computer reads them only through the project’s own tool; the folder is not on the computer.",
+   "html": "The project’s Context tab: the files and folders you added and the files that threads produced. Cloud threads read and write them as a shared folder. A thread on this computer reads them only through the project’s own tool; the folder is not on the computer.",
    "stores": [
     "pjfiles"
    ]
@@ -734,15 +734,15 @@
    ]
   },
   {
-   "term": "Memory kept with tasks on your computer",
-   "html": "Tasks that ran only on your computer keep their memory with those tasks; it is not shared with chat. When Claude Desktop moved a project made from a local folder to your account, a copy of its memory went with it, and from then on the project keeps one memory there.",
+   "term": "Memory kept with tasks on this computer",
+   "html": "Tasks that ran only on this computer keep their memory with those tasks; it is not shared with chat. When Claude Desktop moved a project made from a local folder to your account, a copy of its memory went with it, and from then on the project keeps one memory there.",
    "stores": [
     "cwmem"
    ]
   },
   {
    "term": "Folder instructions",
-   "html": "Instructions added when you select a local folder on desktop. You write them or Claude does, and it can update them during a session. Tasks in the cloud reach a folder on your computer only while the desktop app is open there and the folder is connected.",
+   "html": "Instructions added when you select a local folder on desktop. You write them or Claude does, and it can update them during a session. Tasks in the cloud reach a folder on this computer only while the desktop app is open there and the folder is connected.",
    "stores": [
     "cwfi"
    ]
@@ -809,7 +809,7 @@
    ]
   },
   "wslfs": {
-   "label": "On your computer: WSL",
+   "label": "On this computer: WSL",
    "short": "WSL",
    "sub": "the Linux side of a Windows computer: ~/.claude and your project folders",
    "tint": "wsl",
@@ -820,7 +820,7 @@
    ]
   },
   "winfs": {
-   "label": "On your computer: Windows",
+   "label": "On this computer: Windows",
    "short": "Windows",
    "sub": "C:\\Users\\you\\.claude and your project folders",
    "tint": "win",
@@ -842,8 +842,8 @@
    ]
   },
   "cwloc": {
-   "label": "With tasks on your computer",
-   "short": "tasks on your computer",
+   "label": "With tasks on this computer",
+   "short": "tasks on this computer",
    "sub": "kept by the desktop app",
    "tint": "win",
    "glyph": "monitor",
@@ -862,7 +862,7 @@
    },
    {
     "id": "computer",
-    "title": "Runs on your computer",
+    "title": "Runs on this computer",
     "sub": "the Claude Code setup on that machine"
    }
   ],
@@ -1156,7 +1156,7 @@
          "quote": [
           "cowork-surfaces/cloud-reaches-local-folders"
          ],
-         "note": "A task in the cloud reaches a folder on your computer, and so its folder instructions, only while the desktop app is open there and the folder is connected.",
+         "note": "A task in the cloud reaches a folder on this computer, and so its folder instructions, only while the desktop app is open there and the folder is connected.",
          "listNote": "only while the desktop app is open",
          "writes": true
         }
@@ -1195,12 +1195,13 @@
     "tag": "",
     "subs": [
      "the project conversation (the coordinator)",
-     "no repo checkout of its own"
+     "no repo checkout of its own",
+     "its threads are under Claude Code"
     ],
     "cards": [
      {
       "id": "proj_conv",
-      "label": "Project conversation",
+      "label": "Project conversation (coordinator)",
       "full": "The project conversation: the coordinator of a project with threads",
       "picks": [
        "pj_coord"
@@ -1888,6 +1889,19 @@
     "chips": {
      "start": [
       {
+       "chip": "session_context",
+       "reach": [
+        {
+         "card": "cloud_threads",
+         "observed": [
+          "observed-memory:project-thread@cloud-ccs:session_context.loaded",
+          "observed-memory:project-thread@cloud-sandbox:session_context.loaded"
+         ],
+         "note": "Seen: threads in the cloud were handed this block too. The record shows that it was there, not what it held."
+        }
+       ]
+      },
+      {
        "chip": "repo_claude_md",
        "reach": [
         {
@@ -2384,7 +2398,7 @@
      {
       "id": "wsl_thread",
       "label": "Project thread on this computer",
-      "full": "A project thread on your computer (WSL): a Claude Code session there, started from your project through Remote Control",
+      "full": "A project thread on this computer (WSL): a Claude Code session, started from your project through Remote Control",
       "picks": [
        "pj_thread_local_wsl"
       ],
@@ -2434,7 +2448,7 @@
          "observed": [
           "observed-memory:project-session-on-device@wsl:project_memory_block.loaded"
          ],
-         "note": "Seen: a project memory block was handed to a project session in WSL. Anthropic’s page says a thread on your computer starts with the project’s instructions “but not with its memory files loaded”. The session record does not say whether the project’s conversation or one of its threads started the session that received the block.",
+         "note": "Seen: a project memory block was handed to a project session in WSL. Anthropic’s page says a thread on this computer starts with the project’s instructions “but not with its memory files loaded”. The session record does not say whether the project’s conversation or one of its threads started the session that received the block.",
          "listNote": "seen in WSL; Anthropic says not loaded"
         }
        ]
@@ -2539,7 +2553,7 @@
           "memory-docs/you-write-claude-reads",
           "memory-docs/ask-claude-add-to-claude-md"
          ],
-         "note": "Not seen: the author’s threads on a computer did not start in a repository folder. A thread on your computer is a Claude Code session in the folder you connected, and Claude Code reads that folder’s CLAUDE.md at start.",
+         "note": "Not seen: the author’s threads on a computer did not start in a repository folder. A thread on this computer is a Claude Code session in the folder you connected, and Claude Code reads that folder’s CLAUDE.md at start.",
          "writes": true
         }
        ]
@@ -3067,8 +3081,8 @@
      },
      {
       "id": "win_tasks",
-      "label": "Tasks on your computer",
-      "full": "Tasks on your computer: older tasks that run only there, in the desktop app",
+      "label": "Tasks on this computer",
+      "full": "Tasks on this computer: older tasks that run only here, in the desktop app",
       "picks": [
        "cw_local_project",
        "cw_local_noproj"
@@ -3081,7 +3095,7 @@
      {
       "id": "win_thread",
       "label": "Project thread on this computer",
-      "full": "A project thread on your computer (Windows): a Claude Code session there, started from your project through Remote Control",
+      "full": "A project thread on this computer (Windows): a Claude Code session, started from your project through Remote Control",
       "picks": [
        "pj_thread_local_win"
       ],
@@ -3121,7 +3135,7 @@
          "quote": [
           "memory-help/cowork-cloud-shared-memory"
          ],
-         "note": "Seen: every recorded prompt of a task on this computer holds your memory, nearly always with wording that the task cannot write it, and a tool read it. Anthropic’s page says tasks that run on your computer don’t use memory.",
+         "note": "Seen: every recorded prompt of a task on this computer holds your memory, nearly always with wording that the task cannot write it, and a tool read it. Anthropic’s page says tasks that run on this computer don’t use memory.",
          "listNote": "read only"
         }
        ]
@@ -3238,7 +3252,7 @@
           "memory-docs/you-write-claude-reads",
           "memory-docs/ask-claude-add-to-claude-md"
          ],
-         "note": "Not seen: the author’s threads on a computer did not start in a repository folder. A thread on your computer is a Claude Code session in the folder you connected, and Claude Code reads that folder’s CLAUDE.md at start.",
+         "note": "Not seen: the author’s threads on a computer did not start in a repository folder. A thread on this computer is a Claude Code session in the folder you connected, and Claude Code reads that folder’s CLAUDE.md at start.",
          "writes": true
         }
        ]
@@ -3528,7 +3542,7 @@
          "quote": [
           "memory-help/cowork-cloud-shared-memory"
          ],
-         "note": "Seen: every recorded prompt of a task on this computer holds your memory, nearly always with wording that the task cannot write it, and a tool read it. Anthropic’s page says tasks that run on your computer don’t use memory.",
+         "note": "Seen: every recorded prompt of a task on this computer holds your memory, nearly always with wording that the task cannot write it, and a tool read it. Anthropic’s page says tasks that run on this computer don’t use memory.",
          "listNote": "read only"
         }
        ]
@@ -4002,7 +4016,7 @@
   },
   "session_context": {
    "label": "session context",
-   "full": "session context: the recent messages and recent threads this conversation works from",
+   "full": "session context: a block a project hands each session in the cloud at start; the project conversation also works from recent messages and recent threads",
    "lives": "project",
    "scope": "within",
    "quotes": [
@@ -4157,7 +4171,7 @@
    "lives": "project",
    "scope": "within",
    "store": "pjmem",
-   "where": "The session sees a copy mounted in its sandbox; the folder is not on your computer"
+   "where": "The session sees a copy mounted in its sandbox; the folder is not on this computer"
   },
   "user_claude_md": {
    "label": "user CLAUDE.md",
@@ -4267,7 +4281,7 @@
    "lives": "duet",
    "scope": "across",
    "store": "duetnotes",
-   "where": "The session sees a copy mounted in its sandbox; the folder is not on your computer"
+   "where": "The session sees a copy mounted in its sandbox; the folder is not on this computer"
   },
   "duet_notes_recall": {
    "label": "notes recalled into a turn",
@@ -4289,7 +4303,7 @@
    "lives": "cwloc",
    "scope": "within",
    "store": "cwmem",
-   "full": "memory kept with these tasks: what a task that ran only on your computer remembered stays with it",
+   "full": "memory kept with these tasks: what a task that ran only on this computer remembered stays with it",
    "quotes": [
     "one-claude-help/local-task-memory-stays"
    ]
@@ -4378,7 +4392,7 @@
  },
  "remoteControl": {
   "title": "Remote Control",
-  "text": "started from your project (its conversation or one of its threads: “Work locally”), claude.ai/code or the phone app. Needs the desktop app’s “start sessions here” switch or claude remote-control running here. It runs here, with this machine’s memory.",
+  "text": "started from your project (its conversation or one of its threads: “Work locally”), claude.ai/code or the phone app. Needs the desktop app’s “start sessions here” switch or claude remote-control running here. It runs here, with this computer’s memory.",
   "observed": [
    "observed-memory:desktop-code@windows:flag.steered_by_remote_client",
    "observed-memory:desktop-code@windows:flag.remote_control_spawn",
@@ -4458,12 +4472,12 @@
   }
  },
  "pageHints": {
-  "remote_control_needs_computer": "Remote Control steers a Claude Code session that runs on your computer, with that computer’s memory. Also check how you run Claude Code there (for example, the CLI in WSL or the desktop app on Windows) to see it on the map."
+  "remote_control_needs_computer": "Remote Control steers a Claude Code session that runs on this computer, with this computer’s memory. Also check how you run Claude Code on it (for example, the CLI in WSL or the desktop app on Windows) to see it on the map."
  },
  "syncNotes": {
-  "remote_control": "Remote Control adds no memory of its own: the session runs on that computer, with that computer’s memory. Seen: such sessions loaded that computer’s user CLAUDE.md and auto memory, and not your Instructions for Claude.",
+  "remote_control": "Remote Control adds no memory of its own: the session runs on this computer, with this computer’s memory. Seen: such sessions loaded the computer’s user CLAUDE.md and auto memory, and not your Instructions for Claude.",
   "ch_project": "A classic project chat uses the project’s memory alongside your account memory, unless “Use account memory” is off on the project’s page. A chat started with memory off uses neither.",
-  "thread_local": "A thread on your computer starts with the project’s instructions. Anthropic says it starts without the project’s memory files; it is a Claude Code session there and uses that computer’s Claude Code setup. Seen: it reads project files only through the project’s own tool.",
+  "thread_local": "A thread on this computer starts with the project’s instructions. Anthropic says it starts without the project’s memory files; it is a Claude Code session and uses this computer’s Claude Code setup. Seen: it reads project files only through the project’s own tool.",
   "duet": "Claude Duet uses and adds to your memory; its working notes don’t appear in Settings. Seen: Duet starts with no working folder and clones repositories outside it, so no repository CLAUDE.md or AGENTS.md loads into it at start; it opens one only with a tool.",
   "cw_any": "Anthropic: \"Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don't use memory.\" Seen in real tasks on a computer: your memory is in the task’s prompt and a tool read it; no task there was seen writing it."
  }

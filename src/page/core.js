@@ -629,7 +629,7 @@ const MM = (window.MM = {});
   MM.isPhone = isPhone;
 
   // ---------- events ----------
-  // a row that "needs" another (a thread on your computer belongs to a project) checks it too;
+  // a row that "needs" another (a thread on this computer belongs to a project) checks it too;
   // unchecking a row unchecks every row that needs it
   function addRow(id) {
     if (!ROW[id] || !rowOffered(id)) return;
