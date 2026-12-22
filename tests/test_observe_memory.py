@@ -1187,6 +1187,10 @@ class StrictMatching(unittest.TestCase):
             ("cat > /tmp/report.md <<'EOF'\nprose > AGENTS.md\nEOF\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
             # a closed heredoc, then a cut one
             ("cat > /tmp/a <<A\nx\nA\ncat CLAUDE.md\ncat <<B\nprose > AGENTS.md", {"project_claude_md": ["read"]}),
+            # the usual shape of a commit message or a pull request text: a heredoc inside "$( )"
+            ("gh pr create --title t --body \"$(cat <<'EOF'\nprose > AGENTS.md\nsee ~/.claude/CLAUDE.md", {}),
+            ("git commit -m \"$(cat <<EOF\nfix > CLAUDE.md\nand > /mnt/project-files/log.md", {}),
+            ("echo $'it\\'s'\ncat > /tmp/r.md <<'E'\nprose > AGENTS.md", {}),
         ]
         for command, want in cases:
             with self.subTest(command=command):
@@ -1207,6 +1211,11 @@ class StrictMatching(unittest.TestCase):
             ("# don't skip this\ncat > /tmp/r.md <<'E'\nprose > AGENTS.md", {}),
             # a cut heredoc after a quoted "<<" is still a body
             ("echo \"x <<EOF\"\ncat > /tmp/r.md <<'E'\nprose > AGENTS.md", {}),
+            # arithmetic over several lines, and in its older spelling
+            ("echo $((\n 1 << n\n))\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+            ("echo $[1<<n]\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+            # two heredocs opened on one line both close: what follows them is read
+            ("cat > /tmp/a <<'A' && python3 - <<'B'\nx > AGENTS.md\nA\nopen('CLAUDE.md')\nB\ncat ~/.claude/CLAUDE.md", {"user_claude_md": ["read"]}),
         ]
         for command, want in cases:
             with self.subTest(command=command):
@@ -1266,6 +1275,21 @@ class StrictMatching(unittest.TestCase):
             call = [tool_use("Bash", {"command": f"grep -rn {option} /mnt/project-files src"}, "toolu_01"),
                     tool_result("toolu_01", "some output")]
             self.assertEqual(self.scan(call)["stores"], {}, option)
+
+    def test_shell_context_tells_code_from_quotes_comments_and_arithmetic(self) -> None:
+        code = [
+            "(( x )); cat <<E", "( (cd x); cat <<E", "# don't\ncat <<E", "f() { cat <<E", "case $x in a) cat <<E",
+            "for ((i=0; i<3; i++)); do cat <<E", "echo \\\" ; cat <<E", "diff <(cat a) <(cat <<E", "echo $'it\\'s'; cat <<E",
+            # a command substitution is code again, also inside a double-quoted string
+            "git commit -m \"$(cat <<E", "x=\"$(printf '%s' \"$(cat <<E", "echo `cat <<E", "echo \"`cat <<E",
+        ]
+        not_code = [
+            "bash -c 'cat <<E", "echo \"a <<E", "echo 'a' \"b\" 'c <<E", "# x <<E", "echo $((\n1 <<E", "echo \"$((1 <<E", "echo $[1 <<E",
+        ]
+        for text in code:
+            self.assertIn(om.shell_context(text, text.index("<<E")), ("", "$(", "(", "`"), text)
+        for text in not_code:
+            self.assertNotIn(om.shell_context(text, text.index("<<E")), ("", "$(", "(", "`"), text)
 
     def test_a_shell_read_of_a_missing_instruction_file_is_not_a_read(self) -> None:
         rec = self.scan([
