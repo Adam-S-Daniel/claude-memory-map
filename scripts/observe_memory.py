@@ -89,7 +89,8 @@ What counts, and what does not:
   carries the harness's nonce. A tag without its nonce, or with a placeholder
   where the nonce goes, is a quotation. A compaction summary is the model's
   own account of the session kept as a user record: nothing it quotes counts,
-  and it is not the session's first prompt.
+  and it is not the session's first prompt. A subagent's user text is the
+  prompt the session that started it wrote: nothing it quotes counts either.
 * **read** and **wrote** come from what a tool call targets (a file path, a
   path word of a shell command outside heredocs and quoted text, a memory
   tool's own argument), never from text a call carries. A call whose result
@@ -123,7 +124,7 @@ from pathlib import Path
 from typing import Any
 from collections.abc import Iterator
 
-COLLECTOR_VERSION = "0.6.2"
+COLLECTOR_VERSION = "0.6.4"
 SCHEMA_VERSION = 2
 COUNTS_SCHEMA_VERSION = 1
 SUPPRESS_BELOW = 3
@@ -163,7 +164,8 @@ SAFE_TOKEN = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
 # a nonce attribute whose value is a long hex string; a tag name alone, or one
 # with a placeholder for the value (a session that only writes about these
 # blocks), is not one. Matched only in user-role text and in system prompts,
-# never in tool results, assistant output or a compaction summary.
+# never in tool results, assistant output, a compaction summary or a
+# subagent's thread (its user text is its parent session's prompt).
 TEXT_STORES = (
     ("project-instructions", "project_instructions_block"),
     ("project_instructions", "project_instructions_block"),
@@ -273,6 +275,8 @@ class Record:
         self.records = 0
         # whether the main thread's first prompt is a project's envelope; None until that prompt is read
         self.first_prompt: bool | None = None
+        # a subagent's thread: its user text is the prompt its parent session wrote, never the harness's
+        self.subagent = False
         # auto memory folders the session's own records name (a setting can put one anywhere)
         self.memory_dirs: set[str] = set()
 
@@ -913,8 +917,8 @@ def flag_clone_outside_start(rec: Record, command: object) -> None:
 
 
 def scan_user_text(rec: Record, text: object) -> None:
-    if not isinstance(text, str) or "<" not in text:
-        return
+    if rec.subagent or not isinstance(text, str) or "<" not in text:
+        return  # a subagent's prompt is its parent's words: what it quotes was not handed to the subagent
     if text.lstrip().startswith(COMPACTION_SUMMARY_START):
         return  # the model's summary of the session: what it quotes was not handed over here
     for tag in set(_TEXT_STORE_RE.findall(text)):
@@ -1187,18 +1191,23 @@ def _apply_transcript_line(rec: Record, obj: object) -> None:
             rec.flags.add("compaction")
             return
         content = (obj.get("message") or {}).get("content") if isinstance(obj.get("message"), dict) else None
-        if rec.first_prompt is None and not obj.get("isMeta") and not obj.get("isSidechain"):
+        # a subagent's record kept in the session's own file: its text is the session's prompt to it
+        sidechain = obj.get("isSidechain") is True
+        if rec.first_prompt is None and not obj.get("isMeta") and not sidechain:
             prompt = first_text(content)
-            if prompt.strip():
+            # a summary kept without its mark is told by how it opens, and is no prompt either
+            if prompt.strip() and not prompt.lstrip().startswith(COMPACTION_SUMMARY_START):
                 rec.first_prompt = bool(_ENVELOPE_START_RE.match(prompt))
         if isinstance(content, str):
-            scan_user_text(rec, content)
+            if not sidechain:
+                scan_user_text(rec, content)
         elif isinstance(content, list):
             for block in content:
                 if not isinstance(block, dict):
                     continue
                 if block.get("type") == "text":
-                    scan_user_text(rec, block.get("text"))
+                    if not sidechain:
+                        scan_user_text(rec, block.get("text"))
                 elif block.get("type") == "tool_result":
                     rec.result(block.get("tool_use_id"), block.get("is_error") is True, flat_text(block.get("content")))
     elif kind == "assistant":
@@ -1239,6 +1248,7 @@ def scan_transcript(task: tuple[str, str]) -> Record:
     name = parts[-1]
     is_subagent = "subagents" in parts or name.startswith("agent-")
     rec = Record("transcript", path, name[: -len(".jsonl")], side)
+    rec.subagent = is_subagent
     try:
         with Path(path).open("rb") as handle:
             for number, raw in enumerate(handle):
@@ -1325,6 +1335,7 @@ def scan_cloud_events(task: tuple[str, dict[str, Any] | None]) -> list[Record]:
     session_id = name.split(".jsonl")[0]
     main = Record("cloud-extract", path, session_id, "cloud-unknown")
     subs = Record("cloud-extract-subagents", path, session_id, "cloud-unknown")
+    subs.subagent = True
     opener = gzip.open if path.endswith(".gz") else open
     try:
         with opener(path, "rt", encoding="utf-8", errors="replace") as handle:
@@ -1980,6 +1991,7 @@ def scan_cloud_transcript(task: tuple[str, dict[str, Any] | None]) -> list[Recor
     session_id = Path(path).stem
     main = Record("cloud-transcript", path, session_id, "cloud-unknown")
     subs = Record("cloud-subagents", path, session_id, "cloud-unknown")
+    subs.subagent = True
     sections: set[str] = set()
     section = ""
     layout = 0
