@@ -339,15 +339,18 @@ One finding of this audit was itself wrong, and the map showed it for a day.
   computer starts "but not with its memory files loaded". Two flags on the
   same group (a cross-session message, a routine-fire payload) came from the
   same place.
-- **Where it came from.** One record in one session: the session that ran this
-  audit. When a long session is compacted, the model's summary of it is stored
-  in the transcript as a user record. That summary quoted the collector's own
-  patterns, and the collector read the quotes as blocks the harness had handed
-  over.
+- **Where it came from.** Summary records in one session: the session that ran
+  this audit. When a long session is compacted, the model's summary of it is
+  stored in the transcript as a user record. Those summaries quoted the
+  collector's own patterns (the project-memory tag with a placeholder where
+  its nonce goes), and the collector read the quotes as blocks the harness had
+  handed over.
 - **What the records show.** No project session on a device, in WSL or on
   Windows, was handed a project-memory block. The data agrees with Anthropic's
   page. A run of the unchanged collector a day later no longer showed the
-  three keys, because that transcript had been replaced by its continuation.
+  three keys, because that session's transcript had been set aside for its
+  continuation's, which held no such summary yet. Hours later it did, and the
+  unchanged collector reported all three again from that one file.
 - **What changed.** The collector leaves compaction summaries out, as evidence
   and as a session's first prompt, and takes a block for the harness's own
   only when its nonce is a real value, not a placeholder. Each rule has a test
@@ -360,6 +363,14 @@ One finding of this audit was itself wrong, and the map showed it for a day.
   placeholder: on the same day's data, the corrected collector and the
   unchanged one report the same keys. Against the published file, the three
   keys above are gone and three new ones came in with a day's more sessions.
+- **A second case, found in review.** A session writes the prompt of each
+  subagent it starts, and that prompt is the subagent's first user record. A
+  few such prompts quoted a wake or a relay envelope, so the subagent group in
+  WSL carried two flags for envelopes no subagent was handed. The map cited
+  neither. A subagent's user text is no longer evidence of anything, and a
+  summary kept without its mark is no longer taken for a session's first
+  prompt. On the same data the two flags are the only keys that change. Both
+  rules have tests that fail on the collector before them.
 
 ## Limits
 
