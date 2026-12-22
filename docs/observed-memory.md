@@ -120,6 +120,9 @@ Each store is seen in up to three ways:
   placeholder where the nonce goes, is a quotation and does not count. A
   compaction summary is the model's own account of the session, kept as a user
   record: nothing it quotes counts, and it is not the session's first prompt.
+  A subagent's user text is the prompt written by the session that started it:
+  nothing it quotes counts, so a subagent is never shown as handed a block or
+  an envelope its parent only wrote about.
 - **read**: a tool call in the session named it as its target and did not fail;
 - **wrote**: a tool call in the session wrote to it and did not fail.
 
@@ -619,9 +622,11 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
 - The surface of an older project session on a device is told from its prompt
   and first message, not from a product mark.
 - A transcript holds more than what the session was handed: the model's own
-  compaction summaries are stored as user records too. Summaries are left
-  out. A block quoted with its real nonce in another user record that a model
-  wrote (a background task's notice, for one) would still count.
+  compaction summaries and a session's prompts to its subagents are stored as
+  user records too. Both are left out. A block quoted with its real nonce in
+  another user record that a model wrote (a background task's notice, for
+  one) would still count; and if a subagent were ever handed a block in its
+  own user turn, that would be missed.
 - **Observed surfaces:** Claude Code on each device, Cowork, desktop Code,
   subagents, cloud sessions from the CLI, web, desktop and iOS apps, Projects
   coordinators and threads, Duet (its own chat and its other sessions),
