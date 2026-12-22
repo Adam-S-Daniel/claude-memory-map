@@ -114,6 +114,12 @@ class WeeklyRefresh(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertTrue(any("observe_memory.py" in " ".join(c) for c in runner.calls))
 
+    def test_a_fetch_that_crashed_exits_1_but_still_opens_the_pr(self) -> None:
+        rc, out, _ = run_main(FakeRunner(fetch=(1, "")))
+        self.assertEqual(rc, 1)
+        self.assertIn("opened a pull request; cloud fetch failed (exit 1)", out)
+        self.assertEqual(run_main(FakeRunner(changed=False, fetch=(1, "")))[0], 1)
+
     def test_cloud_inputs_passed_when_present(self) -> None:
         tmp = Path(tempfile.mkdtemp())
         repo, state = tmp / "repo", tmp / "state"

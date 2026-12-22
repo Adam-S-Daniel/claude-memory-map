@@ -69,9 +69,13 @@ def pr_body(fetch_status: str) -> str:
     ]) + "\n"
 
 
+def status_lines(proc: "subprocess.CompletedProcess[str]") -> list[str]:
+    return [ln for ln in (proc.stdout or "").splitlines() if ln.startswith("cloud fetch: ")]
+
+
 def fetch_status_line(proc: "subprocess.CompletedProcess[str]") -> str:
     """The fetch prints one count-free status line; keep only a known prefix."""
-    lines = [ln for ln in (proc.stdout or "").splitlines() if ln.startswith("cloud fetch: ")]
+    lines = status_lines(proc)
     if lines:
         return lines[-1][len("cloud fetch: "):]
     return "failed (exit " + str(proc.returncode) + ")"
@@ -83,7 +87,8 @@ FETCH_BEHIND = 4  # fetch_cloud_sessions.py: partial too many runs in a row
 def refresh(repo: Path, state: Path, runner: Runner, today: str, dry_run: bool,
             fetch_args: Sequence[str] = ()) -> tuple[int, str]:
     """Fetch, collect and open a pull request. A run that otherwise succeeds exits 4
-    (``FETCH_BEHIND``) when the fetch says it has fallen behind."""
+    (``FETCH_BEHIND``) when the fetch says it has fallen behind, and 1 when the
+    fetch ended with no status line: it crashed, so it recorded no partial run."""
     py = sys.executable
     cloud = state / "cloud"
     cloud.mkdir(parents=True, exist_ok=True)
@@ -91,7 +96,7 @@ def refresh(repo: Path, state: Path, runner: Runner, today: str, dry_run: bool,
     fetch = runner([py, "-I", str(repo / "scripts" / "fetch_cloud_sessions.py"),
                     "--state", str(cloud), *fetch_args], repo)
     fetch_status = fetch_status_line(fetch)
-    ok = FETCH_BEHIND if fetch.returncode == FETCH_BEHIND else 0
+    ok = FETCH_BEHIND if fetch.returncode == FETCH_BEHIND else 0 if status_lines(fetch) else 1
 
     collect_cmd = [py, "-I", str(repo / "scripts" / "observe_memory.py"),
                    "--public-out", str(repo / PUBLIC_FILES[0]),
