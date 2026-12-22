@@ -165,7 +165,7 @@
         {
           "id": "duet-own-computer",
           "shown": true,
-          "backs": "Claude Duet runs in the cloud, not on your computer",
+          "backs": "Claude Duet runs in the cloud, not on this computer",
           "text": "It works on its own computer in the cloud, so it can keep working after you close the app."
         },
         {
@@ -219,7 +219,7 @@
         {
           "id": "local-thread-no-memory",
           "shown": true,
-          "backs": "A thread on your computer starts without project memory",
+          "backs": "A thread on this computer starts without project memory",
           "text": "but not with its memory files loaded"
         },
         {
@@ -231,8 +231,8 @@
         {
           "id": "local-thread-is-claude-code",
           "shown": true,
-          "backs": "A thread on your computer is a Claude Code session there, steered through Remote Control",
-          "text": "That thread is a Claude Code session in a folder on your computer, connected through Remote Control."
+          "backs": "A thread on this computer is a Claude Code session there, steered through Remote Control",
+          "text": "When Claude starts it as a Remote Control session, that thread is a Claude Code session in a folder on your computer."
         },
         {
           "id": "scheduled-runs-as-threads",
@@ -273,7 +273,7 @@
         {
           "id": "local-thread-starts-with-instructions",
           "shown": true,
-          "backs": "A thread on your computer starts with the project's instructions and without its memory files",
+          "backs": "A thread on this computer starts with the project's instructions and without its memory files",
           "text": "Starts with the project's instructions, but not with its memory files loaded"
         }
       ]
@@ -327,7 +327,7 @@
         {
           "id": "older-local-tasks",
           "shown": true,
-          "backs": "Tasks on your computer are older tasks on those plans",
+          "backs": "Tasks on this computer are older tasks on those plans",
           "text": "Tasks you started on your computer before October 6 stay there so you can finish them"
         },
         {
@@ -339,7 +339,7 @@
         {
           "id": "cloud-reaches-local-folders",
           "shown": true,
-          "backs": "A task in the cloud reaches a folder on your computer only while the desktop app is open there",
+          "backs": "A task in the cloud reaches a folder on this computer only while the desktop app is open there",
           "text": "A session in the cloud reaches these files only while the desktop app is open, only for folders you've connected, and with the permissions you've already set."
         }
       ]

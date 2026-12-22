@@ -3,7 +3,9 @@
 // and the workflow wiring. No network: GitHub is a fake.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const YAML = require('yaml');
 const W = require('../scripts/site_watch.js');
@@ -227,4 +229,28 @@ test('site-preview.yml marks the same status context pending on each mirrored he
   assert.match(step.if, /steps\.sync\.outputs\.changed == 'true'/);
   assert.match(step.run, new RegExp(`context=${load('site-watch.yml').env.STATUS_CONTEXT}\\b`));
   assert.match(step.run, /state=pending/);
+});
+
+test('the PRs opened on the site begin with a TLDR heading, which its required agent-checks demands', () => {
+  for (const [file, job] of [['site-preview.yml', 'mirror'], ['site-sync.yml', null]]){
+    const jobs = load(file).jobs;
+    const step = (job ? jobs[job] : Object.values(jobs)[0]).steps.find(s => /gh pr create/.test(s.run || ''));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'site-pr-'));
+    try {
+      // a stand-in gh that keeps the body of the PR it is told to create
+      fs.writeFileSync(path.join(dir, 'gh'), `#!/usr/bin/env bash
+if [ "$1 $2" = "pr create" ]; then
+  while [ $# -gt 0 ]; do [ "$1" = --body ] && printf '%s' "$2" >"$BODY_FILE"; shift; done
+fi
+`, { mode: 0o755 });
+      const body = path.join(dir, 'body');
+      execFileSync('bash', ['-c', step.run], { cwd: path.join(__dirname, '..'), stdio: 'ignore',
+        env: { PATH: `${dir}:${process.env.PATH}`, BODY_FILE: body, SITE_REPO: 'o/site', PREVIEW_BRANCH: 'b', SYNC_BRANCH: 'b',
+          PR_NUMBER: '1', HEAD_SHA: 'a'.repeat(40), SRC_TITLE: 't', COMMENT_MARKER: '<!-- m -->', REPO_TOKEN: 'x', PREVIOUS: '',
+          GITHUB_REPOSITORY: 'o/tool', GITHUB_SHA: 'b'.repeat(40), GITHUB_SERVER_URL: 'https://example.com', GITHUB_RUN_ID: '1' } });
+      assert.match(fs.readFileSync(body, 'utf8'), /^## TLDR\n\n\S/, file);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
 });

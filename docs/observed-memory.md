@@ -458,7 +458,7 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   Instructions for Claude, a project-memory block, or any call that reached
   the team memory folder. That agrees with the
   [Projects docs](https://code.claude.com/docs/en/claude-projects): a thread on
-  your computer "Starts with the project's instructions, but not with its
+  this computer "Starts with the project's instructions, but not with its
   memory files loaded". (The dataset of 2026-12-21 showed a project-memory
   block for WSL. It was a quotation: see the correction in the
   [audit](audits/2026-12-21-real-data-audit.md#correction-2026-12-22).)

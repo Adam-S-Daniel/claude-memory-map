@@ -137,7 +137,7 @@ function mulberry32(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = M
       ev: [...d.querySelectorAll('.evcard')].map(c => ({id: c.dataset.evlink, band: c.dataset.band, ev: c.dataset.evidence, writes: c.dataset.writes, wk: c.dataset.wk, here: c.dataset.here || '',
         head: T(c.querySelector('h3')), words: T(c.querySelector('h3 > .modes:last-child')), quotes: [...c.querySelectorAll('blockquote[data-quote]')].map(b => b.dataset.quote), groups: [...c.querySelectorAll('ul.ev li code')].map(x => x.textContent),
         inferred: T(c.querySelector('.inferred')), note: T(c.querySelector('[data-note]'))})),
-      none: [...d.querySelectorAll('[data-none-card]')].map(x => x.dataset.noneCard), separate: !!d.querySelector('[data-separate]'), notShared: !!d.querySelector('p.caveat[data-notshared]'),
+      none: [...d.querySelectorAll('[data-none-card]')].map(x => x.dataset.noneCard), elsewhere: [...d.querySelectorAll('[data-else-card]')].map(x => x.dataset.elseCard), separate: !!d.querySelector('[data-separate]'), notShared: !!d.querySelector('p.caveat[data-notshared]'),
       loose: !!d.querySelector('.pstore [data-notshared]'),
       stores: [...d.querySelectorAll('.pstore [data-store]')].map(x => x.dataset.store), shared: d.querySelector('[data-shared]') ? d.querySelector('[data-shared]').dataset.shared : null,
       offer: !!d.querySelector('[data-src-view]'), targets: [...d.querySelectorAll('[data-target]')].map(x => x.dataset.target), role: d.getAttribute('role')};
@@ -413,7 +413,7 @@ function mulberry32(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = M
       const ids = over.classic ? LISTED_CLASSIC : LISTED;
       const p = await open({hash: hashFor(Object.assign({sources: []}, over)), width: 1440, height: 900});
       const bad = [];
-      let seenCards = 0, seenNodes = 0, seenChips = 0, seenNone = 0;
+      let seenElse = 0, seenCards = 0, seenNodes = 0, seenChips = 0, seenNone = 0;
       for (const id of ids){
         const st = Object.assign({sources: [id]}, over);
         await setState(p, st);
@@ -426,6 +426,12 @@ function mulberry32(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = M
         if (!ds.open || ds.role !== 'dialog' || !ds.title.includes(norm(es.label)) || !es.chips.every(c => ds.text.includes(norm(MODEL.chips[c].full)))) bad.push(id + ': source dossier title or text');
         evDiff(ds.ev, es.links, id + ' source dossier', !!over.classic).forEach(b => bad.push(b));
         if (ds.none.slice().sort().join() !== es.unreached.slice().sort().join()) bad.push(id + ': source dossier "not shown" list');
+        if (ds.elsewhere.slice().sort().join() !== es.elsewhere.slice().sort().join()) bad.push(id + ': source dossier "other view" list');
+        if (es.elsewhere.length){
+          const de = await dossier(p, 'card|' + es.elsewhere[0]);
+          if (de.ev.length || !de.offer || !/shown only in/i.test(de.text) || /nothing on this map shows/i.test(de.text)) bad.push(id + ': other-view session dossier wording');
+          seenElse++;
+        }
         if (ds.separate !== es.separate || ds.notShared !== !es.shared) bad.push(id + ': source dossier store sentences');
         if (ds.loose !== (es.shared && es.places.some(pl => pl.loose.length > 0))) bad.push(id + ': source dossier says which place is no shared store');
         if (uniq(ds.stores).sort().join() !== uniq(es.places.flatMap(pl => (es.shared ? pl.stores : []))).sort().join()) bad.push(id + ': source dossier stores named');
@@ -459,6 +465,7 @@ function mulberry32(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = M
       }
       check(bad.length === 0, `D1 ${name}: every source's dossier, a store's, a chip's and a session's carry each link's own evidence (quotes, observed groups, inferred reasons, notes)`, bad.slice(0, 5));
       check(seenCards > 0 && seenNodes > 0 && seenChips > 0 && seenNone > 0, `D2 ${name}: session, store, chip and unreached-session dossiers were opened`, {seenCards, seenNodes, seenChips, seenNone});
+      if (over.setup) check(seenElse > 0, `D2b ${name}: a session shown reached only in the other view was opened too`, seenElse);
       await p.close();
     }
     // a session the Show filter alone keeps a source from is not called unreached
@@ -472,6 +479,15 @@ function mulberry32(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = M
       await p.click('#dossier [data-scope-reset]');
       const s = await snap(p);
       check(s.ui.scope === 'both' && s.sources[0] && s.sources[0].hidden === '0', 'D5 that offer lifts the Show filter', s.ui);
+      await p.close();
+    }
+    // a link that names a source only classic Projects have opens with that option on, so the source is not dropped
+    const only = LISTED_CLASSIC.filter(id => !LISTED.includes(id));
+    check(only.length > 0, 'D6 the model has a source only the classic option offers', only);
+    if (only.length){
+      const p = await open({hash: '#mode=sources&src=' + only[0]});
+      const o = await p.evaluate(() => ({on: document.getElementById('classic').checked, src: [...document.querySelectorAll('#reach-body .rsrc')].map(x => x.dataset.source).join(), hash: location.hash}));
+      check(o.on && o.src === only[0] && /classic=1/.test(o.hash), 'D7 its link turns the classic option on and keeps it picked', o);
       await p.close();
     }
   });
@@ -632,7 +648,7 @@ function mulberry32(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = M
       ['#src=' + a + '&view=constellation&mode=sources&setup=1', {sources: [a], view: 'constellation', setup: true}, 'the page\'s own keys come first'],
       ['#mode=sources&src=' + a + '&open=source:no_such_source', {sources: [a]}, 'details of a source that does not exist are dropped'],
       ['#mode=sources&src=' + a + '&open=source:' + b, {sources: [a]}, 'details of a source that is not picked are dropped'],
-    ].concat(CLASSIC_ONLY.length ? [['#mode=sources&src=' + CLASSIC_ONLY[0] + '.' + a, {sources: [a]}, 'a source only classic projects have is dropped while that option is off']] : []);
+    ].concat(CLASSIC_ONLY.length ? [['#mode=sources&src=' + CLASSIC_ONLY[0] + '.' + a, {sources: [a, CLASSIC_ONLY[0]], classic: true}, 'a source only classic projects have turns that option on']] : []);
     for (const [i, [from, st, why]] of TIDY.entries()){
       const p = await open({hash: from});
       const m = await addressMatchesControls(p);

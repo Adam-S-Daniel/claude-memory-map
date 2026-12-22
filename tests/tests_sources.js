@@ -85,6 +85,16 @@ test('a quote is marked shown exactly when the built page carries it', () => {
   assert.deepStrictEqual(wrong, []);
 });
 
+test('the page says "this computer" in its own words; only a quoted sentence says "your computer"', () => {
+  const quote = /\u201c[^\u201d]*\u201d|&ldquo;[\s\S]*?&rdquo;|\\"[\s\S]*?\\"/g;
+  const own = text => (text.replace(quote, ' ').match(/.{0,60}\byour computer\b.{0,30}/gi) || []);
+  assert.deepStrictEqual(own('a thread on your computer; Anthropic: \u201cruns on your computer\u201d'), ['a thread on your computer; Anthropic:  ']);
+  const root = path.join(__dirname, '..');
+  const files = ['data/model.json', 'data/reach-sources.json', ...fs.readdirSync(path.join(root, 'src', 'page')).filter(f => /\.(js|html)$/.test(f)).map(f => 'src/page/' + f)];
+  const bad = files.flatMap(f => fs.readFileSync(path.join(root, f), 'utf8').split('\n').flatMap(own).map(t => f + ': ' + t));
+  assert.deepStrictEqual(bad, []);
+});
+
 test('no link in the built page reads as a page of the site that hosts it', () => {
   // adamdaniel.ai checks every built file for links to pages it never wrote, and it reads each file as text, scripts
   // included (cms-platform, e2e/site-link-crawler.spec.js: the pattern below is its own). A tag that a script puts
