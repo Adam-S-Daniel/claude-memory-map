@@ -1,5 +1,5 @@
 {
- "collector_version": "0.6.6",
+ "collector_version": "0.6.8",
  "groups": [
   {
    "attachment_types": {},
@@ -2581,7 +2581,7 @@
     "project_claude_md": {
      "loaded": false,
      "read": true,
-     "wrote": false
+     "wrote": true
     },
     "project_files": {
      "loaded": false,

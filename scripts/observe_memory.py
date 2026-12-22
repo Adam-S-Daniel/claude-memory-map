@@ -125,9 +125,9 @@ from datetime import datetime, timezone, tzinfo
 from multiprocessing import Pool
 from pathlib import Path
 from typing import Any, NamedTuple
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 
-COLLECTOR_VERSION = "0.6.7"
+COLLECTOR_VERSION = "0.6.8"
 SCHEMA_VERSION = 2
 COUNTS_SCHEMA_VERSION = 1
 SUPPRESS_BELOW = 3
@@ -657,61 +657,70 @@ _QUOTE_OR_COMMENT_RE = re.compile(
 _CODE_INSIDE = frozenset(("", "$(", "(", "`"))
 
 
-def shell_context(text: str, at: int) -> str:
-    """What position ``at`` of a shell command is inside of.
+def shell_contexts(text: str, stops: Sequence[int]) -> list[str]:
+    """What each position of ``stops`` (ascending) in a shell command is inside of, in one pass.
 
     ``""``, ``"$("``, ``"("`` or a backtick where the shell reads code; else the
     opener of the innermost construct that is not code: a quote, ``#`` for a
     comment, ``((`` or ``$[`` for arithmetic. A command substitution inside a
     double-quoted string is code, which is how a commit message or a pull
-    request text is usually passed: ``-m "$(cat <<'EOF'``.
+    request text is usually passed: ``-m "$(cat <<'EOF'``. Not modeled: the
+    ``)`` that ends a ``case`` pattern, which is read as closing a substitution.
     """
+    found: list[str] = []
     stack: list[str] = []
     comment = False
     i = 0
-    while i < at:
-        char = text[i]
-        top = stack[-1] if stack else ""
-        if comment:
-            comment = char != "\n"
-        elif top == "'":
-            if char == "'":
+    for stop in stops:
+        while i < stop:
+            char = text[i]
+            top = stack[-1] if stack else ""
+            if comment:
+                comment = char != "\n"
+            elif top == "'":
+                if char == "'":
+                    stack.pop()
+            elif char == "\\":
+                i += 1  # the next character is escaped
+            elif top == "$'":
+                if char == "'":
+                    stack.pop()
+            elif top == '"' or top in _CODE_INSIDE:
+                code = top != '"'
+                if char == '"':
+                    stack.pop() if top == '"' else stack.append('"')
+                elif text.startswith("$((", i) or (code and text.startswith("((", i)):
+                    stack.append("((")
+                    i += 2 if char == "$" else 1
+                elif text.startswith("$(", i):
+                    stack.append("$(")
+                    i += 1
+                elif char == "`":
+                    stack.pop() if top == "`" else stack.append("`")
+                elif not code:
+                    pass  # the rest opens nothing inside a double-quoted string
+                elif char == "'":
+                    stack.append("'")
+                elif text.startswith(("$'", "$["), i):
+                    stack.append(text[i:i + 2])
+                    i += 1
+                elif char == "#" and text[i - 1:i] in ("", " ", "\t", "\n", ";", "&", "|", "(", ")"):
+                    comment = True
+                elif char == "(":
+                    stack.append("(")
+                elif char == ")" and top in ("$(", "("):
+                    stack.pop()
+            elif (top == "((" and text.startswith("))", i)) or (top == "$[" and char == "]"):
                 stack.pop()
-        elif char == "\\":
-            i += 1  # the next character is escaped
-        elif top == "$'":
-            if char == "'":
-                stack.pop()
-        elif top == '"' or top in _CODE_INSIDE:
-            code = top != '"'
-            if char == '"':
-                stack.pop() if top == '"' else stack.append('"')
-            elif text.startswith("$((", i) or (code and text.startswith("((", i) and text[i - 1:i] in ("", " ", "\t", "\n", ";", "&", "|")):
-                stack.append("((")
-                i += 2 if char == "$" else 1
-            elif text.startswith("$(", i):
-                stack.append("$(")
-                i += 1
-            elif char == "`":
-                stack.pop() if top == "`" else stack.append("`")
-            elif not code:
-                pass  # the rest opens nothing inside a double-quoted string
-            elif char == "'":
-                stack.append("'")
-            elif text.startswith(("$'", "$["), i):
-                stack.append(text[i:i + 2])
-                i += 1
-            elif char == "#" and text[i - 1:i] in ("", " ", "\t", "\n", ";", "&", "|", "(", ")"):
-                comment = True
-            elif char == "(":
-                stack.append("(")
-            elif char == ")" and top in ("$(", "("):
-                stack.pop()
-        elif (top == "((" and text.startswith("))", i)) or (top == "$[" and char == "]"):
-            stack.pop()
-            i += 1 if top == "((" else 0
-        i += 1
-    return "#" if comment else stack[-1] if stack else ""
+                i += 1 if top == "((" else 0
+            i += 1
+        found.append("#" if comment else stack[-1] if stack else "")
+    return found
+
+
+def shell_context(text: str, at: int) -> str:
+    """What position ``at`` of a shell command is inside of (see ``shell_contexts``)."""
+    return shell_contexts(text, (at,))[0]
 
 
 def without_heredoc_bodies(command: str) -> str:
@@ -730,8 +739,11 @@ def without_heredoc_bodies(command: str) -> str:
         if shorter == text:
             break
         text = shorter
-    for match in _HEREDOC_OPEN_RE.finditer(text):
-        if shell_context(text, match.start()) in _CODE_INSIDE:
+    openers = list(_HEREDOC_OPEN_RE.finditer(text))
+    if not openers:
+        return text
+    for match, context in zip(openers, shell_contexts(text, [m.start() for m in openers])):
+        if context in _CODE_INSIDE:
             return text[:match.start()] + match.group(3) + "\n"
     return text
 
