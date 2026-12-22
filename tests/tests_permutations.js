@@ -164,8 +164,7 @@ function randomSourceState(){
     scope: oneOf(['both', 'both', 'both', 'across', 'within']), full: rng() < 0.25, view: rng() < 0.4 ? 'constellation' : 'columns', mode: 'sources'};
 }
 // The address a reader might type for it: sources in any order, one that does not exist, a chip that is only
-// part of a merged source (not a source by itself), a repeated one, and, with classic projects off, a source
-// only classic projects have. None of those belongs in the tidied address.
+// part of a merged source (not a source by itself), a repeated one. None of those belongs in the tidied address.
 function sourceAddressFor(st, messy){
   let ids = st.sources.slice();
   const parts = [];
@@ -174,7 +173,6 @@ function sourceAddressFor(st, messy){
     if (rng() < 0.15) ids.splice(int(ids.length + 1), 0, 'no_such_source');
     if (MERGED_CHIPS.length && rng() < 0.12) ids.splice(int(ids.length + 1), 0, oneOf(MERGED_CHIPS));
     if (ids.length && rng() < 0.1) ids.push(ids[0]);
-    if (!st.classic && CLASSIC_ONLY_SOURCES.length && rng() < 0.12) ids.splice(int(ids.length + 1), 0, oneOf(CLASSIC_ONLY_SOURCES));
   }
   const rows = messy ? shuffle(st.picks) : st.picks.slice();
   if (rows.length) parts.push('use=' + rows.join('.'));
@@ -182,7 +180,9 @@ function sourceAddressFor(st, messy){
   if (st.scope !== 'both') parts.push('scope=' + st.scope);
   if (st.setup) parts.push('setup=1'); else if (messy && rng() < 0.1) parts.push('setup=0');
   if (st.full) parts.push('labels=full');
-  if (st.classic) parts.push('classic=1');
+  // a source only classic projects have turns that option on, so its link may leave classic=1 out
+  const implied = messy && ids.some(id => CLASSIC_ONLY_SOURCES.includes(id)) && rng() < 0.5;
+  if (st.classic && !implied) parts.push('classic=1');
   parts.push('mode=sources');
   if (ids.length) parts.push('src=' + ids.join('.'));
   if (messy && rng() < 0.1) parts.push('zz=1');

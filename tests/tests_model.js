@@ -229,6 +229,11 @@ test('chips: every placement names a known chip, and its reach entries name card
     const same = placements.filter(x => x.col === col && x.p.chip === p.chip && x.p !== p && x.band === band);
     for (const o of same) assert.ok(o.p.view && p.view && o.p.view !== p.view, `${where}: placed twice in one band and view`);
   }
+  // the repo box reads its ✎ off the chips it names, so each item names chips that live in the repo
+  for (const item of model.columns.repo.items) {
+    assert.ok(item.chips.length && !('writes' in item), `repo box ${item.label}: names chips, no write of its own`);
+    for (const c of item.chips) assert.equal((model.chips[c] || {}).lives, 'repo', `repo box ${item.label}: ${c}`);
+  }
   for (const [id, chip] of Object.entries(model.chips)) {
     assert.ok(chip.label && chip.full, `${id}: needs label and full`);
     assert.ok(['account', 'project', 'duet', 'repo', 'local', 'cwloc'].includes(chip.lives), `${id}: lives ${chip.lives}`);

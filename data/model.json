@@ -888,14 +888,22 @@
    "items": [
     {
      "label": "CLAUDE.md",
-     "writes": true
+     "chips": [
+      "repo_claude_md"
+     ]
     },
     {
      "label": "AGENTS.md *",
-     "writes": true
+     "chips": [
+      "agents_md",
+      "agents_md_imported"
+     ]
     },
     {
-     "label": "nested CLAUDE.md"
+     "label": "nested CLAUDE.md",
+     "chips": [
+      "nested_claude_md"
+     ]
     }
    ],
    "sub": "the repo each session opens; the same files reach every session that opens it",

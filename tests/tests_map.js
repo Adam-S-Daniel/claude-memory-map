@@ -1985,7 +1985,8 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
           if (n.hit.w < 44 || n.hit.h < 44) bad.push('small: ' + n.id + ' ' + Math.round(n.hit.w) + 'x' + Math.round(n.hit.h));
           ns.forEach((m, j) => { if (j > i && ov(n.hit, m.hit)) bad.push('targets overlap: ' + n.id + ' / ' + m.id); });
         });
-        const cut = ns.filter(n => n.lines.join(' ') !== n.label && !n.lines[n.lines.length - 1].endsWith('…')).map(n => n.id);
+        const bare = x => x.replace(/ /g, '');
+        const cut = ns.filter(n => bare(n.lines.join('')) !== bare(n.label) && !n.lines[n.lines.length - 1].endsWith('…')).map(n => n.id);
         return {bad: bad.slice(0, 6), cut};
       });
       check(t.bad.length === 0, `UXC-F08b 393x852 ${tag}: every node's tap target is at least 44x44 and no two overlap`, t.bad);
@@ -2144,6 +2145,74 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     check(b.open && b.modal === null && !b.scrim && !b.inert && !b.lock, 'REV-2b widened to 1300: the panel docks and no longer blocks the page behind it', b);
     check(c.open && c.modal === 'true' && c.scrim && c.inert && c.lock, 'REV-2c narrowed again: the details are a modal sheet again', c);
     await p.close();
+  }
+  {
+    // the repo box and the chips above it say the same thing about writes, in both views
+    for (const setup of [false, true]){
+      const p = await open({width: 1440, height: 900, hash: '#use=win_cli_wsl.code_web' + (setup ? '&setup=1' : '')});
+      const r = await p.evaluate(items => {
+        const parts = document.querySelector('.rt').textContent.replace(/^[^:]*:/, '').split('·').map(x => /✎/.test(x));
+        const chips = [...document.querySelectorAll('#view-columns .chip')];
+        return items.map((it, i) => ({label: it.label, box: parts[i], chips: chips.some(c => it.chips.includes(c.dataset.chip) && c.dataset.writes === '1')}));
+      }, MODEL.columns.repo.items);
+      check(r.length === MODEL.columns.repo.items.length && r.every(x => x.box === x.chips), `REV-3 ${setup ? 'example setup' : 'as shipped'}: the repo box marks ✎ exactly where a chip on the map does`, r);
+      await p.close();
+    }
+  }
+  {
+    // the keyboard and leftovers: nothing stale after a step back, and focus never falls to the page's body
+    const p = await open({width: 1440, height: 900, hash: '#use=win_cli_wsl'});
+    const at = () => p.evaluate(() => { const a = document.activeElement; return {tag: a.tagName, pick: a.dataset.pick || '', add: a.dataset.addpick || '', target: a.dataset.target || ''}; });
+    const back = async () => { const h = await hashOf(p); await p.goBack(); await p.waitForFunction(x => location.hash !== x, {timeout: 3000}, h); };
+    const row = await p.evaluate(() => { const b = document.querySelector('#view-columns [data-addpick]'); b.click(); return b.dataset.addpick; });
+    const toast = () => p.evaluate(() => document.getElementById('toast').textContent);
+    const shown = await toast();
+    await back();
+    check(/Undo/.test(shown) && await toast() === '', 'REV-4a Back takes the "Added to your picks" note and its Undo away', shown);
+    await p.evaluate(r => document.querySelector('#view-columns [data-addpick="' + r + '"]').click(), row);
+    await p.focus('#toast-undo'); await p.keyboard.press('Enter');
+    const u = await at();
+    check(u.add === row, 'REV-4b Undo puts the keyboard on the row it took back', u);
+    await p.evaluate(() => { const c = document.querySelector('#view-columns .chip'); c.focus(); c.click(); });
+    const t = await p.evaluate(() => MM.state.open);
+    await back();
+    const b = await at();
+    check(!!t && b.target === t, 'REV-4c Back from open details puts the keyboard on what opened them', {t, b});
+    await p.evaluate(() => { Object.defineProperty(navigator, 'clipboard', {configurable: true, value: undefined}); document.getElementById('copylink').click(); });
+    const box = () => p.evaluate(() => !document.getElementById('linkbox').hidden);
+    const before = await box();
+    await p.evaluate(() => document.querySelector('[data-setup="1"]').click());
+    check(before && !(await box()), 'REV-4d a change to the map takes away the box with the old link');
+    await p.evaluate(() => { const c = document.getElementById('clearall'); c.focus(); c.click(); });
+    const c = await at();
+    check(c.pick !== '' || c.tag === 'SUMMARY', 'REV-4e Clear all puts the keyboard on the first row to pick', c);
+    await p.close();
+  }
+  {
+    // on the graph: the right button opens nothing, full labels are never cut, and the arrow keys keep their node on screen
+    const p = await open({width: 1440, height: 900, query: '?demo', hash: '#view=constellation'});
+    const spot = await p.evaluate(() => { document.getElementById('graph').scrollIntoView({block: 'start'}); MM.graph.settle(); const n = MM.graph.nodes()[0], r = document.getElementById('graph').getBoundingClientRect(); return [r.left + n.x, r.top + n.y]; });
+    await p.mouse.click(spot[0], spot[1], {button: 'right'});
+    const right = await p.evaluate(() => MM.state.open);
+    await p.mouse.click(spot[0], spot[1]);
+    const left = await p.evaluate(() => MM.state.open);
+    check(!right && !!left, 'REV-5a a right click on the graph opens no details; a click does', {right, left});
+    await p.close();
+    for (const size of [{width: 1440, height: 900}, {width: 393, height: 852}]){
+      const q = await open({...size, reduce: true, query: '?demo=setup', hash: '#view=constellation&labels=full'});
+      const cut = await q.evaluate(() => { MM.graph.settle(); return MM.graph.nodes().filter(n => n.lines.join('').replace(/ /g, '') !== n.label.replace(/ /g, '')).map(n => n.id); });
+      check(cut.length === 0, `REV-5b ${size.width}: with full labels on, no label in the graph is cut`, cut.slice(0, 5));
+      await q.focus('#graph');
+      const off = [];
+      for (const key of ['End', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'Home', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown']){
+        await q.keyboard.press(key);
+        const s = await q.evaluate(() => { const id = MM.graph.focused(), n = MM.graph.nodes().find(x => x.id === id), top = document.getElementById('graph').getBoundingClientRect().top;
+          return {id, y: Math.round(top + n.y), h: innerHeight}; });
+        if (s.y < 0 || s.y > s.h) off.push(key + ' ' + s.id + ' ' + s.y);
+      }
+      check(off.length === 0, `REV-5c ${size.width}: moving through the graph with the keyboard keeps the focused node on screen`, off);
+      await q.close();
+    }
   }
   // ===== REV end =====
 

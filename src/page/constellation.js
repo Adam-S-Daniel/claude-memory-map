@@ -99,8 +99,18 @@
   }
   // wrap to at most `max` lines; a cut line ends in an ellipsis
   function wrap(text, width, max) {
-    const words = text.split(' '), lines = [];
+    const lines = [];
     let cur = '';
+    // with no limit nothing is cut, so a word wider than the line (a long path) goes on in the next one
+    const words = text.split(' ').flatMap(w => {
+      const parts = [];
+      while (max === Infinity && w.length > 1 && g.measureText(w).width > width) {
+        let n = w.length - 1;
+        while (n > 1 && g.measureText(w.slice(0, n)).width > width) n--;
+        parts.push(w.slice(0, n)); w = w.slice(n);
+      }
+      return parts.concat(w);
+    });
     words.forEach(w => {
       const t = cur ? cur + ' ' + w : w;
       if (g.measureText(t).width > width && cur) { lines.push(cur); cur = w; } else cur = t;
@@ -120,7 +130,7 @@
   // a phone's layout: sessions left, boxes right, lines only in the gap between the two columns of dots
   function layoutSides() {
     const Z = sizes(), {pad, gap, lh} = Z, inner = 8, capLh = Z.fs + 2, rMax = 4.5 + 6 * 0.95;
-    const lw = Math.floor((W - 2 * pad) * 0.38), rw = Math.floor((W - 2 * pad) * 0.46), maxLines = S.full ? 6 : 4;
+    const lw = Math.floor((W - 2 * pad) * 0.38), rw = Math.floor((W - 2 * pad) * 0.46), maxLines = S.full ? Infinity : 4; // full labels are never cut
     const lane = M.lane, n = lane.length;
     g.font = FONT(11, true);
     M.laneCap = n ? wrap(M.words.lane || LANE_WORDS, lw - 2 * inner, 4) : [];
@@ -182,7 +192,7 @@
     if (M.sides) { layoutSides(); return; }
     M.laneCap = [M.words.lane || LANE_WORDS];
     const Z = sizes(), {pad, gap, lh} = Z, inner = 10, capLh = Z.fs + 2;
-    const maxLines = S.full ? 4 : 3;
+    const maxLines = S.full ? Infinity : 3;
     // the lane: one slot per session, wrapping to more rows when the canvas is narrow
     const lane = M.lane, n = lane.length;
     const cols = Math.max(1, Math.min(n, Math.floor((W - 2 * pad) / Z.slot)));
@@ -491,6 +501,7 @@
   let gesture = null;
   const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   cv.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return; // only the main button picks or drags
     pointers.set(e.pointerId, pos(e));
     if (pointers.size === 1) gesture = {type: 'tap', start: pos(e), view: {...view}};
     else if (pointers.size === 2) {
@@ -563,12 +574,19 @@
     });
     if (best) setFocus(best);
   }
+  // move the page until the focused node's box is on screen, clear of the summary that sticks to the top on a phone
+  function reveal(n) {
+    const b = rectToScreen(n.box), top = cv.getBoundingClientRect().top + b.y, bottom = top + b.h, bar = $('#sync').getBoundingClientRect();
+    const min = (bar.height && bar.top <= 1 && bar.bottom > 0 ? bar.bottom : 0) + 8, max = window.innerHeight - 8;
+    if (top < min) window.scrollBy(0, top - min); else if (bottom > max) window.scrollBy(0, Math.min(bottom - max, top - min));
+  }
   function setFocus(n) {
     focusId = n.id;
     // keep the focused node on screen when zoomed in
     const [x, y] = toScreen(n.x, n.y);
     if (x < 30 || x > W - 30 || y < 30 || y > H - 30) { view.x += W / 2 - x; view.y += H / 2 - y; clampView(); }
     draw();
+    if (cv.matches(':focus-visible')) reveal(n); // a mouse or a finger is already on what it pressed
     const links = M.links.filter(l => l.a === n.id || l.b === n.id).length;
     $('#graph-live').textContent = n.live + '. ' + links + (links === 1 ? ' link' : ' links') + '. Press Enter for details.';
   }
@@ -696,6 +714,7 @@
       if (!$('#view-constellation').hidden && $('#graph-wrap').offsetParent) { resize(); reserve(); draw(); }
     },
     // for tests and the screenshot harness: node positions and label boxes in CSS pixels relative to the canvas
+    focused: () => focusId,
     nodes() {
       return [...M.nodes.values()].map(n => {
         const [x, y] = toScreen(n.x, n.y), b = labelBox(n);

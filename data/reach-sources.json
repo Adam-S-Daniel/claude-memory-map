@@ -86,6 +86,9 @@
       ],
       "agents_md": [
         "repo_instructions_opened"
+      ],
+      "user_claude_md": [
+        "fleet_guidance"
       ]
     }
   }

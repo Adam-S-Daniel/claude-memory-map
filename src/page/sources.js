@@ -71,6 +71,8 @@
     const reached = new Set(links.map(l => l.card));
     // kinds of session the Show filter alone keeps out of sight: listed neither as reached nor as not shown reached
     const filtered = new Set(scoped.map(l => l.card).filter(c => !reached.has(c)));
+    // and those the map shows it reaching only on the other side of the setup switch: the map has evidence for them
+    const across = new Set(mine.filter(l => l.where === 'other').map(l => l.card).filter(c => !reached.has(c) && !filtered.has(c)));
     const places = HOMES.filter(h => links.some(l => l.home === h)).map(h => {
       const ls = links.filter(l => l.home === h);
       return Object.assign({home: h, links: ls, cards: cards.filter(c => ls.some(l => l.card === c.card.id))}, storesAt(ls));
@@ -79,8 +81,9 @@
     // the places are separate stores only when the model names a shared store at every place and no two places name the same
     const separate = places.length > 1 && places.every(pl => pl.stores.length > 0)
       && new Set(places.map(pl => pl.stores.slice().sort().join(' '))).size === places.length;
-    return {source: s, mine, links, scoped, reached, filtered, places, kept, separate,
-      unreached: cards.filter(c => !reached.has(c.card.id) && !filtered.has(c.card.id)),
+    return {source: s, mine, links, scoped, reached, filtered, across, places, kept, separate,
+      elsewhere: cards.filter(c => across.has(c.card.id)),
+      unreached: cards.filter(c => !reached.has(c.card.id) && !filtered.has(c.card.id) && !across.has(c.card.id)),
       otherView: !links.length && !scoped.length && mine.length > 0, scopeOnly: !links.length && scoped.length > 0};
   }
   // everything one render needs, computed from the reach data each time
@@ -212,6 +215,8 @@
       const named = (p.get('src') || '').split('.');
       return {mode: p.get('mode') === 'sources' ? 'sources' : 'sessions', src: inOrder(id => named.includes(id))};
     },
+    // a link to a source that only the classic option offers turns that option on, as a link to a classic row does
+    classic: v => v.src.some(id => !SRC[id].chips.some(c => probe({classic: false}, () => MM.chipOffered(c)))),
     snapshot: () => ({mode: S.mode, src: inOrder(id => S.sources.has(id))}),
     apply(v) {
       afterApply = {initial: !applied++, pickerWas: S.pickerOpen};
@@ -329,14 +334,15 @@
       + esc((h.sub ? h.sub + ' · ' : '') + (multi ? 'this one reaches ' : 'reaches ') + kinds(pl.cards.length)) + '</span></h4>'
       + store + '<div class="rcols">' + body + '</div></section>';
   }
+  function cardListHTML(cs, attr) {
+    return '<ul class="rnonelist">' + sections(cs).map(sec => '<li data-col="' + sec.id + '"><span class="colname">' + esc(sec.name) + ':</span> '
+      + sec.cards.map(c => '<span ' + attr + '="' + c.card.id + '">' + GL(esc(nameOf(c.card))) + '</span>').join(', ') + '</li>').join('') + '</ul>';
+  }
+  // the kinds of session the map shows this source reaching only on the other side of the setup switch
+  const elsewhereWords = () => 'Shown only in “' + VIEW_NAME[S.setup ? 0 : 1] + '”';
   function noneHTML(r, attr) {
-    if (!r.unreached.length) return '<p class="none">' + (r.filtered.size ? 'Every other kind of session on this map is shown reached.' : 'Every kind of session on this map is shown reached.') + '</p>';
-    let h = '<ul class="rnonelist">';
-    sections(r.unreached).forEach(sec => {
-      h += '<li data-col="' + sec.id + '"><span class="colname">' + esc(sec.name) + ':</span> '
-        + sec.cards.map(c => '<span ' + attr + '="' + c.card.id + '">' + GL(esc(nameOf(c.card))) + '</span>').join(', ') + '</li>';
-    });
-    return h + '</ul><p class="absence">' + esc(SM.absence) + '</p>';
+    if (!r.unreached.length) return '<p class="none">' + (r.filtered.size || r.across.size ? 'Every other kind of session on this map is shown reached.' : 'Every kind of session on this map is shown reached.') + '</p>';
+    return cardListHTML(r.unreached, attr) + '<p class="absence">' + esc(SM.absence) + '</p>';
   }
   // what the Show filter keeps out of sight for one source, with the way to lift it
   function scopeNote(r) {
@@ -367,7 +373,9 @@
       if (r.separate) body += '<p class="rnote" data-separate>' + esc(SM.perPlace) + '</p>';
       if (!r.kept.stores.length) body += '<p class="rnote" data-notshared>' + esc(SM.notShared) + '</p>';
       body += '<div class="rgrid"><div class="rreach"><h4 class="rlabel">Reaches</h4>' + r.places.map(pl => placeHTML(pl, r)).join('') + '</div>'
-        + '<div class="rnone"><h4 class="rlabel">Nothing on this map shows it reaching</h4>' + noneHTML(r, 'data-card') + '</div></div>'
+        + '<div class="rnone">' + (r.elsewhere.length ? '<div class="relse"><h4 class="rlabel">' + esc(elsewhereWords()) + '</h4>'
+          + cardListHTML(r.elsewhere, 'data-else-card') + '<p>' + viewOffer() + '</p></div>' : '')
+        + '<h4 class="rlabel">Nothing on this map shows it reaching</h4>' + noneHTML(r, 'data-card') + '</div></div>'
         + '<p class="rmore"><button type="button" class="clink" data-target="source|' + s.id + '" aria-haspopup="dialog">The evidence for every link</button></p>';
     }
     body += relatedHTML(s, M);
@@ -489,7 +497,7 @@
   function chipBtn(col, {p, ls}, i, M, band) {
     const c = D.chips[p.chip], kind = kindOf(ls), writes = ls.some(l => l.writes), target = 'chip|' + col.id + '|' + p.chip;
     const reached = new Set(ls.map(l => l.card)).size, of = M.cards.filter(x => x.col === col).length, src = SRC_OF[p.chip];
-    const aria = c.label + ' (' + col.title + ' ' + col.subs[0] + ', ' + bandWord(band) + '): ' + KIND_WORDS[kind]
+    const aria = (S.full ? c.full : c.label) + ' (' + col.title + ' ' + col.subs[0] + ', ' + bandWord(band) + '): ' + KIND_WORDS[kind]
       + (writes ? '; a session also writes it' : '; no write seen or documented')
       + (src.chips.length > 1 ? '; part of ' + src.label : '') + '; reaches ' + reached + ' of ' + of + ' kinds of session in this column';
     return '<button type="button" class="chip ' + kind + '" style="--i:' + i + '" data-target="' + esc(target) + '" data-col="' + col.id + '" data-chip="' + p.chip
@@ -670,6 +678,8 @@
       + (r.separate ? '<p class="caveat" data-separate>' + esc(SM.perPlace) + '</p>' : '')
       + (!r.kept.stores.length ? '<p class="caveat" data-notshared>' + esc(SM.notShared) + '</p>' : '') + '</dd>'
       + '<dt>Reaches</dt><dd><p>' + r.reached.size + ' of ' + M.total + ' kinds of session on this map' + esc(backed(r.links, r.reached.size)) + '.</p>' + ev + '</dd>'
+      + (r.elsewhere.length ? '<dt>Other view</dt><dd class="relse"><p>' + esc(elsewhereWords()) + ':</p>' + cardListHTML(r.elsewhere, 'data-else-card')
+        + '<p>' + viewOffer() + '</p></dd>' : '')
       + '<dt>Not shown</dt><dd><p>Nothing on this map shows it reaching:</p>' + noneHTML(r, 'data-none-card') + '</dd>'
       + docsHTML(s.chips, ev) + '</dl>';
     return h + footHTML(r.links.map(l => l.chip));
@@ -717,6 +727,8 @@
       + '" data-target="node|' + esc(l.node) + '">' + storeTitle(l) + '</button>')).join('')).join('');
     // a kind of session the Show filter alone keeps a picked source from is not said to be unreached
     const hidden = M.per.filter(r => r.filtered.has(cardId)).length;
+    // nor is one the map shows it reaching on the other side of the setup switch
+    const across = M.per.filter(r => r.across.has(cardId));
     const bridge = pickBridge(col, card);
     const own = (card.observed ? '<p>Seen in real sessions of this kind: ' + card.observed.map(x => '<code>' + esc(x) + '</code>').join(', ') + '.</p>' : '')
       + (card.quote || []).map(MM.quoteHTML).join('')
@@ -724,6 +736,8 @@
       + (card.caveat ? '<p class="caveat"><b>Caveat.</b> ' + esc(card.caveat) + '</p>' : '');
     const none = hidden ? '<p class="notpicked" data-scope-hidden="' + hidden + '">“' + esc(showName()) + '” hides what the map shows reaching this kind of session from '
       + (M.picked.length === 1 ? 'the source you picked' : plural(hidden, 'source', 'sources') + ' you picked') + '. ' + scopeOffer() + '</p>'
+      : across.length ? '<p class="notpicked" data-other-view="' + across.length + '">' + esc(elsewhereWords() + ': ' + across.map(r => r.source.label).join(', ')) + '. '
+        + viewOffer() + '</p>'
       : '<p class="notpicked">Nothing on this map shows the ' + (M.picked.length === 1 ? 'source' : 'sources')
         + ' you picked reaching this kind of session.</p><p class="caveat">' + esc(SM.absence) + '</p>';
     return head(GL(esc(card.full)), '<span class="sw t-' + col.tint + '" aria-hidden="true"></span>' + esc(col.title + ' ' + col.subs.join(' · ')))
