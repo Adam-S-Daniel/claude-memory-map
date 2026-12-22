@@ -610,9 +610,9 @@ const MM = (window.MM = {});
   function focusOpener(opener, target) {
     const key = (opener && opener.dataset && opener.dataset.target) || target;
     const el = opener && opener !== document.body && document.contains(opener) ? opener
-      : key && document.querySelector('[data-target="' + CSS.escape(key) + '"]:not(#dossier *)');
+      : key && document.querySelector('[data-target="' + CSS.escape(key) + '"]:not(#dossier *, .sr-only *)');
     if (el) el.focus({preventScroll: true});
-    else if (target) $('#main').focus({preventScroll: true});
+    else if (target) $($('#graph').getClientRects().length ? '#graph' : '#main').focus({preventScroll: true});
   }
   // Opening details is a history step, so Back closes them; moving from one to another replaces that step.
   function openDossier(target, opener) {

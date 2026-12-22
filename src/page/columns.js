@@ -62,8 +62,8 @@
   }
   function repoHTML() {
     const r = D.columns.repo;
-    // the ✎ is read off the chips on the map as it is set, so the box and the chips above it never disagree
-    const placed = MM.COLS.filter(c => r.columns.includes(c.id)).flatMap(c => MM.placements(c));
+    // the ✎ is read off the chips the columns on show carry, so the box and the chips above it never disagree
+    const placed = MM.activeCols().filter(c => r.columns.includes(c.id)).flatMap(c => MM.placements(c));
     const writes = x => placed.some(({p}) => x.chips.includes(p.chip) && p.reach.some(e => MM.reachOffered(e) && MM.reachWrites(p, e)));
     return '<div class="rt">' + esc(r.title) + ': ' + r.items.map(x => esc(x.label) + (writes(x) ? ' <span class="g" aria-hidden="true">✎</span>' : '')).join(' · ')
       + '</div><div class="rs">' + esc(r.sub) + '</div>';

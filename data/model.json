@@ -4024,7 +4024,7 @@
   },
   "session_context": {
    "label": "session context",
-   "full": "session context: a block a project hands each session in the cloud at start; the project conversation also works from recent messages and recent threads",
+   "full": "session context: a block each cloud session of a project or of Duet is handed at start; the project conversation also works from recent messages and recent threads",
    "lives": "project",
    "scope": "within",
    "quotes": [

@@ -429,7 +429,8 @@ const T0 = Date.now();
   // chips, the graph and its list, the controls and the address.
   // Whether the list of sources is folded is the reader's own doing and not in the address: a link opens on
   // the result with the list folded, so that one field is left out of the comparison.
-  const sourceSnapshot = async page => JSON.stringify({snap: Object.assign(await page.evaluate(RH.snapPage), {picker: null}),
+  // live is what the graph last announced to a screen reader: it follows where the keyboard has been, not the address
+  const sourceSnapshot = async page => JSON.stringify({snap: Object.assign(await page.evaluate(RH.snapPage), {picker: null, live: null}),
     details: await page.evaluate(() => { const d = document.getElementById('dossier'); return d && !d.hidden ? d.innerText : null; })});
   async function runSourceState(ctx, st, messy){
     const want = RH.want(st);

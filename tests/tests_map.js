@@ -2148,14 +2148,14 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
   }
   {
     // the repo box and the chips above it say the same thing about writes, in both views
-    for (const setup of [false, true]){
-      const p = await open({width: 1440, height: 900, hash: '#use=win_cli_wsl.code_web' + (setup ? '&setup=1' : '')});
+    for (const [use, setup] of [['win_cli_wsl.code_web', false], ['win_cli_wsl.code_web', true], ['mac_cli', false], ['mac_cli', true]]){
+      const p = await open({width: 1440, height: 900, hash: '#use=' + use + (setup ? '&setup=1' : '')});
       const r = await p.evaluate(items => {
         const parts = document.querySelector('.rt').textContent.replace(/^[^:]*:/, '').split('·').map(x => /✎/.test(x));
         const chips = [...document.querySelectorAll('#view-columns .chip')];
         return items.map((it, i) => ({label: it.label, box: parts[i], chips: chips.some(c => it.chips.includes(c.dataset.chip) && c.dataset.writes === '1')}));
       }, MODEL.columns.repo.items);
-      check(r.length === MODEL.columns.repo.items.length && r.every(x => x.box === x.chips), `REV-3 ${setup ? 'example setup' : 'as shipped'}: the repo box marks ✎ exactly where a chip on the map does`, r);
+      check(r.length === MODEL.columns.repo.items.length && r.every(x => x.box === x.chips), `REV-3 ${use} ${setup ? 'example setup' : 'as shipped'}: the repo box marks ✎ exactly where a chip on the map does`, r);
       await p.close();
     }
   }
@@ -2186,6 +2186,16 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     await p.evaluate(() => { const c = document.getElementById('clearall'); c.focus(); c.click(); });
     const c = await at();
     check(c.pick !== '' || c.tag === 'SUMMARY', 'REV-4e Clear all puts the keyboard on the first row to pick', c);
+    await p.close();
+  }
+  {
+    // in the graph view, Back after following a link inside the details returns to the graph, not to the screen-reader list
+    const p = await open({width: 1440, height: 900, hash: '#use=ch_standalone&view=constellation'});
+    await p.focus('#graph'); await p.keyboard.press('Enter');
+    await p.evaluate(() => { const b = document.querySelector('#dossier-body [data-target]'); b.focus(); b.click(); });
+    await p.goBack(); await p.waitForFunction(() => document.getElementById('dossier').hidden, {timeout: 3000});
+    const id = await p.evaluate(() => document.activeElement.id);
+    check(id === 'graph', 'REV-4f Back from details opened inside other details returns the keyboard to the graph', id);
     await p.close();
   }
   {
