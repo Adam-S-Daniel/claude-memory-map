@@ -230,6 +230,8 @@ module.exports = function makeOracle(MODEL, REACH) {
       const hidden = mine.filter(l => l.thisSide && !l.shown); // only the Show filter keeps these off the map
       const reached = uniq(links.map(l => l.card));
       const filtered = uniq(hidden.map(l => l.card)).filter(c => !reached.includes(c));
+      // reached only on the other side of the setup switch: the map has evidence for them
+      const elsewhere = uniq(mine.filter(l => !l.thisSide).map(l => l.card)).filter(c => !reached.includes(c) && !filtered.includes(c));
       const places = homes.filter(h => links.some(l => l.home === h)).map(h => {
         const ls = links.filter(l => l.home === h);
         return {home: h, cards: cards.filter(c => ls.some(l => l.card === c.id)).map(c => c.id),
@@ -238,7 +240,8 @@ module.exports = function makeOracle(MODEL, REACH) {
       return {id: s.id, label: s.label, full: s.full, chips: s.chips, links, hidden, reached, filtered,
         // of the kinds of session it reaches, those some link of it was seen reaching in a real session
         seen: uniq(links.filter(l => l.ev === 'observed').map(l => l.card)).length,
-        unreached: cards.filter(c => !reached.includes(c.id) && !filtered.includes(c.id)).map(c => c.id),
+        elsewhere: cards.map(c => c.id).filter(c => elsewhere.includes(c)),
+        unreached: cards.map(c => c.id).filter(c => !reached.includes(c) && !filtered.includes(c) && !elsewhere.includes(c)),
         places,
         // some of its edges end in a shared store; and each of its places is a store of its own: the model
         // names a shared store at every one, and no two places name the same

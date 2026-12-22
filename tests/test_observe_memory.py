@@ -108,9 +108,9 @@ class TranscriptScan(unittest.TestCase):
 
     def test_injected_blocks_count_only_in_user_text(self) -> None:
         user = {"type": "user", "message": {"content": [{"type": "text", "text":
-                "<project-memory nonce=\"0a1b2c\">x</project-memory> <wake reason=\"mention\">"}]}}
+                "<project-memory nonce=\"0a1b2c3d4e5f6a7b\">x</project-memory> <wake reason=\"mention\">"}]}}
         echoed = {"type": "user", "message": {"content": [
-            {"type": "tool_result", "content": "<session-context nonce=\"0a1b2c\">not injected</session-context>"}]}}
+            {"type": "tool_result", "content": "<session-context nonce=\"0a1b2c3d4e5f6a7b\">not injected</session-context>"}]}}
         rec = self.scan(transcript_rows(extra=[user, echoed]))
         self.assertEqual(rec["stores"]["project_memory_block"], ["loaded"])
         self.assertNotIn("session_context", rec["stores"])
@@ -123,8 +123,41 @@ class TranscriptScan(unittest.TestCase):
         rec = self.scan(transcript_rows(extra=[said]))
         self.assertEqual(rec["stores"], {})
         self.assertEqual(rec["flags"], [])
-        real = {"type": "user", "message": {"content": "<coordinator-context nonce=\"ff00\" untrusted=\"true\">x"}}
+        real = {"type": "user", "message": {"content": "<coordinator-context nonce=\"ff00aa11\" untrusted=\"true\">x"}}
         self.assertEqual(self.scan(transcript_rows(extra=[real]))["stores"], {"project_instructions_block": ["loaded"]})
+
+    def test_a_block_with_a_placeholder_for_its_nonce_is_a_quotation(self) -> None:
+        # Writing about a block's shape names the attribute too; the harness's own value is a long hex string.
+        for value in ("…", "...", "X", "", "'", "NONCE", "ff"):
+            said = {"type": "user", "message": {"content": f"blocks look like `<project-memory nonce=\"{value}\">`"}}
+            self.assertEqual(self.scan(transcript_rows(extra=[said]))["stores"], {}, value)
+
+    def test_a_compaction_summary_is_not_evidence(self) -> None:
+        # The summary is the model's own account of the session, kept as a user record. Whatever it
+        # quotes (a block with a real nonce, an envelope) was not handed to the session there.
+        quoted = ("This session is being continued from a previous conversation that ran out of context.\n"
+                  "<project-memory nonce=\"0123456789abcdef0123456789abcdef\">notes</project-memory>\n"
+                  "<wake reason=\"mention\"> <relay from=\"coordinator\"> <cross-session-message from=\"x\"> "
+                  "<routine-fire-payload> <system-note>")
+        for content in (quoted, [{"type": "text", "text": quoted}]):
+            summary = {"type": "user", "isCompactSummary": True, "message": {"content": content}}
+            rec = self.scan(transcript_rows(extra=[summary]))
+            self.assertEqual((rec["stores"], rec["flags"]), ({}, ["compaction"]))
+        # the same blocks in an ordinary user turn are counted
+        turn = {"type": "user", "message": {"content": quoted.split("\n", 1)[1]}}
+        rec = self.scan(transcript_rows(extra=[turn]))
+        self.assertEqual(rec["stores"], {"project_memory_block": ["loaded"]})
+        self.assertIn("routine_fire_payload", rec["flags"])
+
+    def test_a_compaction_summary_is_not_the_first_prompt(self) -> None:
+        # A session carried on in a new file opens with its summary; the prompt is the message after it.
+        summary = {"type": "user", "isCompactSummary": True, "entrypoint": "sdk-cli", "message": {"content":
+                   "This session is being continued from a previous conversation that ran out of context."}}
+        envelope = {"type": "user", "message": {"content":
+                    '<wake reason="mention" current-time="2026-03-01T02:00:00Z">\n  <message>Go.</message>\n</wake>'}}
+        self.assertEqual(self.scan([summary, envelope])["surface"], "project-session-on-device")
+        plain = {"type": "user", "message": {"content": "an ordinary prompt"}}
+        self.assertEqual(self.scan([summary, plain, envelope])["surface"], "entrypoint:sdk-cli")
 
     def test_hooks_skills_compaction_and_remote_control(self) -> None:
         rec = self.scan(transcript_rows(extra=[
@@ -246,7 +279,7 @@ class CloudRules(unittest.TestCase):
             path = os.path.join(tmp, "events", "cse_01", "cse_01EXAMPLE.jsonl.gz")
             write_jsonl(path, [
                 {"k": "u", "ts": "2026-12-01T12:00:00Z", "human": False, "origin": "peer", "text":
-                 "<project-instructions nonce=\"0a\">x</project-instructions><session-context nonce=\"0b\">y</session-context>"},
+                 "<project-instructions nonce=\"0a0a0a0a0a0a0a0a\">x</project-instructions><session-context nonce=\"0b0b0b0b0b0b0b0b\">y</session-context>"},
                 {"k": "h", "ts": "2026-12-01T12:00:01Z", "type": "hook_success", "event": "SessionStart", "name": "SessionStart:startup", "out": "installed ~/.claude/CLAUDE.md"},
                 {"k": "t", "ts": "2026-12-01T12:00:02Z", "id": "t1", "name": "mcp__hearthbot__read_memory", "inp": {}},
                 {"k": "t", "ts": "2026-12-01T12:00:03Z", "id": "t2", "name": "Write", "inp": {"file_path": "/mnt/project-files/notes/log.md"}},
@@ -1028,6 +1061,19 @@ class StrictMatching(unittest.TestCase):
             rec = om.scan_cloud_events((path, None))[0].as_dict(timezone.utc)
         self.assertEqual(rec["stores"], {"sandbox_team_memory": ["read", "wrote"]})
 
+    def test_the_compact_extract_skips_a_compaction_summary(self) -> None:
+        # The extract keeps a summary as a user event with no mark; its opening sentence tells it.
+        summary = ("This session is being continued from a previous conversation that ran out of context. "
+                   "<project-memory nonce=\"0123456789abcdef0123456789abcdef\">notes</project-memory> <routine-fire-payload>")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "events", "cse_01EXAMPLE.jsonl")
+            write_jsonl(path, [{"k": "u", "text": summary}])
+            rec = om.scan_cloud_events((path, None))[0].as_dict(timezone.utc)
+            self.assertEqual((rec["stores"], rec["flags"]), ({}, []))
+            write_jsonl(path, [{"k": "u", "text": summary.split(". ", 1)[1]}])
+            rec = om.scan_cloud_events((path, None))[0].as_dict(timezone.utc)
+        self.assertEqual((rec["stores"], rec["flags"]), ({"project_memory_block": ["loaded"]}, ["routine_fire_payload"]))
+
     def test_the_compact_extract_keeps_a_subagent_s_calls_apart(self) -> None:
         meta = {"tags": ["hearth-thread"], "origin_kind": "claude-in-hearth", "environment_kind": "anthropic_cloud"}
         with tempfile.TemporaryDirectory() as tmp:
@@ -1213,7 +1259,7 @@ class RecordedPrompts(unittest.TestCase):
 
     def test_recalled_memories_are_filed_by_the_store_their_path_names(self) -> None:
         memories = [
-            {"path": "/channel_private/notes.md", "content": "<project-memory nonce=\"0a\">x</project-memory>"},
+            {"path": "/channel_private/notes.md", "content": "<project-memory nonce=\"0a0a0a0a0a0a0a0a\">x</project-memory>"},
             {"path": "/account/profile.md", "content": "x"},
             {"path": "/home/example/.claude/projects/-home-example-repo/memory/a.md", "content": "x"},
             {"path": "/somewhere/else.md", "content": "x"},

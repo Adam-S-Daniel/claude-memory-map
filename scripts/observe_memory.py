@@ -89,7 +89,10 @@ What counts, and what does not:
   (not a warning shown to the user), a
   recorded system prompt (``prompt_snapshot``) that holds a whole element with
   a body, a context section, a recalled memory, or a block in a user turn that
-  carries the harness's nonce. A tag without its nonce is a quotation.
+  carries the harness's nonce. A tag without its nonce, or with a placeholder
+  where the nonce goes, is a quotation. A compaction summary is the model's
+  own account of the session kept as a user record: nothing it quotes counts,
+  and it is not the session's first prompt.
 * **read** and **wrote** come from what a tool call targets (a file path, a
   path a shell command's reader or writer takes or redirects, a memory tool's
   own path argument), never from text a call carries. A call whose result
@@ -160,9 +163,10 @@ CLOUD_TAG_FLAGS = {
 SAFE_TOKEN = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
 
 # Blocks the harness wraps injected context in. Each opens with the tag name and
-# a nonce attribute; a tag name alone (a session that only writes about these
-# blocks) is not one. Matched only in user-role text and in system prompts,
-# never in tool results or assistant output.
+# a nonce attribute whose value is a long hex string; a tag name alone, or one
+# with a placeholder for the value (a session that only writes about these
+# blocks), is not one. Matched only in user-role text and in system prompts,
+# never in tool results, assistant output or a compaction summary.
 TEXT_STORES = (
     ("project-instructions", "project_instructions_block"),
     ("project_instructions", "project_instructions_block"),
@@ -172,7 +176,10 @@ TEXT_STORES = (
     ("session-context", "session_context"),
     ("untrusted-uploads", "project_uploads_block"),
 )
-_TEXT_STORE_RE = re.compile(r"<(" + "|".join(re.escape(tag) for tag, _ in TEXT_STORES) + r') nonce="')
+_TEXT_STORE_RE = re.compile(r"<(" + "|".join(re.escape(tag) for tag, _ in TEXT_STORES) + r') nonce="[0-9a-f]{8,}"')
+# How a compaction summary opens. The transcript marks the record
+# (``isCompactSummary``); an extract that keeps only the text does not.
+COMPACTION_SUMMARY_START = "This session is being continued from a previous conversation"
 _TEXT_STORE_OF = dict(TEXT_STORES)
 TEXT_FLAGS = (
     ('<wake reason="', "project_wake_envelope"),
@@ -1060,6 +1067,8 @@ def flag_clone_outside_start(rec: Record, command: object) -> None:
 def scan_user_text(rec: Record, text: object) -> None:
     if not isinstance(text, str) or "<" not in text:
         return
+    if text.lstrip().startswith(COMPACTION_SUMMARY_START):
+        return  # the model's summary of the session: what it quotes was not handed over here
     for tag in set(_TEXT_STORE_RE.findall(text)):
         rec.add(_TEXT_STORE_OF[tag], "loaded")
     for needle, flag in TEXT_FLAGS:
@@ -1352,7 +1361,10 @@ def _apply_transcript_line(rec: Record, obj: object) -> None:
             rec.add("memory_saved_notice", "wrote")
     elif kind == "user":
         if obj.get("isCompactSummary"):
+            # The model's own account of the session so far. It quotes blocks and envelopes
+            # the session was handed earlier, or only wrote about; none of it is evidence.
             rec.flags.add("compaction")
+            return
         content = (obj.get("message") or {}).get("content") if isinstance(obj.get("message"), dict) else None
         if rec.first_prompt is None and not obj.get("isMeta") and not obj.get("isSidechain"):
             prompt = first_text(content)

@@ -76,7 +76,7 @@ function snapPage(){
     id: el.dataset.source, reached: el.dataset.reached, total: el.dataset.total, hidden: el.dataset.hidden,
     name: T(el.querySelector('.rname')), num: T(el.querySelector('.rnum')), tag: T(el.querySelector('summary .scopetag')),
     full: T(el.querySelector('.rfull')), parts: el.querySelectorAll('.rfull.parts > li').length, text: T(el.querySelector('.rbody')),
-    offer: D(el.querySelector('[data-src-view]'), 'srcView') || null,
+    offer: D(el.querySelector('.rbody > .rnote [data-src-view]'), 'srcView') || null,
     scopeHidden: D(el.querySelector('.rbody > [data-scope-hidden]'), 'scopeHidden') || null,
     scopeReset: !!el.querySelector('.rbody > [data-scope-hidden] [data-scope-reset]'),
     separate: !!el.querySelector('.rbody > [data-separate]'), notShared: !!el.querySelector('.rbody > [data-notshared]'),
@@ -88,6 +88,8 @@ function snapPage(){
           ev: x.dataset.ev, writes: x.dataset.writes, wk: x.dataset.wk, chip: x.dataset.chip, text: T(x), words: T(x.querySelector('.modes')), chipText: T(x.querySelector('.chip'))}))}))})),
     none: A('.rnone [data-card]', el).map(x => ({id: x.dataset.card, name: T(x)})),
     noneText: T(el.querySelector('.rnone')),
+    elsewhere: A('.relse [data-else-card]', el).map(x => ({id: x.dataset.elseCard, name: T(x)})), elseText: T(el.querySelector('.relse')),
+    elseOffer: D(el.querySelector('.relse [data-src-view]'), 'srcView') || null,
     related: A('.rbody > [data-related]', el).map(x => ({id: x.dataset.related, text: T(x), add: D(x.querySelector('button[data-src-add]'), 'srcAdd') || null,
       addText: T(x.querySelector('button[data-src-add]')), full: T(x.querySelector('.relfull'))})),
   }));
@@ -187,7 +189,7 @@ function diffState(st, snap){
     same(/one project or repo/.test(ss.tag), es.scopes.includes('within'), w + ' tag: stays within');
     same(ss.offer, es.other ? (setup ? '0' : '1') : null, w + ' offer to switch the setup view');
     if (es.other || es.scopeOnly){
-      same(ss.places.length + ss.none.length, 0, w + ' shows no lists while the map as set has nothing of it');
+      same(ss.places.length + ss.none.length + ss.elsewhere.length, 0, w + ' shows no lists while the map as set has nothing of it');
       if (es.other) has(ss.text, norm(setup ? SM.stockOnly : SM.setupOnly), w + ' other-view sentence');
       if (es.scopeOnly){ same(ss.scopeHidden, es.hidden.length, w + ' count of links the Show filter hides'); same(ss.scopeReset, true, w + ' offer to show everything'); }
       return;
@@ -226,6 +228,10 @@ function diffState(st, snap){
     });
     // "nothing on this map shows it reaching": the offered cards no link of this source reaches, less those only the Show filter hides
     eq(ss.none.map(x => x.id), es.unreached, w + ' nothing-shows-it-reaching list');
+    // a session the map shows it reaching on the other side of the setup switch is listed as that, with the way there
+    eq(ss.elsewhere.map(x => x.id), es.elsewhere, w + ' other-view list');
+    ss.elsewhere.forEach(x => { if (CARD[x.id]) has(x.name, cardName(x.id), w + ' other-view name ' + x.id); });
+    if (es.elsewhere.length){ has(ss.elseText, 'Shown only in “' + (setup ? 'Claude as shipped' : 'With an example setup') + '”', w + ' other-view wording'); same(ss.elseOffer, setup ? '0' : '1', w + ' other-view offer'); }
     ss.none.forEach(x => { if (CARD[x.id]) has(x.name, cardName(x.id), w + ' unreached name ' + x.id); });
     if (es.unreached.length){ has(norm(ss.noneText).toLowerCase(), 'nothing on this map shows it reaching', w + ' absence wording'); has(ss.noneText, norm(SM.absence), w + ' absence caveat'); }
     if (/does not reach|doesn.t reach|never reaches|not reached by/i.test(ss.text || '')) bad.push(w + ': states an absence as fact');
@@ -264,7 +270,7 @@ function diffState(st, snap){
       // a chip that is one part of a source names the source; a chip that is the whole source needs no second name
       const owner = SRC[c.source];
       same(c.aria.includes('; part of ' + (owner ? owner.label : '?')), !!owner && owner.chips.length > 1, 'chip ' + c.chip + ' names the source it is part of');
-      has(c.aria, MODEL.chips[c.chip].label, 'chip ' + c.chip + ' accessible name');
+      has(norm(c.aria), chipName(c.chip), 'chip ' + c.chip + ' accessible name');
       same(/; a session also writes it/.test(c.aria), c.writes === '1', 'chip ' + c.chip + ' accessible name says a write');
       same(/; no write seen or documented/.test(c.aria), c.writes !== '1', 'chip ' + c.chip + ' accessible name says no write');
     });

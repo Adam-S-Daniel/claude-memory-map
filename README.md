@@ -8,10 +8,10 @@
 
 - Which memories follow you across projects and repos, and which stay in one?
 - Work in WSL *and* native Windows: which stores are you keeping twice?
-- What does Claude Code on the web (cloud sessions) actually read? (The repository's `CLAUDE.md` and, as real sessions showed, your Instructions for Claude; never your computer's user `CLAUDE.md` or auto memory, unless a setup script writes a user file into that one sandbox.)
+- What does Claude Code on the web (cloud sessions) actually read? (The repository's `CLAUDE.md` and, as real sessions showed, your Instructions for Claude; never this computer's user `CLAUDE.md` or auto memory, unless a setup script writes a user file into that one sandbox.)
 - What do chats remember that classic project chats don't, and the other way round?
 - Do tasks know what chat knows? (Tasks in the cloud do, and a classic project's memory is shared by its chats and tasks. Anthropic: "Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud; Cowork sessions that run locally on your computer don't use memory." Real tasks on a computer still had your memory in their prompt and read it; none was seen writing it.)
-- In a Claude Project with a coordinator, what does a thread start with, and what does a thread on your own computer miss? (Project instructions reach both. Anthropic says a thread on your computer starts without the project's memory files, and no real session there had the project's memory folder.)
+- In a Claude Project with a coordinator, what does a thread start with, and what does a thread on this computer miss? (Project instructions reach both. Anthropic says a thread on this computer starts without the project's memory files, and no real session there had the project's memory folder.)
 - What does Claude Duet remember? (It uses and adds to the same memory as chat, searches your past chats under the same toggle, and keeps working notes that don't appear in Settings.)
 
 ## Features

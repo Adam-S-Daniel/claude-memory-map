@@ -140,6 +140,13 @@ def source_mode(model: dict[str, Any], spec: dict[str, Any], listed: list[dict[s
         missing = [c for c in chip_ids if c not in model['chips']]
         if missing:
             raise ReachSourcesError(f"{REACH_SOURCES}: sourceMode.footnoteChips.{note} names chips data/model.json does not have: {missing}")
+    card_ids = {card['id'] for col in model['columns']['list'] for card in col['cards']}
+    in_family: set[str] = set()
+    for family in mode['families']:
+        bad = [c for c in family['cards'] if c not in card_ids or c in in_family]
+        if bad:
+            raise ReachSourcesError(f"{REACH_SOURCES}: sourceMode.families '{family['id']}' names session cards that data/model.json does not have, or that another family holds: {bad}")
+        in_family.update(family['cards'])
     for sid, others in mode['relatedSources'].items():
         unknown = [x for x in [sid, *others] if x not in ids]
         if unknown or sid in others:

@@ -405,6 +405,7 @@ const MM = (window.MM = {});
     st.full = p.get('labels') === 'full';
     if (p.get('open')) st.open = p.get('open').replace(/:/g, '|');
     st.extra = MM.urlHooks.map(hk => hk.decode(p));
+    if (MM.urlHooks.some((hk, i) => hk.classic && hk.classic(st.extra[i]))) st.classic = true;
     return st;
   }
   const snapshot = () => ({picks: ROWS.map(r => r.id).filter(picked), view: S.view, scope: S.scope, setup: S.setup, full: S.full,
@@ -459,6 +460,7 @@ const MM = (window.MM = {});
     if (pendingBack) return; // a Back step is on its way; the address catches up when it lands
     const h = encode();
     if (h !== canon(curHash())) {
+      $('#linkbox').hidden = true; // the link in it is to the map as it was
       if (mode === 'replace') history.replaceState(history.state, '', urlFor(h));
       else history.pushState(state || {mm: 1}, '', urlFor(h));
     }
@@ -482,7 +484,11 @@ const MM = (window.MM = {});
   window.addEventListener('popstate', onURL);
   window.addEventListener('hashchange', onURL);
   function applyState(st, initial) {
+    // Back from open details: the keyboard goes back to what opened them, once the map is drawn again
+    const open = S.open, opener = S.opener, inDetails = !!open && dossier().contains(document.activeElement);
     closeDossierUI(false);
+    hideToast(); // its Undo is about the step the reader just left
+    $('#linkbox').hidden = true;
     const classicWas = S.classic;
     S.classic = st.classic;
     S.picks = new Set(st.picks);
@@ -493,6 +499,7 @@ const MM = (window.MM = {});
     if (!S.picks.size) setPickerOpen(true); else if (initial) setPickerOpen(false);
     render();
     if (st.open) openDossierUI(st.open, null, !initial);
+    else if (inDetails) focusOpener(opener, open);
   }
   function copyLink() {
     const url = shareURL();
@@ -596,11 +603,16 @@ const MM = (window.MM = {});
     document.body.classList.remove('dossier-open');
     $$('[aria-expanded][data-target]').forEach(b => b.setAttribute('aria-expanded', 'false'));
     if (MM.graph) MM.graph.onDossier(null);
-    if (restore && opener && document.contains(opener)) opener.focus({preventScroll: true});
-    else if (restore && opener && opener.dataset && opener.dataset.target) {
-      const again = document.querySelector('[data-target="' + CSS.escape(opener.dataset.target) + '"]');
-      if (again) again.focus({preventScroll: true});
-    }
+    if (restore && opener) focusOpener(opener);
+  }
+  // back to what opened the details: the element itself or the one drawn in its place; failing both, when a
+  // target is given, whatever opens that target, or the map
+  function focusOpener(opener, target) {
+    const key = (opener && opener.dataset && opener.dataset.target) || target;
+    const el = opener && opener !== document.body && document.contains(opener) ? opener
+      : key && document.querySelector('[data-target="' + CSS.escape(key) + '"]:not(#dossier *, .sr-only *)');
+    if (el) el.focus({preventScroll: true});
+    else if (target) $($('#graph').getClientRects().length ? '#graph' : '#main').focus({preventScroll: true});
   }
   // Opening details is a history step, so Back closes them; moving from one to another replaces that step.
   function openDossier(target, opener) {
@@ -629,7 +641,7 @@ const MM = (window.MM = {});
   MM.isPhone = isPhone;
 
   // ---------- events ----------
-  // a row that "needs" another (a thread on your computer belongs to a project) checks it too;
+  // a row that "needs" another (a thread on this computer belongs to a project) checks it too;
   // unchecking a row unchecks every row that needs it
   function addRow(id) {
     if (!ROW[id] || !rowOffered(id)) return;
@@ -676,7 +688,7 @@ const MM = (window.MM = {});
     if (t.dataset.scopeReset !== undefined) { S.scope = 'both'; changed(); $('#scope').focus({preventScroll: true}); return; }
     if (t.id === 'labelmode') { S.full = !S.full; render(); commit(); return; }
     if (t.id === 'copylink') { copyLink(); return; }
-    if (t.id === 'clearall') { S.picks.clear(); setPickerOpen(true); changed(); return; }
+    if (t.id === 'clearall') { S.picks.clear(); setPickerOpen(true); changed(); focusFirstRow(); return; }
     if (t.id === 'picker-toggle') { setPickerOpen(!S.pickerOpen); return; }
     if (t.id === 'picker-done') {
       setPickerOpen(false);
@@ -689,7 +701,7 @@ const MM = (window.MM = {});
     if (t.dataset.addpick) {
       const before = [...S.picks], row = ROW[t.dataset.addpick];
       onPickChange(t.dataset.addpick, true);
-      toast('Added to your picks: ' + ((!S.classic && row.solo && row.solo.label) || row.label) + '.', before);
+      toast('Added to your picks: ' + ((!S.classic && row.solo && row.solo.label) || row.label) + '.', before, t.dataset.addpick);
       return;
     }
     if (t.dataset.preset) {
@@ -704,7 +716,7 @@ const MM = (window.MM = {});
     }
     if (t.dataset.reopen !== undefined) { openPickerAtPicks(); return; }
     if (t.dataset.jump) { jumpTo(t.dataset.jump); return; }
-    if (t.id === 'toast-undo') { const was = undoPicks; hideToast(); if (was) MM.setPicks(was); return; }
+    if (t.id === 'toast-undo') { const was = undoPicks, row = undoRow; hideToast(); if (was) { MM.setPicks(was); focusAdder(row); } return; }
     if (t.id === 'tocontrols') {
       // a second tap takes the reader back to the place the first one took them from
       if (t.dataset.back === '1') { MM.toControls.back(); return; }
@@ -728,6 +740,15 @@ const MM = (window.MM = {});
   });
 
   // ---------- small UI helpers: the picker, the summary, radios, the details panel, the toast ----------
+  // the button just pressed goes away when the picks change, so the keyboard moves to what the reader would use next
+  function focusFirstRow() {
+    const el = $$('#picker-groups input[data-pick], #picker-groups summary').find(x => x.getClientRects().length);
+    if (el) el.focus({preventScroll: true});
+  }
+  function focusAdder(row) {
+    const el = $$('[data-addpick="' + CSS.escape(row) + '"]').find(x => x.getClientRects().length) || $('#main');
+    el.focus({preventScroll: true});
+  }
   const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function openPickerAtPicks() {
     setPickerOpen(true);
@@ -814,11 +835,12 @@ const MM = (window.MM = {});
     bar.addEventListener('touchcancel', () => { y0 = null; dossier().style.transform = ''; });
   })();
   // a short confirmation, with Undo, after a + row in a column adds a kind of session
-  let undoPicks = null, toastTimer = null;
+  let undoPicks = null, undoRow = null, toastTimer = null;
   function hideToast() { clearTimeout(toastTimer); undoPicks = null; $('#toast').textContent = ''; }
-  function toast(text, before) {
+  function toast(text, before, row) {
     const el = $('#toast');
     undoPicks = before;
+    undoRow = row;
     el.innerHTML = '<span>' + esc(text) + '</span> <button type="button" class="linkbtn" id="toast-undo">Undo</button>';
     clearTimeout(toastTimer);
     const later = () => { toastTimer = setTimeout(() => { if (el.contains(document.activeElement) || el.matches(':hover')) later(); else hideToast(); }, 8000); };

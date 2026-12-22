@@ -531,7 +531,7 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     await p.click('.rcband');
     const rc = await p.evaluate(() => ({open: MM.state.open, text: document.getElementById('dossier').textContent, quotes: document.querySelectorAll('#dossier blockquote[data-quote]').length,
       hash: location.hash}));
-    check(s5.join() === 'wsl' && rc.open === 'rc' && /Runs on your computer/.test(rc.text) && rc.quotes > 0 && /open=rc/.test(rc.hash), 'G5 the band opens details that say where it runs, with Anthropic’s words', rc.open);
+    check(s5.join() === 'wsl' && rc.open === 'rc' && /Runs on this computer/.test(rc.text) && rc.quotes > 0 && /open=rc/.test(rc.hash), 'G5 the band opens details that say where it runs, with Anthropic’s words', rc.open);
     await p.close();
   }
   // ================= H. what your picks share: the summary, the top boxes, the chips =================
@@ -543,18 +543,18 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     const CASES = [
       ['chat alone', {picks: ['ch_standalone']}],
       ['chat and a task in the cloud', {picks: ['ch_standalone', 'cw_remote_noproj']}],
-      ['chat and a task on your computer', {picks: ['ch_standalone', 'cw_local_noproj']}],
+      ['chat and a task on this computer', {picks: ['ch_standalone', 'cw_local_noproj']}],
       ['two Claude Code sessions in WSL', {picks: ['win_cli_wsl', 'win_vscode_wsl']}],
       ['WSL and native Windows', {picks: ['win_cli_wsl', 'win_vscode_wsl', 'win_cli_native']}],
       ['chat and Claude Code in WSL', {picks: ['ch_standalone', 'win_cli_wsl']}],
       ['a project', {picks: ['pj_coord']}],
-      ['a project with a thread on your computer', {picks: ['pj_coord', 'pj_thread_local_wsl']}],
+      ['a project with a thread on this computer', {picks: ['pj_coord', 'pj_thread_local_wsl']}],
       ['a project with threads on both sides of Windows', {picks: ['pj_coord', 'pj_thread_local_wsl', 'pj_thread_local_win']}],
       ['Duet and chat', {picks: ['duet', 'ch_standalone']}],
       ['Duet and a project', {picks: ['duet', 'pj_coord']}],
       ['classic project chat and chat', {picks: ['ch_standalone', 'ch_project'], classic: true}],
       ['classic project chat and a task in that project', {picks: ['ch_project', 'cw_remote_project'], classic: true}],
-      ['tasks on your computer, in and outside a classic project', {picks: ['cw_local_noproj', 'cw_local_project', 'win_cli_native'], classic: true}],
+      ['tasks on this computer, in and outside a classic project', {picks: ['cw_local_noproj', 'cw_local_project', 'win_cli_native'], classic: true}],
       ['a cloud session', {picks: ['code_web']}],
       ['a cloud session, example setup', {picks: ['code_web'], setup: true}],
       ['cloud session and a cloud scheduled task', {picks: ['routines', 'code_web']}],
@@ -599,8 +599,8 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
           'H5 chat and Claude Code share no store, and the summary says so in words', s.text.slice(0, 160));
     s = await sum({picks: ['pj_coord', 'pj_thread_local_wsl']});
     const pjmemWho = (s.some.find(o => o.stores.includes('pjmem')) || {who: []}).who.join('+');
-    check(s.all.join() === 'pjins,pjmem,pjfiles' && pjmemWho === '' && s.notes.some(n => n.includes('Anthropic says it starts without the project’s memory files')),
-          'H6 a project with a thread in WSL: all three share the project instructions, memory and files, because a WSL session was seen with the memory index; a note gives Anthropic’s different account', {all: s.all, pjmemWho});
+    check(s.all.join() === 'pjins,pjfiles' && pjmemWho === 'pj_coord+pj_thread_cloud' && s.notes.some(n => n.includes('Anthropic says it starts without the project’s memory files')),
+          'H6 a project with a thread in WSL: instructions and files reach all three; project memory stays with the cloud sessions, since no WSL session was seen with it; a note gives Anthropic’s account, which says the same', {all: s.all, pjmemWho});
     s = await sum({picks: ['pj_coord', 'pj_thread_local_win']});
     const pjmemWin = (s.some.find(o => o.stores.includes('pjmem')) || {who: []}).who.join('+');
     check(s.all.join() === 'pjins,pjfiles' && pjmemWin === 'pj_coord+pj_thread_cloud',
@@ -611,7 +611,7 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     s = await sum({picks: ['ch_standalone', 'cw_local_noproj']});
     check(s.all.join() === 'chatmem,prefs' && ids(s.one) === 'ch_standalone:chatsearch | cw_local_noproj:cwmem,cwfi'
           && s.notes.some(n => n.includes('don\'t use memory') && n.includes('a tool read it') && n.includes('no task there was seen writing it')),
-          'H8 a task on your computer was seen with Your memory and Instructions for Claude, keeps its own memory besides, does not search your past chats, and the note gives Anthropic’s sentence beside what was seen', {all: s.all, one: ids(s.one)});
+          'H8 a task on this computer was seen with Your memory and Instructions for Claude, keeps its own memory besides, does not search your past chats, and the note gives Anthropic’s sentence beside what was seen', {all: s.all, one: ids(s.one)});
     s = await sum({picks: ['ch_standalone']});
     const cnt = await p.$eval('#sync-count', e => e.textContent);
     check(cnt === 'You picked 1 kind of session · it uses 3 stores' && s.heads.join() === 'Used by Chats' && /Pick a second way you use Claude/.test(s.text),
@@ -635,17 +635,18 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     await setState(p, {picks: ['ch_standalone', 'cw_local_noproj']});
     const top1 = (await readPage(p)).top;
     const line = (box, id) => ((box || []).find(l => l.stores.includes(id)) || {}).who;
-    check(line(top1.account, 'chatmem') === 'Used by Chats, Tasks on your computer' && line(top1.account, 'chatsearch') === 'Used by Chats',
-          'H13 the account box gives the search of past chats to chats alone, not to a task on your computer', top1.account);
+    check(line(top1.account, 'chatmem') === 'Used by Chats, Tasks on this computer' && line(top1.account, 'chatsearch') === 'Used by Chats',
+          'H13 the account box gives the search of past chats to chats alone, not to a task on this computer', top1.account);
     await setState(p, {picks: ['pj_coord', 'pj_thread_local_wsl']});
     const top2 = (await readPage(p)).top;
-    const all3 = side => 'Used by Project conversation, Project threads (cloud), Project thread on this computer (' + side + ')';
-    check(['pjins', 'pjmem', 'pjfiles'].every(id => line(top2.project, id) === all3('WSL')),
-          'H14 the project box gives a thread in WSL the instructions, the files and the memory that a WSL session was seen with', top2.project);
+    const all3 = side => 'Used by Project conversation (coordinator), Project threads (cloud), Project thread on this computer (' + side + ')';
+    check(line(top2.project, 'pjins') === all3('WSL') && line(top2.project, 'pjfiles') === all3('WSL')
+          && line(top2.project, 'pjmem') === 'Used by Project conversation (coordinator), Project threads (cloud)',
+          'H14 the project box gives a thread in WSL the instructions and the files; project memory stays with the cloud sessions', top2.project);
     await setState(p, {picks: ['pj_coord', 'pj_thread_local_win']});
     const top3 = (await readPage(p)).top;
     check(line(top3.project, 'pjins') === all3('Windows') && line(top3.project, 'pjfiles') === all3('Windows')
-          && line(top3.project, 'pjmem') === 'Used by Project conversation, Project threads (cloud)',
+          && line(top3.project, 'pjmem') === 'Used by Project conversation (coordinator), Project threads (cloud)',
           'H14w the project box gives a thread on Windows the instructions and the files; project memory stays with the cloud sessions', top3.project);
 
     // dashed means documented only, and the summary explains the dash whenever it shows one
@@ -889,7 +890,7 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     await p.click('#clearall');
     check(await p.evaluate(() => [...document.querySelectorAll('[data-count-plat],[data-count-group]')].every(e => e.textContent === '')), 'P:C5 Clear all resets the counts');
 
-    // projects: one row for the conversation and its cloud threads; a thread on your computer belongs to a project
+    // projects: one row for the conversation and its cloud threads; a thread on this computer belongs to a project
     await setPicks(p, ['pj_coord']);
     check(await p.evaluate(() => document.querySelector('[data-count-group="proj"]').textContent.trim() === '1 picked' && document.getElementById('selcount').textContent === '1 picked'),
           'P:PJ4 the Projects group counts one row picked, though that row turns on two sessions');
@@ -899,7 +900,7 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     await setPicks(p, []);
     await setPick(p, 'pj_thread_local_wsl', true);
     check((await rowsOn(['pj_coord', 'pj_thread_local_wsl'])).every(Boolean) && await cardOn(p, 'cloud_threads') && await hashOf(p) === 'use=pj_coord.pj_thread_local_wsl',
-          'P:PJ9a checking "In WSL" (a thread on your computer) checks the project row too, and the address names both');
+          'P:PJ9a checking "In WSL" (a thread on this computer) checks the project row too, and the address names both');
     await setPick(p, 'pj_thread_local_win', true);
     await setPick(p, 'pj_coord', false);
     check((await rowsOn(['pj_coord', 'pj_thread_local_wsl', 'pj_thread_local_win'])).every(on => !on) && await hashOf(p) === '',
@@ -908,19 +909,19 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
       const d = document.getElementById(document.getElementById(id).getAttribute('aria-describedby')); return d ? d.textContent : ''; }));
     check(aria.every(t => /Remote Control/.test(t) && /its conversation or one of its threads/.test(t)), 'P:PJ12b each machine row points at the heading that says how threads reach it (aria-describedby)', aria);
 
-    // a thread on your computer
+    // a thread on this computer
     await setPicks(p, ['pj_coord', 'pj_thread_local_wsl']);
-    check(await cardOn(p, 'wsl_thread') && !(await cardOn(p, 'win_thread')) && await chipLit(p, 'wsl', 'project_instructions') && await chipLit(p, 'wsl', 'project_memory')
+    check(await cardOn(p, 'wsl_thread') && !(await cardOn(p, 'win_thread')) && await chipLit(p, 'wsl', 'project_instructions') && !(await chipThere(p, 'wsl', 'project_memory'))
           && await chipLit(p, 'wsl', 'repo_instructions_opened') && !(await chipThere(p, 'wsl', 'team_memory')) && !(await chipLit(p, 'wsl', 'agents_md_imported')),
-          'P:PJ5 a thread on your computer is a Claude Code session on that side: its card is in the WSL column only; it starts with the project’s instructions and the memory index a WSL session was seen with, opens a repo’s instruction files with a tool, and has no project memory folder');
-    await p.click('#view-columns .chip[data-col="wsl"][data-chip="project_memory"]');
-    const pmText = await dossierText(p);
+          'P:PJ5 a thread on this computer is a Claude Code session on that side: its card is in the WSL column only; it starts with the project’s instructions and without the project’s memory (no project memory chip), opens a repo’s instruction files with a tool, and has no project memory folder');
+    await p.click('#view-columns .chip[data-col="wsl"][data-chip="project_instructions"]');
+    const piText = await dossierText(p);
     await p.keyboard.press('Escape'); await pause(150);
-    check(/but not with its memory files loaded/.test(pmText) && /project-session-on-device@wsl/.test(pmText),
-          'P:PJ5b the project memory chip in WSL shows the session group it was seen in and quotes Anthropic’s page, which says a thread there starts without it', pmText.slice(0, 200));
+    check(/but not with its memory files loaded/.test(piText) && /project-session-on-device@wsl/.test(piText),
+          'P:PJ5b the project instructions chip in WSL shows the session group it was seen in and quotes Anthropic’s page, which says a thread there starts without the project’s memory files', piText.slice(0, 200));
     await setPicks(p, ['pj_coord', 'pj_thread_local_win']);
     check(await cardOn(p, 'win_thread') && !(await chipThere(p, 'win', 'project_memory')) && await chipLit(p, 'win', 'project_files'),
-          'P:PJ5w a thread on Windows was not seen with the project memory index, so the Windows column has no project memory chip; project files are read there');
+          'P:PJ5w a thread on Windows was not seen with the project memory index either, so neither computer column has a project memory chip; project files are read there');
     await setPicks(p, ['pj_coord', 'pj_thread_local_wsl']);
     await p.click('#view-columns .scard.on[data-card="wsl_thread"]');
     const hc = await p.evaluate(() => ({text: document.getElementById('dossier').textContent, code: [...document.querySelectorAll('#dossier code')].map(c => c.textContent),
@@ -961,12 +962,12 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
 
     // sides and cloud rows
     const sides = await p.evaluate(() => MM.data.columns.sides.map(sd => sd.title + ' | ' + sd.sub));
-    check(/Anthropic’s cloud/.test(sides[0]) && /claude\.ai/.test(sides[0]) && /mobile/.test(sides[0]) && /on your computer/.test(sides[1]), 'P:WM1 the two sides are named: Anthropic’s cloud (reached from claude.ai, the apps or the CLI) and your computer', sides);
+    check(/Anthropic’s cloud/.test(sides[0]) && /claude\.ai/.test(sides[0]) && /mobile/.test(sides[0]) && /on this computer/.test(sides[1]), 'P:WM1 the two sides are named: Anthropic’s cloud (reached from claude.ai, the apps or the CLI) and your computer', sides);
     await p.evaluate(() => document.querySelectorAll('#picker details').forEach(d => { d.open = true; }));
     const rows = await p.evaluate(() => ['code_web', 'mac_app_web', 'win_app_web'].map(id => document.getElementById(id).closest('label').textContent));
     check(rows.every(t => /cloud session/i.test(t)) && rows[0].includes('Claude Code on the web'), 'P:V49a every cloud row says it is a cloud session; the web row keeps its familiar name', rows);
     const grp = await p.evaluate(() => [...document.querySelectorAll('details[data-group="cw"] input[data-pick]')].map(i => i.id));
-    check(grp.join() === 'cw_remote_noproj,cw_local_noproj', 'K2 with classic projects off the Tasks group has two rows: in the cloud and on your computer', grp);
+    check(grp.join() === 'cw_remote_noproj,cw_local_noproj', 'K2 with classic projects off the Tasks group has two rows: in the cloud and on this computer', grp);
     await p.close();
   }
   {
@@ -978,8 +979,8 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     check(ins && ins.text.includes('keep these in mind') && !lg.includes('call you'), 'P:E1 the legend quotes the official description of Instructions for Claude');
     const one = await legendEntry(p, 'One memory across chat, Duet and tasks in the cloud');
     check(one && one.text.includes('Memory is shared between Chat and Claude Cowork when Cowork runs in the cloud') && !one.text.includes('chat-only'), 'P:CW5 the legend explains the one shared memory in Anthropic’s words');
-    const tl = await legendEntry(p, 'Memory kept with tasks on your computer');
-    check(tl && /not shared with chat/.test(tl.text), 'P:CW6a the legend says the memory of tasks on your computer is not shared with chat');
+    const tl = await legendEntry(p, 'Memory kept with tasks on this computer');
+    check(tl && /not shared with chat/.test(tl.text), 'P:CW6a the legend says the memory of tasks on this computer is not shared with chat');
     const files = await legendEntry(p, 'Tasks & delivered files');
     check(files && /files Claude delivers/.test(files.text) && /not memory Claude recalls/.test(files.text), 'P:CW2a the legend says delivered files are saved to your account, and are not memory');
     const repoLegend = await legendEntry(p, 'CLAUDE.md (repo; AGENTS.md fallback)');
@@ -1049,12 +1050,12 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
       heads: [...document.querySelectorAll('.psub')].map(h => h.textContent),
       legendShown: [...document.querySelectorAll('details.mmlegend [data-classic]')].filter(e => getComputedStyle(e).display !== 'none').length,
       legendAll: document.querySelectorAll('details.mmlegend dt[data-classic]').length}), CLASSIC_IDS);
-    check(!off.checked && off.body === 'off' && off.rows.length === 0 && !off.heads.some(h => /^Tasks (in the cloud|on your computer):/.test(h)),
+    check(!off.checked && off.body === 'off' && off.rows.length === 0 && !off.heads.some(h => /^Tasks (in the cloud|on this computer):/.test(h)),
           'L1 classic projects are off by default: no classic row and no classic sub-heading is on the page', off);
     check(off.legendAll === 2 && off.legendShown === 0, 'L2 with the option off the legend hides its two classic-project entries', off);
     const solo = await p.evaluate(() => ['cw_remote_noproj', 'cw_local_noproj'].map(id => document.querySelector('[data-row="' + id + '"] .rl').textContent));
-    check(/^Tasks in the cloud/.test(solo[0]) && /^Tasks on your computer/.test(solo[1]) && !solo.some(t => /Outside a project/.test(t)),
-          'L3 with the option off the two task rows read "Tasks in the cloud" and "Tasks on your computer", not "Outside a project"', solo);
+    check(/^Tasks in the cloud/.test(solo[0]) && /^Tasks on this computer/.test(solo[1]) && !solo.some(t => /Outside a project/.test(t)),
+          'L3 with the option off the two task rows read "Tasks in the cloud" and "Tasks on this computer", not "Outside a project"', solo);
     await setState(p, {picks: OFFERED_IDS});
     const {got: g0} = await agrees(p, {picks: OFFERED_IDS}, 'L4 with every row picked and the option off, the map matches the model with classic projects left out');
     const classicChips = g0.chips.filter(c => MODEL.chips[c.chip].classic).map(c => c.col + '/' + c.chip);
@@ -1069,7 +1070,7 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
       legendShown: [...document.querySelectorAll('details.mmlegend dt[data-classic]')].filter(e => getComputedStyle(e).display !== 'none').length,
       labels: ['cw_remote_noproj', 'cw_local_noproj'].map(id => document.querySelector('[data-row="' + id + '"] .rl').textContent)}), CLASSIC_IDS);
     check(on.checked && on.body === 'on' && on.hash === '#classic=1' && on.rows.length === CLASSIC_IDS.length, 'L6 turning the option on adds the three classic rows and writes classic=1 to the address', on);
-    check(on.heads.some(h => h.includes('Tasks in the cloud')) && on.heads.some(h => h.includes('Tasks on your computer')) && on.labels.every(t => /^Outside a project/.test(t)) && on.legendShown === 2,
+    check(on.heads.some(h => h.includes('Tasks in the cloud')) && on.heads.some(h => h.includes('Tasks on this computer')) && on.labels.every(t => /^Outside a project/.test(t)) && on.legendShown === 2,
           'L7 with the option on the Tasks group splits into "Outside a project" and "Inside a classic project", and the legend shows its classic entries', on);
     await setPicks(p, ['ch_project', 'cw_remote_project', 'cw_remote_noproj'], {classic: true});
     const {got: g1} = await agrees(p, {picks: ['ch_project', 'cw_remote_project', 'cw_remote_noproj'], classic: true}, 'L8 classic picks: the map matches the model');
@@ -1775,6 +1776,33 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
       return {n: ns.length, bad: bad.slice(0, 6)};
     });
 
+    // no line runs through the lane's caption; on a phone none runs through any label or any box's title either.
+    // Each line's cubic curve is sampled at 60 points; a label's own line may touch the edge next to its dot.
+    const lineAudit = page => page.evaluate(() => {
+      MM.graph.settle();
+      const ns = MM.graph.nodes(), cap = MM.graph.laneCaption(), heads = MM.graph.regions().map(r => ({x: r.x, y: r.y, w: r.w, h: 26}));
+      const at = (c, t) => { const u = 1 - t, f = i => u * u * u * c[i] + 3 * u * u * t * c[i + 2] + 3 * u * t * t * c[i + 4] + t * t * t * c[i + 6]; return [f(0), f(1)]; };
+      const inside = (p, b) => p[0] > b.x && p[0] < b.x + b.w && p[1] > b.y && p[1] < b.y + b.h;
+      const cs = MM.graph.curves(), bad = [];
+      cs.forEach(({id, c}) => {
+        const pts = Array.from({length: 61}, (_, i) => at(c, i / 60));
+        if (cap && pts.some(p => inside(p, cap))) bad.push(id + ' crosses the caption');
+        ns.forEach(n => { if (pts.some(p => inside(p, n.box))) bad.push(id + ' crosses ' + n.id); });
+        heads.forEach((b, i) => { if (pts.some(p => inside(p, b))) bad.push(id + ' crosses title ' + i); });
+      });
+      return {n: cs.length, bad: bad.length, first: bad.slice(0, 5)};
+    });
+    for (const [st, tag] of [
+      [{hash: '#view=constellation&mode=sources&src=your_memory.instructions_for_claude.project_instructions'}, 'three memory sources'],
+      [{query: '?demo=setup', hash: '#view=constellation'}, 'the demo picks with the example setup'],
+      [{hash: CHAT}, 'two picks'],
+    ]){
+      const p = await open(Object.assign({...PHONE, touch: true, reduce: true}, st));
+      const l = await lineAudit(p);
+      check(l.n > 3 && l.bad === 0, `UXC-L1 393x852 ${tag}: none of the ${l.n} lines runs through a label, a box title or the caption`, l);
+      await p.close();
+    }
+
     // F03: the settled graph is centered and fills its canvas; zoom keeps nodes in view; Fit to view fits; same picks, same layout
     for (const [size, tag] of [[DESK, '1920x1080'], [PHONE, '393x852']]){
       const p = await open({...size, touch: size === PHONE, hash: CHAT});
@@ -1958,7 +1986,8 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
           if (n.hit.w < 44 || n.hit.h < 44) bad.push('small: ' + n.id + ' ' + Math.round(n.hit.w) + 'x' + Math.round(n.hit.h));
           ns.forEach((m, j) => { if (j > i && ov(n.hit, m.hit)) bad.push('targets overlap: ' + n.id + ' / ' + m.id); });
         });
-        const cut = ns.filter(n => n.lines.join(' ') !== n.label && !n.lines[n.lines.length - 1].endsWith('…')).map(n => n.id);
+        const bare = x => x.replace(/ /g, '');
+        const cut = ns.filter(n => bare(n.lines.join('')) !== bare(n.label) && !n.lines[n.lines.length - 1].endsWith('…')).map(n => n.id);
         return {bad: bad.slice(0, 6), cut};
       });
       check(t.bad.length === 0, `UXC-F08b 393x852 ${tag}: every node's tap target is at least 44x44 and no two overlap`, t.bad);
@@ -2117,6 +2146,84 @@ const placementOf = (col, chip, band) => (MODEL.columns.list.find(x => x.id === 
     check(b.open && b.modal === null && !b.scrim && !b.inert && !b.lock, 'REV-2b widened to 1300: the panel docks and no longer blocks the page behind it', b);
     check(c.open && c.modal === 'true' && c.scrim && c.inert && c.lock, 'REV-2c narrowed again: the details are a modal sheet again', c);
     await p.close();
+  }
+  {
+    // the repo box and the chips above it say the same thing about writes, in both views
+    for (const [use, setup] of [['win_cli_wsl.code_web', false], ['win_cli_wsl.code_web', true], ['mac_cli', false], ['mac_cli', true]]){
+      const p = await open({width: 1440, height: 900, hash: '#use=' + use + (setup ? '&setup=1' : '')});
+      const r = await p.evaluate(items => {
+        const parts = document.querySelector('.rt').textContent.replace(/^[^:]*:/, '').split('·').map(x => /✎/.test(x));
+        const chips = [...document.querySelectorAll('#view-columns .chip')];
+        return items.map((it, i) => ({label: it.label, box: parts[i], chips: chips.some(c => it.chips.includes(c.dataset.chip) && c.dataset.writes === '1')}));
+      }, MODEL.columns.repo.items);
+      check(r.length === MODEL.columns.repo.items.length && r.every(x => x.box === x.chips), `REV-3 ${use} ${setup ? 'example setup' : 'as shipped'}: the repo box marks ✎ exactly where a chip on the map does`, r);
+      await p.close();
+    }
+  }
+  {
+    // the keyboard and leftovers: nothing stale after a step back, and focus never falls to the page's body
+    const p = await open({width: 1440, height: 900, hash: '#use=win_cli_wsl'});
+    const at = () => p.evaluate(() => { const a = document.activeElement; return {tag: a.tagName, pick: a.dataset.pick || '', add: a.dataset.addpick || '', target: a.dataset.target || ''}; });
+    const back = async () => { const h = await hashOf(p); await p.goBack(); await p.waitForFunction(x => location.hash !== x, {timeout: 3000}, h); };
+    const row = await p.evaluate(() => { const b = document.querySelector('#view-columns [data-addpick]'); b.click(); return b.dataset.addpick; });
+    const toast = () => p.evaluate(() => document.getElementById('toast').textContent);
+    const shown = await toast();
+    await back();
+    check(/Undo/.test(shown) && await toast() === '', 'REV-4a Back takes the "Added to your picks" note and its Undo away', shown);
+    await p.evaluate(r => document.querySelector('#view-columns [data-addpick="' + r + '"]').click(), row);
+    await p.focus('#toast-undo'); await p.keyboard.press('Enter');
+    const u = await at();
+    check(u.add === row, 'REV-4b Undo puts the keyboard on the row it took back', u);
+    await p.evaluate(() => { const c = document.querySelector('#view-columns .chip'); c.focus(); c.click(); });
+    const t = await p.evaluate(() => MM.state.open);
+    await back();
+    const b = await at();
+    check(!!t && b.target === t, 'REV-4c Back from open details puts the keyboard on what opened them', {t, b});
+    await p.evaluate(() => { Object.defineProperty(navigator, 'clipboard', {configurable: true, value: undefined}); document.getElementById('copylink').click(); });
+    const box = () => p.evaluate(() => !document.getElementById('linkbox').hidden);
+    const before = await box();
+    await p.evaluate(() => document.querySelector('[data-setup="1"]').click());
+    check(before && !(await box()), 'REV-4d a change to the map takes away the box with the old link');
+    await p.evaluate(() => { const c = document.getElementById('clearall'); c.focus(); c.click(); });
+    const c = await at();
+    check(c.pick !== '' || c.tag === 'SUMMARY', 'REV-4e Clear all puts the keyboard on the first row to pick', c);
+    await p.close();
+  }
+  {
+    // in the graph view, Back after following a link inside the details returns to the graph, not to the screen-reader list
+    const p = await open({width: 1440, height: 900, hash: '#use=ch_standalone&view=constellation'});
+    await p.focus('#graph'); await p.keyboard.press('Enter');
+    await p.evaluate(() => { const b = document.querySelector('#dossier-body [data-target]'); b.focus(); b.click(); });
+    await p.goBack(); await p.waitForFunction(() => document.getElementById('dossier').hidden, {timeout: 3000});
+    const id = await p.evaluate(() => document.activeElement.id);
+    check(id === 'graph', 'REV-4f Back from details opened inside other details returns the keyboard to the graph', id);
+    await p.close();
+  }
+  {
+    // on the graph: the right button opens nothing, full labels are never cut, and the arrow keys keep their node on screen
+    const p = await open({width: 1440, height: 900, query: '?demo', hash: '#view=constellation'});
+    const spot = await p.evaluate(() => { document.getElementById('graph').scrollIntoView({block: 'start'}); MM.graph.settle(); const n = MM.graph.nodes()[0], r = document.getElementById('graph').getBoundingClientRect(); return [r.left + n.x, r.top + n.y]; });
+    await p.mouse.click(spot[0], spot[1], {button: 'right'});
+    const right = await p.evaluate(() => MM.state.open);
+    await p.mouse.click(spot[0], spot[1]);
+    const left = await p.evaluate(() => MM.state.open);
+    check(!right && !!left, 'REV-5a a right click on the graph opens no details; a click does', {right, left});
+    await p.close();
+    for (const size of [{width: 1440, height: 900}, {width: 393, height: 852}]){
+      const q = await open({...size, reduce: true, query: '?demo=setup', hash: '#view=constellation&labels=full'});
+      const cut = await q.evaluate(() => { MM.graph.settle(); return MM.graph.nodes().filter(n => n.lines.join('').replace(/ /g, '') !== n.label.replace(/ /g, '')).map(n => n.id); });
+      check(cut.length === 0, `REV-5b ${size.width}: with full labels on, no label in the graph is cut`, cut.slice(0, 5));
+      await q.focus('#graph');
+      const off = [];
+      for (const key of ['End', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'Home', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown']){
+        await q.keyboard.press(key);
+        const s = await q.evaluate(() => { const id = MM.graph.focused(), n = MM.graph.nodes().find(x => x.id === id), top = document.getElementById('graph').getBoundingClientRect().top;
+          return {id, y: Math.round(top + n.y), h: innerHeight}; });
+        if (s.y < 0 || s.y > s.h) off.push(key + ' ' + s.id + ' ' + s.y);
+      }
+      check(off.length === 0, `REV-5c ${size.width}: moving through the graph with the keyboard keeps the focused node on screen`, off);
+      await q.close();
+    }
   }
   // ===== REV end =====
 

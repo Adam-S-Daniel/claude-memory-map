@@ -18,7 +18,7 @@
   }
   const cardLabel = (k, full) => {
     const t = full ? k.full : k.label, tag = CARD[k.id].col.tag;
-    return tag && !t.includes('(' + tag + ')') && !full ? t + ' (' + tag + ')' : t;
+    return tag && !t.toLowerCase().includes(tag.toLowerCase()) && !full ? t + ' (' + tag + ')' : t;
   };
   MM.nodeLabel = nodeLabel;
   MM.cardLabel = cardLabel;
@@ -249,7 +249,7 @@
     const rc = D.remoteControl;
     const cols = MM.rcCols();
     if (!cols.length) return '';
-    return head(esc(rc.title), 'Runs on your computer')
+    return head(esc(rc.title), 'Runs on this computer')
       + '<p>' + esc(rc.text) + '</p>'
       + '<dl><dt>Runs on</dt><dd>' + esc(cols.map(c => c.title + ' ' + c.subs[0]).join(', ')) + '</dd>'
       + '<dt>Evidence</dt><dd>' + MM.evidenceHTML({observed: rc.observed, quote: rc.quote, note: rc.note})

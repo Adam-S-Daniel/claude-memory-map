@@ -15,7 +15,7 @@
     const lit = MM.chipLit(col, p);
     const kind = MM.chipKind(col, p), writes = MM.chipWrites(col, p);
     const target = 'chip|' + col.id + '|' + p.chip;
-    const aria = c.label + ' (' + colName(col) + ', ' + BAND[band].label.toLowerCase() + '): ' + KIND_ARIA[kind] + (writes ? '; a session also writes it' : '; no write seen or documented')
+    const aria = (S.full ? c.full : c.label) + ' (' + colName(col) + ', ' + BAND[band].label.toLowerCase() + '): ' + KIND_ARIA[kind] + (writes ? '; a session also writes it' : '; no write seen or documented')
       + (lit ? '' : '; not reached by the sessions you picked');
     return '<button type="button" class="chip ' + kind + (lit ? '' : ' dim') + '" style="--i:' + i + '"'
       + ' data-target="' + esc(target) + '" data-col="' + col.id + '" data-chip="' + p.chip + '" data-kind="' + kind + '"'
@@ -62,7 +62,10 @@
   }
   function repoHTML() {
     const r = D.columns.repo;
-    return '<div class="rt">' + esc(r.title) + ': ' + r.items.map(x => esc(x.label) + (x.writes ? ' <span class="g" aria-hidden="true">✎</span>' : '')).join(' · ')
+    // the ✎ is read off the chips the columns on show carry, so the box and the chips above it never disagree
+    const placed = MM.activeCols().filter(c => r.columns.includes(c.id)).flatMap(c => MM.placements(c));
+    const writes = x => placed.some(({p}) => x.chips.includes(p.chip) && p.reach.some(e => MM.reachOffered(e) && MM.reachWrites(p, e)));
+    return '<div class="rt">' + esc(r.title) + ': ' + r.items.map(x => esc(x.label) + (writes(x) ? ' <span class="g" aria-hidden="true">✎</span>' : '')).join(' · ')
       + '</div><div class="rs">' + esc(r.sub) + '</div>';
   }
   // the boxes above the columns: the stores kept online that your picked sessions use

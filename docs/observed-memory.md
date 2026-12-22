@@ -121,8 +121,10 @@ Each store is seen in up to three ways:
   output that reaches the model (not a warning shown to the user; of a JSON
   answer, only `additionalContext`), a recorded system prompt that holds a whole element
   with a body, a context section, a recalled memory, or a block in a user turn
-  that carries the harness's nonce. A tag without its nonce is a quotation and
-  does not count.
+  that carries the harness's nonce. A tag without its nonce, or with a
+  placeholder where the nonce goes, is a quotation and does not count. A
+  compaction summary is the model's own account of the session, kept as a user
+  record: nothing it quotes counts, and it is not the session's first prompt.
 - **read**: a tool call in the session named it as its target and did not fail;
 - **wrote**: a tool call in the session wrote to it and did not fail.
 
@@ -334,7 +336,7 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | project-coordinator | cloud-ccs | · | · | · | · | · | · | · | · | · | L | L | · | L | L | L | L | R W | R W | · | R W | · | · | · | · | · | · |
 | project-coordinator | cloud-sandbox | L | · | · | · | · | · | · | L | L | L | L | · | L | · | · | L | R W | · | · | · | L | · | · | · | · | · |
 | project-session-on-device | windows | L | · | R | R W | L | R W | L | L | L | L | · | · | · | L | · | · | · | · | · | R | · | · | · | · | · | · |
-| project-session-on-device | wsl | L R | R | R | R W | L | R W | L | L | L | L | · | · | · | L | L | · | · | · | · | R | · | · | · | · | · | · |
+| project-session-on-device | wsl | L R | R | R W | R W | L | R W | L | L | L | L | · | · | · | L | · | · | · | · | · | R | · | · | · | · | · | · |
 | project-thread | cloud-ccs | L R | · | L | L R | · | · | · | L | L | L | L | · | L | L | L | L | · | R W | · | R W | R | · | · | · | · | · |
 | project-thread | cloud-sandbox | L R | · | L R W | L R W | · | · | L | L | L | L | L | · | L | L | L | L | · | R W | · | R W | L R W | · | · | · | · | · |
 | routine | cloud-sandbox | L R | · | L R | L R W | · | · | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
@@ -462,7 +464,13 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   a project CLAUDE.md loaded at start (they do not start in a repository).
   Observed: a nested CLAUDE.md loaded later, auto memory files read and
   written, and a project-instructions block in a user turn. Not observed:
-  Instructions for Claude, or any call that reached the team memory folder.
+  Instructions for Claude, a project-memory block, or any call that reached
+  the team memory folder. That agrees with the
+  [Projects docs](https://code.claude.com/docs/en/claude-projects): a thread on
+  this computer "Starts with the project's instructions, but not with its
+  memory files loaded". (The dataset of 2026-12-21 showed a project-memory
+  block for WSL. It was a quotation: see the correction in the
+  [audit](audits/2026-12-21-real-data-audit.md#correction-2026-12-22).)
   So a project session on a device reads and writes that device's memory, and
   a thread in a sandbox does not.
 
@@ -619,6 +627,10 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   moves into the path, removes it or edits it in place.
 - The surface of an older project session on a device is told from its prompt
   and first message, not from a product mark.
+- A transcript holds more than what the session was handed: the model's own
+  compaction summaries are stored as user records too. Summaries are left
+  out. A block quoted with its real nonce in another user record that a model
+  wrote (a background task's notice, for one) would still count.
 - **Observed surfaces:** Claude Code on each device, Cowork, desktop Code,
   subagents, cloud sessions from the CLI, web, desktop and iOS apps, Projects
   coordinators and threads, Duet (its own chat and its other sessions),
