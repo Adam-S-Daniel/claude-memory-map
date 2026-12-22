@@ -1170,6 +1170,70 @@ class StrictMatching(unittest.TestCase):
             call = [tool_use("Bash", {"command": command}, "toolu_01"), tool_result("toolu_01", "some output")]
             self.assertEqual(self.scan(call)["stores"], want, command)
 
+    def test_a_heredoc_cut_before_its_terminator_is_still_a_body(self) -> None:
+        # The compact extract keeps the first few thousand characters of a command. A cut inside a
+        # heredoc leaves no terminator line; the shell would read on to the end, and so does this.
+        cases = [
+            ("cat > /tmp/report.md <<'EOF'\nthe hook installed it -> /root/.claude/CLAUDE.md\nit also wrote > AGENTS.md", {}),
+            ("python3 - <<'PY'\ntext = \"\"\"so the block lands in\n`<scratch>/CLAUDE.md` as a session gets it, then > /mnt/project-files/log.md", {}),
+            ("cat > /tmp/a <<-EOF\n\tprose > AGENTS.md", {}),
+            # the opening line still redirects the command
+            ("cat > CLAUDE.md <<EOF\nsee > AGENTS.md", {"project_claude_md": ["wrote"]}),
+            ("cat >> /mnt/project-files/log.md <<'EOF'\nnotes > ~/.claude/CLAUDE.md", {"project_files": ["wrote"]}),
+            # with its terminator, what follows the heredoc is read as before
+            ("cat > /tmp/report.md <<'EOF'\nprose > AGENTS.md\nEOF\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+            # a closed heredoc, then a cut one
+            ("cat > /tmp/a <<A\nx\nA\ncat CLAUDE.md\ncat <<B\nprose > AGENTS.md", {"project_claude_md": ["read"]}),
+            # the usual shape of a commit message or a pull request text: a heredoc inside "$( )"
+            ("gh pr create --title t --body \"$(cat <<'EOF'\nprose > AGENTS.md\nsee ~/.claude/CLAUDE.md", {}),
+            ("git commit -m \"$(cat <<EOF\nfix > CLAUDE.md\nand > /mnt/project-files/log.md", {}),
+            ("echo $'it\\'s'\ncat > /tmp/r.md <<'E'\nprose > AGENTS.md", {}),
+        ]
+        for command, want in cases:
+            with self.subTest(command=command):
+                call = [tool_use("Bash", {"command": command}, "toolu_01"), tool_result("toolu_01", "some output")]
+                self.assertEqual(self.scan(call)["stores"], want)
+
+    def test_only_a_heredoc_the_shell_would_open_hides_what_follows(self) -> None:
+        # "<<" and a word also stand in arithmetic, in a quoted program or sentence and in a comment.
+        # None of those opens a heredoc, so with no terminator after it the commands that follow still count.
+        cases = [
+            ("echo $(( 1 << n ))\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+            ("(( flags = 1 << shift ))\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+            ("python3 -c \"print(1 << n)\nprint(2)\"\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+            ("echo \"use cat <<EOF here\"\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+            ("echo 'x <<EOF'\ncat ~/.claude/CLAUDE.md", {"user_claude_md": ["read"]}),
+            ("# write it with <<EOF later\necho hi > AGENTS.md", {"project_agents_md": ["wrote"]}),
+            # an apostrophe in a comment opens no quote: the cut heredoc after it is still a body
+            ("# don't skip this\ncat > /tmp/r.md <<'E'\nprose > AGENTS.md", {}),
+            # a cut heredoc after a quoted "<<" is still a body
+            ("echo \"x <<EOF\"\ncat > /tmp/r.md <<'E'\nprose > AGENTS.md", {}),
+            # arithmetic over several lines, and in its older spelling
+            ("echo $((\n 1 << n\n))\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+            ("echo $[1<<n]\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+            # two heredocs opened on one line both close: what follows them is read
+            ("cat > /tmp/a <<'A' && python3 - <<'B'\nx > AGENTS.md\nA\nopen('CLAUDE.md')\nB\ncat ~/.claude/CLAUDE.md", {"user_claude_md": ["read"]}),
+        ]
+        for command, want in cases:
+            with self.subTest(command=command):
+                call = [tool_use("Bash", {"command": command}, "toolu_01"), tool_result("toolu_01", "some output")]
+                self.assertEqual(self.scan(call)["stores"], want)
+
+    def test_shell_context_tells_code_from_quotes_comments_and_arithmetic(self) -> None:
+        code = [
+            "(( x )); cat <<E", "( (cd x); cat <<E", "# don't\ncat <<E", "f() { cat <<E", "case $x in a) cat <<E",
+            "for ((i=0; i<3; i++)); do cat <<E", "echo \\\" ; cat <<E", "diff <(cat a) <(cat <<E", "echo $'it\\'s'; cat <<E",
+            # a command substitution is code again, also inside a double-quoted string
+            "git commit -m \"$(cat <<E", "x=\"$(printf '%s' \"$(cat <<E", "echo `cat <<E", "echo \"`cat <<E",
+        ]
+        not_code = [
+            "bash -c 'cat <<E", "echo \"a <<E", "echo 'a' \"b\" 'c <<E", "# x <<E", "echo $((\n1 <<E", "echo \"$((1 <<E", "echo $[1 <<E",
+        ]
+        for text in code:
+            self.assertIn(om.shell_context(text, text.index("<<E")), ("", "$(", "(", "`"), text)
+        for text in not_code:
+            self.assertNotIn(om.shell_context(text, text.index("<<E")), ("", "$(", "(", "`"), text)
+
     def test_a_shell_read_of_a_missing_instruction_file_is_not_a_read(self) -> None:
         rec = self.scan([
             tool_use("Bash", {"command": "cat AGENTS.md; echo done"}, "toolu_01"),

@@ -1,5 +1,5 @@
 {
- "collector_version": "0.6.4",
+ "collector_version": "0.6.6",
  "groups": [
   {
    "attachment_types": {},
@@ -718,7 +718,7 @@
     },
     "project_claude_md": {
      "loaded": false,
-     "read": true,
+     "read": false,
      "wrote": true
     }
    },
@@ -790,11 +790,6 @@
      "loaded": false,
      "read": true,
      "wrote": false
-    },
-    "project_claude_md": {
-     "loaded": false,
-     "read": false,
-     "wrote": true
     },
     "session_start_hook_context": {
      "loaded": true,
@@ -2586,7 +2581,7 @@
     "project_claude_md": {
      "loaded": false,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "project_files": {
      "loaded": false,
@@ -3088,11 +3083,6 @@
    },
    "side": "cloud-sandbox",
    "stores": {
-    "claude_rules": {
-     "loaded": false,
-     "read": false,
-     "wrote": true
-    },
     "memory_tool_channel_private": {
      "loaded": false,
      "read": true,
@@ -3146,7 +3136,7 @@
     "user_claude_md": {
      "loaded": true,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "user_memory_block": {
      "loaded": true,
@@ -3162,11 +3152,6 @@
    "side": "cloud-unknown",
    "stores": {
     "project_agents_md": {
-     "loaded": false,
-     "read": true,
-     "wrote": false
-    },
-    "project_claude_md": {
      "loaded": false,
      "read": true,
      "wrote": false

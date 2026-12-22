@@ -127,7 +127,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from collections.abc import Iterator
 
-COLLECTOR_VERSION = "0.6.5"
+COLLECTOR_VERSION = "0.6.6"
 SCHEMA_VERSION = 2
 COUNTS_SCHEMA_VERSION = 1
 SUPPRESS_BELOW = 3
@@ -513,6 +513,8 @@ def classify_instruction_file(rec: Record, entry: object) -> None:
 
 # the rest of the opening line stays: it can redirect the command
 _HEREDOC_RE = re.compile(r"(?<!<)<<-?[^\S\n]*\\?(['\"]?)([A-Za-z_]\w*)\1([^\n]*)(?=\n)(?s:.*?)\n\s*\2\b")
+# an opening line alone: what is left of a heredoc whose terminator line never comes
+_HEREDOC_OPEN_RE = re.compile(r"(?<!<)<<-?[^\S\n]*\\?(['\"]?)([A-Za-z_]\w*)\1([^\n]*)\n")
 _SHELL_PATH_RE = re.compile(r"(?:~|\$HOME|\$\{HOME\}|/|[A-Za-z]:[\\/])[^\s\"'|;&<>()]*")
 _INPUT_KEY_RE = re.compile(r'"(file_path|notebook_path|path|path_prefix|command|glob|pattern)":\s*"((?:[^"\\]|\\.)*)')
 
@@ -649,6 +651,91 @@ _SEGMENT_RE = re.compile(r"\|\||&&|(?<![>&])&(?![>&])|(?<!>)\||[;()\n`]")
 # a quoted string, an escaped character or a comment, whichever starts first
 _QUOTE_OR_COMMENT_RE = re.compile(
     r'(?P<quoted>"(?:[^"\\]|\\.)*"|\'[^\']*\')|(?P<escaped>\\.)|(?P<comment>(?<![^\s;&|()])#[^\n]*)', re.DOTALL)
+
+
+# what a command or process substitution, a subshell or backticks hold is code again
+_CODE_INSIDE = frozenset(("", "$(", "(", "`"))
+
+
+def shell_context(text: str, at: int) -> str:
+    """What position ``at`` of a shell command is inside of.
+
+    ``""``, ``"$("``, ``"("`` or a backtick where the shell reads code; else the
+    opener of the innermost construct that is not code: a quote, ``#`` for a
+    comment, ``((`` or ``$[`` for arithmetic. A command substitution inside a
+    double-quoted string is code, which is how a commit message or a pull
+    request text is usually passed: ``-m "$(cat <<'EOF'``.
+    """
+    stack: list[str] = []
+    comment = False
+    i = 0
+    while i < at:
+        char = text[i]
+        top = stack[-1] if stack else ""
+        if comment:
+            comment = char != "\n"
+        elif top == "'":
+            if char == "'":
+                stack.pop()
+        elif char == "\\":
+            i += 1  # the next character is escaped
+        elif top == "$'":
+            if char == "'":
+                stack.pop()
+        elif top == '"' or top in _CODE_INSIDE:
+            code = top != '"'
+            if char == '"':
+                stack.pop() if top == '"' else stack.append('"')
+            elif text.startswith("$((", i) or (code and text.startswith("((", i) and text[i - 1:i] in ("", " ", "\t", "\n", ";", "&", "|")):
+                stack.append("((")
+                i += 2 if char == "$" else 1
+            elif text.startswith("$(", i):
+                stack.append("$(")
+                i += 1
+            elif char == "`":
+                stack.pop() if top == "`" else stack.append("`")
+            elif not code:
+                pass  # the rest opens nothing inside a double-quoted string
+            elif char == "'":
+                stack.append("'")
+            elif text.startswith(("$'", "$["), i):
+                stack.append(text[i:i + 2])
+                i += 1
+            elif char == "#" and text[i - 1:i] in ("", " ", "\t", "\n", ";", "&", "|", "(", ")"):
+                comment = True
+            elif char == "(":
+                stack.append("(")
+            elif char == ")" and top in ("$(", "("):
+                stack.pop()
+        elif (top == "((" and text.startswith("))", i)) or (top == "$[" and char == "]"):
+            stack.pop()
+            i += 1 if top == "((" else 0
+        i += 1
+    return "#" if comment else stack[-1] if stack else ""
+
+
+def without_heredoc_bodies(command: str) -> str:
+    """The command with its heredoc bodies taken out; the rest of each opening line stays.
+
+    A body with no terminator line runs to the end of the command, as in the
+    shell. The compact extract cuts a long command, and the prose of a cut body
+    read as commands would name files that nothing touched. Only an opener the
+    shell would read as one starts such a body: ``<<`` and a word inside a
+    quoted string, a comment or an arithmetic expression hide nothing.
+    """
+    text = command
+    while True:
+        # again for a second heredoc opened on the same line: its opener was kept with the first one's line
+        shorter = _HEREDOC_RE.sub(lambda m: m.group(3) + "\n", text)
+        if shorter == text:
+            break
+        text = shorter
+    for match in _HEREDOC_OPEN_RE.finditer(text):
+        if shell_context(text, match.start()) in _CODE_INSIDE:
+            return text[:match.start()] + match.group(3) + "\n"
+    return text
+
+
 # a redirection operator, a shell word (quoted parts included), or a quote that never closes
 _TOKEN_RE = re.compile(
     r'(?P<op>(?:\d+|&)?>>?(?:\||&(?:\d+|-))?|<+(?:&(?:\d+|-))?)'
@@ -811,7 +898,7 @@ def parse_shell(command: str) -> tuple[str, list[ShellWord]]:
     and written when it is a redirect's target or an argument a known writer
     changes. Any other command, a heredoc body and a comment name nothing.
     """
-    text = _HEREDOC_RE.sub(lambda m: m.group(3) + "\n", command.replace("\\\n", "  "))
+    text = without_heredoc_bodies(command.replace("\\\n", "  "))
 
     def blank(match: re.Match[str]) -> str:
         found = match.group(0)
@@ -884,7 +971,7 @@ def shell_instruction_accesses(command: str) -> list[tuple[str, str, str]]:
     not count, and neither does a command that only names the file (``git
     add``, ``ls``, ``echo``).
     """
-    shows_reads = pipeline_prints_only_what_it_read(_QUOTED_RE.sub('""', _HEREDOC_RE.sub(r"\3\n", command)))
+    shows_reads = pipeline_prints_only_what_it_read(_QUOTED_RE.sub('""', without_heredoc_bodies(command)))
     found = []
     for word in parse_shell(command)[1]:
         name = norm(word.text)
