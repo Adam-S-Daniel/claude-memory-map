@@ -570,6 +570,17 @@ class CloudTranscripts(unittest.TestCase):
         self.assertEqual((sub["source"], sub["side"]), ("cloud-subagents", "cloud-sandbox"))
         self.assertEqual(sub["stores"], {"skills_listing": ["loaded"], "user_claude_md": ["loaded"]})
 
+    def test_a_cloud_subagent_that_made_a_stand_in_is_flagged(self) -> None:
+        side = dict(transcript_rows()[0], isSidechain=True)
+        made = dict(tool_use("Bash", {"command": "echo x > /tmp/fix/CLAUDE.md; cat /tmp/fix/CLAUDE.md"}), isSidechain=True)
+        sessions = {"cse_a": {"teleport-events": transcript_rows(), "teleport-events-subagents": [side, made],
+                              "events": [{"type": "system", "subtype": "init", "cwd": "/home/user/repo"}]}}
+        with tempfile.TemporaryDirectory() as tmp:
+            got = self.fetched(tmp, sessions, [{"id": "cse_a", "tags": ["hearth-thread"],
+                                                "origin_kind": "claude-in-hearth", "environment_kind": "anthropic_cloud"}])
+        sub = got[("cse_a", "subagent")]
+        self.assertEqual((sub["stores"], sub["flags"]), ({}, ["made_in_temp_folder"]))
+
     def test_a_cloud_subagent_s_prompt_is_not_evidence(self) -> None:
         # As on a device: the prompt is the parent's words, whatever it quotes.
         quoted = "<project-memory nonce=\"0123456789abcdef0123456789abcdef\">notes</project-memory> <relay from=\"coordinator\">"
@@ -814,7 +825,7 @@ class ShellAccesses(unittest.TestCase):
     def test_a_powershell_backslash_escapes_nothing(self) -> None:
         for between in ("; ", "\n"):
             command = "cd C:\\r\\" + between + "cat CLAUDE.md"
-            self.assertIn(("C:/r/CLAUDE.md", "read", "", False),
+            self.assertIn(("C:/r/CLAUDE.md", "read", "", "", True),
                           om.shell_instruction_accesses(om.shell_text("PowerShell", command)))
         self.assertEqual(om.shell_text("Bash", "a\\ b"), "a\\ b")
 
@@ -826,6 +837,11 @@ class ShellAccesses(unittest.TestCase):
             ("cd /a/b; cd ..; cat ./AGENTS.md", [("/a/AGENTS.md", "read")]),
             ("cd /a/b\ncd c/d\ncat ../AGENTS.md", [("/a/b/c/AGENTS.md", "read")]),
             ("mkdir -p /a && cd /a && cat x/CLAUDE.md", [("/a/x/CLAUDE.md", "read")]),
+            # a cd after && is taken to have run: in the records that is how a test project is built
+            ("mkdir -p /a && cd /a\ncat CLAUDE.md", [("/a/CLAUDE.md", "read")]),
+            ("cd /a && builtin cd /b && cat CLAUDE.md", [("/b/CLAUDE.md", "read")]),
+            # above the home folder is nowhere this can name
+            ("cd ~/..; cat example/.claude/CLAUDE.md", [("~/../example/.claude/CLAUDE.md", "read")]),
             # a subshell's cd ends with the subshell
             ("cd /a && (cd b && cat CLAUDE.md); cat AGENTS.md", [("/a/b/CLAUDE.md", "read"), ("/a/AGENTS.md", "read")]),
             ("x=$(cd /b && pwd); cat CLAUDE.md", [("CLAUDE.md", "read")]),
@@ -843,6 +859,9 @@ class ShellAccesses(unittest.TestCase):
                 "case $1 in a) cd /a ;; esac\ncat CLAUDE.md",
                 "true || cd /a; cat CLAUDE.md",
                 "echo x | cd /a; cat CLAUDE.md",
+                "cd /a | true; cat CLAUDE.md",
+                "cd /a & cat CLAUDE.md",
+                "cd /a; eval cd /b; cat CLAUDE.md",
                 "cd /a 2>/dev/null; cat CLAUDE.md",
                 "cd /a && cd - && cat CLAUDE.md",
                 "cd /a; cd; cat CLAUDE.md",
@@ -860,16 +879,28 @@ class ShellAccesses(unittest.TestCase):
 
     def test_only_sed_in_place_edits_a_file_that_is_already_there(self) -> None:
         cases = [
-            ("sed -i 's/a/b/' CLAUDE.md", [("wrote", True)]),
-            ("sed -n 1,5p CLAUDE.md > AGENTS.md", [("wrote", False), ("read", False)]),
-            ("sed -i 's/a/b/' x.md > CLAUDE.md", [("wrote", False)]),
-            ("echo hi > CLAUDE.md", [("wrote", False)]),
-            ("echo hi >> CLAUDE.md", [("wrote", False)]),
-            ("cp a.md CLAUDE.md; rm AGENTS.md; touch CLAUDE.md", [("wrote", False)] * 3),
+            ("sed -i 's/a/b/' CLAUDE.md", [("wrote", "edit")]),
+            ("sed -n 1,5p CLAUDE.md > AGENTS.md", [("wrote", ""), ("read", "")]),
+            ("sed -i 's/a/b/' x.md > CLAUDE.md", [("wrote", "")]),
+            ("echo hi > CLAUDE.md", [("wrote", "")]),
+            # an append makes the file when it is not there
+            ("echo hi >> CLAUDE.md", [("wrote", "")]),
+            ("echo hi | tee -a CLAUDE.md", [("wrote", "")]),
+            ("cp a.md CLAUDE.md; touch CLAUDE.md", [("wrote", "")] * 2),
         ]
         for command, expected in cases:
             with self.subTest(command=command):
                 self.assertEqual([access[1::2] for access in om.shell_instruction_accesses(command)], expected)
+
+    def test_taking_an_instruction_file_away_is_not_a_write_of_it(self) -> None:
+        for command in ("rm CLAUDE.md README.md index.ts", "rm -f /home/example/repo/AGENTS.md; unlink CLAUDE.local.md",
+                        "cd /home/example/repo && rm AGENTS.md"):
+            with self.subTest(command=command):
+                self.assertEqual(om.shell_instruction_accesses(command), [])
+        self.assertEqual(om.shell_instruction_accesses(om.shell_text("PowerShell", "Remove-Item C:\\r\\CLAUDE.md")), [])
+        # moving it aside reads it, and moving it back writes it
+        self.assertEqual([access[:2] for access in om.shell_instruction_accesses("mv CLAUDE.md x.bak; mv x.bak CLAUDE.md")],
+                         [("CLAUDE.md", "read"), ("CLAUDE.md", "wrote")])
 
     def test_hook_output_cut_short_counts_only_when_it_names_context(self) -> None:
         self.assertEqual(om.model_visible('{"systemMessage": "CLAUDE.md is lo', cut=True), "")
@@ -1391,6 +1422,20 @@ class StrictMatching(unittest.TestCase):
             [tool_use("Bash", {"command": "echo y > /home/example/.claude/jobs/ab12cd34/tmp/w/AGENTS.md"})],
             [tool_use("Write", {"file_path": "C:\\Users\\example\\AppData\\Local\\Temp\\t\\CLAUDE.md", "content": "x"})],
             [tool_use("PowerShell", {"command": "cd C:\\Users\\example\\AppData\\Local\\Temp\\t; 'x' > CLAUDE.md"})],
+            [tool_use("Bash", {"command": "echo x > /private/tmp/p/CLAUDE.md"})],
+            [tool_use("Bash", {"command": "echo x > /dev/shm/p/AGENTS.md"})],
+            # Windows and macOS do not tell upper case from lower: this is one file
+            [tool_use("Write", {"file_path": "C:\\Users\\example\\AppData\\Local\\Temp\\t\\CLAUDE.md", "content": "x"}),
+             tool_use("Read", {"file_path": "c:\\users\\example\\appdata\\local\\temp\\t\\CLAUDE.md"})],
+            # an append makes the file when it is not there, and so does one after a removal
+            [tool_use("Bash", {"command": "mkdir -p /tmp/fix/h1 && echo '# rule' >> /tmp/fix/h1/AGENTS.md"}),
+             tool_use("Bash", {"command": "cat /tmp/fix/h1/AGENTS.md"})],
+            [tool_use("Bash", {"command": "rm -f /tmp/fix/CLAUDE.md"}),
+             tool_use("Bash", {"command": "echo x > /tmp/fix/CLAUDE.md && cat /tmp/fix/CLAUDE.md"})],
+            # with results: the write settles, and the file is still the session's own
+            [tool_use("Bash", {"command": "echo x > /tmp/fix/CLAUDE.md"}, "toolu_01"), tool_result("toolu_01", ""),
+             tool_use("Edit", {"file_path": "/tmp/fix/CLAUDE.md", "old_string": "x", "new_string": "y"}, "toolu_02"),
+             tool_result("toolu_02", "ok")],
             # the file was not there: the read failed, and then the session made it
             [tool_use("Bash", {"command": "cat /tmp/fix/CLAUDE.md"}, "toolu_01"),
              tool_result("toolu_01", "cat: /tmp/fix/CLAUDE.md: No such file or directory", is_error=True),
@@ -1404,7 +1449,7 @@ class StrictMatching(unittest.TestCase):
         for extra in cases:
             with self.subTest(extra=extra):
                 rec = self.scan(extra)
-                self.assertEqual((rec["stores"], rec["flags"]), ({}, ["temp_folder_stand_in"]))
+                self.assertEqual((rec["stores"], rec["flags"]), ({}, ["made_in_temp_folder"]))
 
     def test_a_file_that_was_already_in_a_temp_folder_is_a_repository_s(self) -> None:
         read, both = {"project_agents_md": ["read"]}, {"project_agents_md": ["read", "wrote"]}
@@ -1425,7 +1470,62 @@ class StrictMatching(unittest.TestCase):
             with self.subTest(extra=extra):
                 rec = self.scan(extra)
                 self.assertEqual(rec["stores"], stores)
-                self.assertEqual(rec["flags"], ["temp_folder_stand_in"] if "sub/AGENTS.md" in str(extra) else [])
+                self.assertEqual(rec["flags"], ["made_in_temp_folder"] if "sub/AGENTS.md" in str(extra) else [])
+
+    def test_a_failed_shell_command_may_still_have_made_the_file(self) -> None:
+        home = "/tmp/claude-0/sp/home/.claude/CLAUDE.md"
+        # the script failed after it wrote the file: the write is not counted, and the later read finds the session's own file
+        made = [tool_use("Bash", {"command": "set -e\nprintf 'stand-in' > " + home + "\npython3 check.py"}, "toolu_01"),
+                tool_result("toolu_01", "Traceback (most recent call last): ...", is_error=True),
+                tool_use("Bash", {"command": "cat " + home}, "toolu_02"), tool_result("toolu_02", "stand-in")]
+        rec = self.scan(made)
+        self.assertEqual((rec["stores"], rec["flags"]), ({}, ["made_in_temp_folder"]))
+        # with nothing done to the file afterwards there is nothing to flag
+        rec = self.scan(made[:2])
+        self.assertEqual((rec["stores"], rec["flags"]), ({}, []))
+        # a command that could not write it made nothing
+        rec = self.scan([tool_use("Bash", {"command": "echo x > /tmp/r/AGENTS.md"}, "toolu_01"),
+                         tool_result("toolu_01", "bash: /tmp/r/AGENTS.md: No such file or directory", is_error=True),
+                         tool_use("Bash", {"command": "git clone -q https://example.com/r.git /tmp/r && cat /tmp/r/AGENTS.md"},
+                                  "toolu_02"), tool_result("toolu_02", "# Repo")])
+        self.assertEqual((rec["stores"], rec["flags"]), ({"project_agents_md": ["read"]}, []))
+        # the Write tool refuses a file it has not read: the file was there
+        rec = self.scan([tool_use("Write", {"file_path": "/tmp/r/AGENTS.md", "content": "x"}, "toolu_01"),
+                         tool_result("toolu_01", "File has not been read yet. Read it first before writing to it.", is_error=True),
+                         tool_use("Read", {"file_path": "/tmp/r/AGENTS.md"}, "toolu_02"), tool_result("toolu_02", "# Repo"),
+                         tool_use("Write", {"file_path": "/tmp/r/AGENTS.md", "content": "x"}, "toolu_03"),
+                         tool_result("toolu_03", "ok")])
+        self.assertEqual((rec["stores"], rec["flags"]), ({"project_agents_md": ["read", "wrote"]}, []))
+
+    def test_a_cd_the_result_shows_failing_takes_its_names_with_it(self) -> None:
+        command = "cd /home/example/.claude; cat CLAUDE.md; cat /home/example/repo/AGENTS.md"
+        for error in ("/bin/bash: line 1: cd: /home/example/.claude: No such file or directory",
+                      "cd: no such file or directory: /home/example/.claude",
+                      "sh: 1: cd: can't cd to /home/example/.claude",
+                      "Set-Location: Cannot find path '/home/example/.claude' because it does not exist."):
+            with self.subTest(error=error):
+                rec = self.scan([tool_use("Bash", {"command": command}, "toolu_01"),
+                                 tool_result("toolu_01", error + "\n# notes\n# Repo")])
+                # the file named by its whole path was read wherever the command stood
+                self.assertEqual(rec["stores"], {"project_agents_md": ["read"]})
+        rec = self.scan([tool_use("Bash", {"command": command}, "toolu_01"), tool_result("toolu_01", "# notes\n# Repo")])
+        self.assertEqual(rec["stores"], {"project_agents_md": ["read"], "user_claude_md": ["read"]})
+
+    def test_a_path_that_climbs_out_of_a_temp_folder_is_not_in_it(self) -> None:
+        rec = self.scan([tool_use("Write", {"file_path": "/tmp/../home/example/repo/CLAUDE.md", "content": "x"})])
+        self.assertEqual((rec["stores"], rec["flags"]), ({"project_claude_md": ["wrote"]}, []))
+
+    def test_what_an_earlier_machine_made_says_nothing_of_this_one_s_files(self) -> None:
+        # the cloud phase wrote a file in its own /tmp, before the first record that says where it ran;
+        # the read on this machine is of this machine's file
+        rec = self.scan([
+            attachment("skill_listing", content="x"),
+            tool_use("Write", {"file_path": "/tmp/r/AGENTS.md", "content": "x"}),
+            attachment("environment", snapshot={"workingDirectory": "/home/user/repo", "platform": "linux"}),
+            attachment("environment", snapshot={"workingDirectory": "/home/example/repo", "platform": "linux"}),
+            tool_use("Read", {"file_path": "/tmp/r/AGENTS.md"}),
+        ], head={"cwd": "/home/example/repo"})
+        self.assertEqual((rec["stores"], rec["flags"]), ({"project_agents_md": ["read"]}, ["moved_session_earlier_phase"]))
 
     def test_a_session_that_starts_in_a_temp_folder_has_it_as_its_project(self) -> None:
         own = [tool_use("Bash", {"command": "echo x > /tmp/workspace-ab12/CLAUDE.md; cd /tmp/workspace-ab12/sub && echo y > AGENTS.md"})]
@@ -1435,6 +1535,16 @@ class StrictMatching(unittest.TestCase):
         other = [tool_use("Bash", {"command": "echo x > /tmp/workspace-ab12-other/CLAUDE.md"})]
         self.assertEqual(self.scan(other, head={"cwd": "/tmp/workspace-ab12"})["stores"], {})
         self.assertEqual(self.scan(own, head={"cwd": "/"})["stores"], {})
+        # the folder a scripted run says it started in, and a Windows one in another spelling
+        started = [{"type": "system", "subtype": "init", "cwd": "/tmp/workspace-ab12"}] + own
+        self.assertEqual(self.scan(started)["stores"], {"project_claude_md": ["wrote"], "project_agents_md": ["wrote"]})
+        windows = [tool_use("Write", {"file_path": "c:\\users\\example\\appdata\\local\\temp\\ws\\CLAUDE.md", "content": "x"})]
+        rec = self.scan(windows, head={"cwd": "C:\\Users\\example\\AppData\\Local\\Temp\\ws"})
+        self.assertEqual((rec["stores"], rec["flags"]), ({"project_claude_md": ["wrote"]}, []))
+
+    def test_a_session_that_only_takes_an_instruction_file_away_wrote_none(self) -> None:
+        rec = self.scan([tool_use("Bash", {"command": "bun init -y && cat CLAUDE.md && rm CLAUDE.md README.md index.ts"})])
+        self.assertEqual(rec["stores"], {"project_claude_md": ["read"]})
 
     def test_codex_s_user_file_is_no_project_s(self) -> None:
         rec = self.scan([

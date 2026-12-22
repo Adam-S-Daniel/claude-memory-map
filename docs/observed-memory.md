@@ -156,22 +156,30 @@ like a store, from passing as an access:
   "memory" in its name is not one.
 - A session moved here from another machine keeps that machine's records.
   They are dropped and the session is flagged `moved_session_earlier_phase`.
-- A file named `CLAUDE.md` or `AGENTS.md` is a project's wherever it sits,
-  with three exceptions. The one in the home folder's `.claude` is the
-  user-level file. Codex's own user-level file, `~/.codex/AGENTS.md`, is no
-  project's and is not counted. And in a temp folder (`/tmp`, a scratch
-  folder, the temp folder of a background job) such a file counts only if it
-  was there before the session first wrote it whole: a file of a repository
-  cloned there, which the session read or edited in place. One the session
-  wrote from nothing is a stand-in that a test made. No read or write of it
-  counts, and the session is flagged `temp_folder_stand_in`. A session that
-  started in the temp folder has that folder as its project.
+- An instruction file (`CLAUDE.md`, `AGENTS.md`, `CLAUDE.local.md`, a rules
+  file) is a project's wherever it sits, with three exceptions. The one in
+  the home folder's `.claude` is the user-level file. Codex's own user-level
+  file, `~/.codex/AGENTS.md`, is no project's and is not counted. And in a
+  temp folder (`/tmp`, a scratch folder, the temp folder of a background job)
+  the first call of the session to reach the file decides what it is. A call
+  that reads it, or edits it in place, found it there: a file of a repository
+  cloned or checked out there, and it counts. A call that writes it, whole or
+  by appending, made it: a test's stand-in, a scratch copy, a download. No
+  read or write of that file counts, and the session is flagged
+  `made_in_temp_folder`. A shell command that failed may still have written
+  the file before it failed, so its write is not counted but does mark the
+  file as made. A session that started in the temp folder has that folder as
+  its project.
 - A bare name (`cat CLAUDE.md`) is read from the folder that an earlier `cd`
   of the same command names: after `cd ~/.claude` it is the user-level file,
   after `cd` into a temp folder it falls under the rule above. A `cd` is
-  followed only where it is sure to run and to show a failure: not inside a
-  branch, a loop or a function, not after `||` or a pipe, not with its errors
-  thrown away.
+  followed where the command runs it in its own shell and would show its
+  failure: not inside a branch, a loop or a function, not after `||`, not in
+  a pipeline or the background, not with its errors thrown away. One after
+  `&&` is taken to have run. When the result shows a `cd` failing, the names
+  that rested on a `cd` are not counted.
+- Taking an instruction file away (`rm`) is not a write of it. Moving one
+  aside reads it, and moving one into place writes it.
 
 ## How to run it
 
@@ -655,18 +663,26 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   than through such a variable, is not counted, because a quoted name is most
   often a pattern or prose. A real access made that way is missed.
 - A Bash command is counted as a write only when it redirects, tees, copies or
-  moves into the path, removes it or edits it in place.
-- A stand-in is told only from the session's own calls. One that a program
-  the session ran wrote, or that another session made (its parent, say),
-  counts like a repository's file once the session reads it. A throwaway
-  project outside a temp folder counts like any other. The other way round, a
-  repository's file in a temp clone that a session overwrites whole without
-  reading it first is taken for a stand-in: a real write made that way is
-  missed.
-- A folder change made in an earlier call is not followed: a bare
-  `CLAUDE.md` then counts as a project's file wherever the shell stood. For
-  the other stores a relative path is never counted, only the `cd` into the
-  store's folder.
+  moves into the path, removes it or edits it in place. For an instruction
+  file a removal is not a write.
+- A file the session made in a temp folder is told only from the session's
+  own calls. One that a program the session ran wrote, or that another
+  session made (its parent, say), counts like a repository's file once the
+  session reads it; so does a copy of a whole folder of such files. A
+  throwaway project outside a temp folder counts like any other, and so does
+  a fixture or a template kept inside a repository under an instruction
+  file's name. The other way round, a repository's file in a temp clone that
+  a session overwrites or appends to without reading it first is taken for
+  one it made: a real write made that way is missed.
+- A "wrote" for an instruction file says a call put the file there or changed
+  it, not that it holds notes Claude chose to keep: a file moved aside and
+  back, or copied in for an experiment, is a write.
+- A folder change is followed only inside one command and only where its
+  target can be worked out. After a `cd` in an earlier call, or one into a
+  folder named by a command's output, a bare `CLAUDE.md` counts as a
+  project's file wherever the shell stood. A `cd` after `&&` is taken to have
+  run even when the command before it failed. For the other stores a relative
+  path is never counted, only the `cd` into the store's folder.
 - The surface of an older project session on a device is told from its prompt
   and first message, not from a product mark.
 - A transcript holds more than what the session was handed: the model's own
