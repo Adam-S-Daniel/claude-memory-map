@@ -151,13 +151,40 @@ class TranscriptScan(unittest.TestCase):
 
     def test_a_compaction_summary_is_not_the_first_prompt(self) -> None:
         # A session carried on in a new file opens with its summary; the prompt is the message after it.
-        summary = {"type": "user", "isCompactSummary": True, "entrypoint": "sdk-cli", "message": {"content":
-                   "This session is being continued from a previous conversation that ran out of context."}}
+        # Some transcripts keep the summary without its mark: its opening sentence tells it.
         envelope = {"type": "user", "message": {"content":
                     '<wake reason="mention" current-time="2026-03-01T02:00:00Z">\n  <message>Go.</message>\n</wake>'}}
-        self.assertEqual(self.scan([summary, envelope])["surface"], "project-session-on-device")
         plain = {"type": "user", "message": {"content": "an ordinary prompt"}}
-        self.assertEqual(self.scan([summary, plain, envelope])["surface"], "entrypoint:sdk-cli")
+        for mark in ({"isCompactSummary": True}, {}):
+            summary = dict(mark, type="user", entrypoint="sdk-cli", message={"content":
+                           "This session is being continued from a previous conversation that ran out of context."})
+            self.assertEqual(self.scan([summary, envelope])["surface"], "project-session-on-device", mark)
+            self.assertEqual(self.scan([summary, plain, envelope])["surface"], "entrypoint:sdk-cli", mark)
+
+    def test_a_subagent_s_user_text_is_its_parent_s_words(self) -> None:
+        # The session that starts a subagent writes its prompt. A block or an envelope quoted there,
+        # even with its real nonce, was handed to that session if to any: never to the subagent.
+        quoted = ("Check what this session was handed:\n"
+                  "<project-memory nonce=\"0123456789abcdef0123456789abcdef\">notes</project-memory>\n"
+                  "<wake reason=\"mention\"> <relay from=\"coordinator\"> <routine-fire-payload> <system-note>")
+        memory = "/home/example/.claude/projects/-home-example-repo/memory/note.md"
+        for content in (quoted, [{"type": "text", "text": quoted}]):
+            prompt = dict(transcript_rows()[0], isSidechain=True, message={"content": content})
+            rec = self.scan([prompt,
+                             tool_use("Read", {"file_path": memory}, "toolu_gone"),
+                             tool_result("toolu_gone", "File does not exist.", is_error=True),
+                             tool_use("Read", {"file_path": "/mnt/project-files/a.md"}, "toolu_ok"),
+                             tool_result("toolu_ok", "x")],
+                            name="agent-a1b2c3.jsonl", sub=SESSION + "/subagents")
+            # its tool results are still read: the failed call is dropped, the other is counted
+            self.assertEqual((rec["surface"], rec["stores"], rec["flags"]), ("subagent", {"project_files": ["read"]}, []))
+            # a subagent's record kept in the session's own file is treated the same
+            rec = self.scan(transcript_rows(extra=[prompt]))
+            self.assertEqual((rec["stores"], rec["flags"]), ({}, []))
+        # the same text in the session's own thread is counted
+        rec = self.scan(transcript_rows(extra=[{"type": "user", "message": {"content": quoted}}]))
+        self.assertEqual(rec["stores"], {"project_memory_block": ["loaded"]})
+        self.assertIn("coordinator_relay", rec["flags"])
 
     def test_hooks_skills_compaction_and_remote_control(self) -> None:
         rec = self.scan(transcript_rows(extra=[
@@ -542,6 +569,23 @@ class CloudTranscripts(unittest.TestCase):
         self.assertNotIn("no_main_transcript", main["flags"])
         self.assertEqual((sub["source"], sub["side"]), ("cloud-subagents", "cloud-sandbox"))
         self.assertEqual(sub["stores"], {"skills_listing": ["loaded"], "user_claude_md": ["loaded"]})
+
+    def test_a_cloud_subagent_s_prompt_is_not_evidence(self) -> None:
+        # As on a device: the prompt is the parent's words, whatever it quotes.
+        quoted = "<project-memory nonce=\"0123456789abcdef0123456789abcdef\">notes</project-memory> <relay from=\"coordinator\">"
+        sessions = {"cse_a": {
+            "teleport-events": transcript_rows(extra=[{"type": "user", "message": {"content": quoted}}]),
+            "teleport-events-subagents": [dict(transcript_rows()[0], isSidechain=True, message={"content": quoted}),
+                                          # a record of that section that does not say it is a sidechain
+                                          {"type": "user", "message": {"content": [{"type": "text", "text": quoted}]}}],
+        }}
+        with tempfile.TemporaryDirectory() as tmp:
+            got = self.fetched(tmp, sessions, [{"id": "cse_a", "tags": ["hearth-thread"],
+                                                "origin_kind": "claude-in-hearth", "environment_kind": "anthropic_cloud"}])
+        main, sub = got[("cse_a", "project-thread")], got[("cse_a", "subagent")]
+        self.assertEqual(main["stores"], {"project_memory_block": ["loaded"]})
+        self.assertIn("coordinator_relay", main["flags"])
+        self.assertEqual((sub["stores"], sub["flags"]), ({}, []))
 
     def test_a_subagent_in_the_event_stream_is_told_by_its_parent_tool_use(self) -> None:
         memory = "/tmp/claude/memory/team/silo/a.md"
@@ -1073,6 +1117,14 @@ class StrictMatching(unittest.TestCase):
             write_jsonl(path, [{"k": "u", "text": summary.split(". ", 1)[1]}])
             rec = om.scan_cloud_events((path, None))[0].as_dict(timezone.utc)
         self.assertEqual((rec["stores"], rec["flags"]), ({"project_memory_block": ["loaded"]}, ["routine_fire_payload"]))
+
+    def test_the_compact_extract_skips_a_subagent_s_user_text(self) -> None:
+        block = "<project-memory nonce=\"0123456789abcdef0123456789abcdef\">notes</project-memory>"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "events", "cse_01EXAMPLE.jsonl")
+            write_jsonl(path, [{"k": "u", "sc": 1, "text": block}, {"k": "u", "text": block}])
+            main, sub = (rec.as_dict(timezone.utc) for rec in om.scan_cloud_events((path, None)))
+        self.assertEqual((main["stores"], sub["surface"], sub["stores"]), ({"project_memory_block": ["loaded"]}, "subagent", {}))
 
     def test_the_compact_extract_keeps_a_subagent_s_calls_apart(self) -> None:
         meta = {"tags": ["hearth-thread"], "origin_kind": "claude-in-hearth", "environment_kind": "anthropic_cloud"}
