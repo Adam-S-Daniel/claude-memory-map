@@ -1228,11 +1228,30 @@ class StrictMatching(unittest.TestCase):
         ]
         not_code = [
             "bash -c 'cat <<E", "echo \"a <<E", "echo 'a' \"b\" 'c <<E", "# x <<E", "echo $((\n1 <<E", "echo \"$((1 <<E", "echo $[1 <<E",
+            # "((" straight after a reserved word is arithmetic too
+            "while((x=1 <<E", "for((i=1 <<E", "if((1 <<E",
         ]
         for text in code:
             self.assertIn(om.shell_context(text, text.index("<<E")), ("", "$(", "(", "`"), text)
         for text in not_code:
             self.assertNotIn(om.shell_context(text, text.index("<<E")), ("", "$(", "(", "`"), text)
+
+    def test_a_command_is_scanned_once_however_many_openers_it_quotes(self) -> None:
+        # A quoted text can hold any number of "<<word" lines. Each is asked about, in one pass over the command.
+        command = "echo \"" + "".join(f"line <<W{n}\n" for n in range(300)) + "\"\ncat CLAUDE.md"
+        calls: list[int] = []
+        real = om.shell_contexts
+
+        def counting(text: str, stops: Sequence[int]) -> list[str]:
+            calls.append(len(stops))
+            return real(text, stops)
+
+        om.shell_contexts = counting
+        try:
+            self.assertEqual(om.without_heredoc_bodies(command), command)
+        finally:
+            om.shell_contexts = real
+        self.assertEqual(calls, [300])
 
     def test_a_shell_read_of_a_missing_instruction_file_is_not_a_read(self) -> None:
         rec = self.scan([

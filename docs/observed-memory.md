@@ -632,10 +632,11 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   (`path_probe_unverified`), so a real access made that way is missed.
 - A path reached through a shell variable (`F=/path/to/file; cat "$F"`) is
   not counted: the collector does not follow assignments, and a variable set
-  from a command could point anywhere. The one exception is `$HOME` at the
-  start of an unquoted path. An instruction file (`CLAUDE.md`, `AGENTS.md`)
-  named inside quotes is not counted either, because a quoted name is most
-  often a pattern or prose. A real access made either way is missed.
+  from a command could point anywhere. The one exception is `$HOME` (or
+  `${HOME}`) at the start of an unquoted path. An instruction file
+  (`CLAUDE.md`, `AGENTS.md`) whose whole name is inside quotes is not counted
+  either, because a quoted name is most often a pattern or prose. A real
+  access made either way is missed.
 - A Bash command is counted as a write only when it redirects, tees, copies or
   moves into the path, removes it or edits it in place.
 - The surface of an older project session on a device is told from its prompt
