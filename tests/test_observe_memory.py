@@ -1176,15 +1176,39 @@ class StrictMatching(unittest.TestCase):
         cases = [
             ("cat > /tmp/report.md <<'EOF'\nthe hook installed it -> /root/.claude/CLAUDE.md\nit also wrote > AGENTS.md", {}),
             ("python3 - <<'PY'\ntext = \"\"\"so the block lands in\n`<scratch>/CLAUDE.md` as a session gets it, then > /mnt/project-files/log.md", {}),
+            ("cat > /tmp/a <<-EOF\n\tprose > AGENTS.md", {}),
             # the opening line still redirects the command
             ("cat > CLAUDE.md <<EOF\nsee > AGENTS.md", {"project_claude_md": ["wrote"]}),
             ("cat >> /mnt/project-files/log.md <<'EOF'\nnotes > ~/.claude/CLAUDE.md", {"project_files": ["wrote"]}),
             # with its terminator, what follows the heredoc is read as before
             ("cat > /tmp/report.md <<'EOF'\nprose > AGENTS.md\nEOF\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+            # a closed heredoc, then a cut one
+            ("cat > /tmp/a <<A\nx\nA\ncat CLAUDE.md\ncat <<B\nprose > AGENTS.md", {"project_claude_md": ["read"]}),
         ]
         for command, want in cases:
-            call = [tool_use("Bash", {"command": command}, "toolu_01"), tool_result("toolu_01", "some output")]
-            self.assertEqual(self.scan(call)["stores"], want, command)
+            with self.subTest(command=command):
+                call = [tool_use("Bash", {"command": command}, "toolu_01"), tool_result("toolu_01", "some output")]
+                self.assertEqual(self.scan(call)["stores"], want)
+
+    def test_only_a_heredoc_the_shell_would_open_hides_what_follows(self) -> None:
+        # "<<" and a word also stand in arithmetic, in a quoted program or sentence and in a comment.
+        # None of those opens a heredoc, so with no terminator after it the commands that follow still count.
+        cases = [
+            ("echo $(( 1 << n ))\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+            ("(( flags = 1 << shift ))\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+            ("python3 -c \"print(1 << n)\nprint(2)\"\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+            ("echo \"use cat <<EOF here\"\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
+            ("echo 'x <<EOF'\ncat ~/.claude/CLAUDE.md", {"user_claude_md": ["read"]}),
+            ("# write it with <<EOF later\necho hi > AGENTS.md", {"project_agents_md": ["wrote"]}),
+            # an apostrophe in a comment opens no quote: the cut heredoc after it is still a body
+            ("# don't skip this\ncat > /tmp/r.md <<'E'\nprose > AGENTS.md", {}),
+            # a cut heredoc after a quoted "<<" is still a body
+            ("echo \"x <<EOF\"\ncat > /tmp/r.md <<'E'\nprose > AGENTS.md", {}),
+        ]
+        for command, want in cases:
+            with self.subTest(command=command):
+                call = [tool_use("Bash", {"command": command}, "toolu_01"), tool_result("toolu_01", "some output")]
+                self.assertEqual(self.scan(call)["stores"], want)
 
     def test_a_shell_read_of_a_missing_instruction_file_is_not_a_read(self) -> None:
         rec = self.scan([
