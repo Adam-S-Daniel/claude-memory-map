@@ -372,6 +372,64 @@ One finding of this audit was itself wrong, and the map showed it for a day.
   prompt. On the same data the two flags are the only keys that change. Both
   rules have tests that fail on the collector before them.
 
+## Second correction, 2026-12-22: stand-in files
+
+Four "writes · seen" claims that the map cited rested on files that are no
+repository's.
+
+- **What was shown.** The data said that cloud sessions started on the web,
+  cloud sessions that other sessions started, and project threads in a cloud
+  sandbox had each written a repository's `CLAUDE.md`, and that a scripted CLI
+  run in WSL had written a `CLAUDE.local.md`. The map cited all four as seen.
+  A fifth key, which the map did not cite, said a cloud session running on a
+  device had written a project's `CLAUDE.md`.
+- **Where it came from.** The collector took an instruction file anywhere
+  outside the user-level folder for a project's. Every write behind the four
+  keys was to a file the session had itself just made in a temp folder: a
+  small test project built to try how instruction files load, or a stand-in
+  home folder for a test. No such file is memory for anything. The fifth key
+  was the user's own `CLAUDE.md`, written by its bare name after the command
+  had moved into the user-level folder, so the collector filed it under the
+  folder the session started in.
+- **What the records show.** In those four groups no session wrote an
+  instruction file that belongs to a repository. Their reads and loads stand.
+  The fifth group wrote the user-level file, and the data now says so.
+- **What changed.** The first call in a session to reach an instruction file
+  in a temp folder decides what the file is. A call that writes it whole made
+  it: the file is a stand-in, nothing done to it counts, and the group gets
+  the flag `temp_folder_stand_in`. A call that reads it, or edits it in place,
+  found it there: it is a clone's or a worktree's own file and counts as
+  before. A session that starts in a temp folder has that folder as its
+  project. A bare instruction-file name is read from the folder an earlier
+  `cd` in the same command names, when that `cd` is sure to have run. Codex's
+  own user file is no project's. Each rule has a test that fails on the
+  collector before it.
+- **What the map shows now.** A project thread in the cloud: reads seen,
+  writes documented. A scripted CLI run in WSL: `CLAUDE.local.md` loads, with
+  no write mark. A cloud session started on the web or by another session no
+  longer backs the write mark on its card; that mark stays, because sessions
+  started from the phone app and from the desktop app did edit a repository's
+  own file.
+- **How it was found.** By reading the calls behind every instruction-file
+  key that only a few sessions carry, after PR 165 changed which shell
+  commands count. The four keys were older than that change.
+- **How the rule was checked.** It was run on every record beside the
+  collector without it, and each session whose counts differ was read. Many
+  sessions made stand-ins; every one was a test project, a stand-in home, a
+  scratch copy or a file fetched for review. A first, stricter rule (no write
+  in a temp folder counts) was dropped because it threw out real edits in
+  clones and worktrees that live in temp folders; under the rule above those
+  count. Then the calls behind every instruction-file key the map cites that
+  only a few sessions carry were read again: each rests on a repository's own
+  file, or on the real user file.
+- **What it can still get wrong.** The rule sees only a session's own calls.
+  A stand-in that a program wrote, or that another session made, is found
+  already there and counts; one case of the first kind is known. A throwaway
+  project outside any temp folder counts. A whole-file overwrite in a temp
+  clone, with no read before it, is taken for a stand-in. These are listed
+  with the other limits in
+  [`docs/observed-memory.md`](../observed-memory.md).
+
 ## Limits
 
 See "Limits of this evidence" in

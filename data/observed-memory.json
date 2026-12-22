@@ -1,5 +1,5 @@
 {
- "collector_version": "0.6.8",
+ "collector_version": "0.6.9",
  "groups": [
   {
    "attachment_types": {},
@@ -413,7 +413,7 @@
     "project_claude_md": {
      "loaded": false,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "project_files": {
      "loaded": false,
@@ -443,7 +443,7 @@
     "user_claude_md": {
      "loaded": true,
      "read": true,
-     "wrote": false
+     "wrote": true
     }
    },
    "surface": "cloud-from-cli"
@@ -861,7 +861,8 @@
     "compaction": true,
     "project_wake_envelope": true,
     "repo_clone_outside_start_folder": true,
-    "session_start_hook_silent": true
+    "session_start_hook_silent": true,
+    "temp_folder_stand_in": true
    },
    "side": "cloud-sandbox",
    "stores": {
@@ -878,7 +879,7 @@
     "project_claude_md": {
      "loaded": true,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "session_start_hook_context": {
      "loaded": true,
@@ -970,7 +971,8 @@
     "no_event_extract": true,
     "path_probe_unverified": true,
     "repo_clone_outside_start_folder": true,
-    "session_start_hook_silent": true
+    "session_start_hook_silent": true,
+    "temp_folder_stand_in": true
    },
    "side": "cloud-sandbox",
    "stores": {
@@ -987,7 +989,7 @@
     "project_claude_md": {
      "loaded": true,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "session_start_hook_context": {
      "loaded": true,
@@ -2040,7 +2042,8 @@
     "path_probe_unverified": true,
     "prompt_auto_memory_folder": true,
     "prompt_other_memory_folder": true,
-    "remote_control": true
+    "remote_control": true,
+    "temp_folder_stand_in": true
    },
    "side": "wsl",
    "stores": {
@@ -2057,7 +2060,7 @@
     "claude_local_md": {
      "loaded": true,
      "read": false,
-     "wrote": true
+     "wrote": false
     },
     "nested_claude_md": {
      "loaded": true,
@@ -2816,7 +2819,8 @@
     "prompt_team_memory_folder": true,
     "repo_clone_outside_start_folder": true,
     "session_start_hook_silent": true,
-    "system_note": true
+    "system_note": true,
+    "temp_folder_stand_in": true
    },
    "side": "cloud-sandbox",
    "stores": {
@@ -2843,7 +2847,7 @@
     "project_claude_md": {
      "loaded": true,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "project_files": {
      "loaded": false,
@@ -2947,7 +2951,8 @@
     "path_probe_unverified": true,
     "repo_clone_outside_start_folder": true,
     "routine_fire_payload": true,
-    "session_start_hook_silent": true
+    "session_start_hook_silent": true,
+    "temp_folder_stand_in": true
    },
    "side": "cloud-sandbox",
    "stores": {
@@ -3249,7 +3254,7 @@
     },
     "user_agents_md": {
      "loaded": true,
-     "read": false,
+     "read": true,
      "wrote": false
     },
     "user_claude_md": {
@@ -3289,7 +3294,8 @@
    },
    "flags": {
     "compaction": true,
-    "path_probe_unverified": true
+    "path_probe_unverified": true,
+    "temp_folder_stand_in": true
    },
    "side": "windows",
    "stores": {
@@ -3371,7 +3377,8 @@
    },
    "flags": {
     "compaction": true,
-    "path_probe_unverified": true
+    "path_probe_unverified": true,
+    "temp_folder_stand_in": true
    },
    "side": "wsl",
    "stores": {

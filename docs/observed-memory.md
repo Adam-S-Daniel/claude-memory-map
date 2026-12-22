@@ -333,16 +333,16 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | cli | windows | L R | · | L | L R W | L | · | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cli | wsl | L R W | L R | L R W | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-cli | cloud-sandbox | · | · | · | R | · | · | · | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-cli | remote-control-device | L R | R | R W | R W | L | R W | · | L | L | L | · | · | · | · | · | · | · | · | · | R | · | · | · | · | · | · |
+| cloud-from-cli | remote-control-device | L R W | R | R | R W | L | R W | · | L | L | L | · | · | · | · | · | · | · | · | · | R | · | · | · | · | · | · |
 | cloud-from-desktop | cloud-sandbox | L | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-desktop | remote-control-device | L R | · | · | R | L | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-ios | cloud-sandbox | L | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-ios | cloud-unknown | · | · | W | R W | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-ios | remote-control-device | L R | L R | · | R | L | R | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-web | cloud-sandbox | L R W | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-web | cloud-sandbox | L R W | · | L R | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | remote-control-device | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-other | cloud-sandbox | L R W | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-other | cloud-sandbox | L R W | · | L R | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-other | remote-control-device | L R W | · | R W | R W | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cowork | desktop-app | L | · | · | · | · | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cowork-remote | cloud-sandbox | · | · | · | · | · | · | L | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
@@ -361,13 +361,13 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | project-session-on-device | windows | L | · | R | R W | L | R W | L | L | L | L | · | · | · | L | · | · | · | · | · | R | · | · | · | · | · | · |
 | project-session-on-device | wsl | L R | R | R W | R W | L | R W | L | L | L | L | · | · | · | L | · | · | · | · | · | R | · | · | · | · | · | · |
 | project-thread | cloud-ccs | L R | · | L | L R | · | · | · | L | L | L | L | · | L | L | L | L | · | R W | · | R W | R | · | · | · | · | · |
-| project-thread | cloud-sandbox | L R | · | L R W | L R W | · | · | L | L | L | L | L | · | L | L | L | L | · | R W | · | R W | L R W | · | · | · | · | · |
+| project-thread | cloud-sandbox | L R | · | L R | L R W | · | · | L | L | L | L | L | · | L | L | L | L | · | R W | · | R W | L R W | · | · | · | · | · |
 | routine | cloud-sandbox | L R | · | L R | L R W | · | · | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | cloud-ccs | R | · | · | R | · | · | · | · | · | L | · | · | · | · | · | · | · | R | · | R W | · | · | · | · | · | · |
 | subagent | cloud-sandbox | L R | · | L R W | L R W | · | · | L | L | · | L | · | L | · | · | · | · | · | R | · | R W | R | · | · | · | · | · |
 | subagent | cloud-unknown | · | · | · | R | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | desktop-app | · | · | · | · | · | · | · | · | · | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| subagent | remote-control-device | L R | L | R | R W | L | · | L | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| subagent | remote-control-device | L R | L R | R | R W | L | · | L | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | windows | L | · | L R W | L R W | L | R | L | · | · | L | · | · | · | · | · | · | · | · | · | R | · | · | · | · | · | · |
 | subagent | wsl | L R | L R W | L R W | L R W | L | R | L | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 <!-- observed-table:end -->
