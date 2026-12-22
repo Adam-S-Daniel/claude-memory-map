@@ -126,7 +126,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from collections.abc import Iterator
 
-COLLECTOR_VERSION = "0.6.2"
+COLLECTOR_VERSION = "0.6.3"
 SCHEMA_VERSION = 2
 COUNTS_SCHEMA_VERSION = 1
 SUPPRESS_BELOW = 3
