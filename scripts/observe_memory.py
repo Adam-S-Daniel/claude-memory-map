@@ -653,21 +653,65 @@ _QUOTE_OR_COMMENT_RE = re.compile(
     r'(?P<quoted>"(?:[^"\\]|\\.)*"|\'[^\']*\')|(?P<escaped>\\.)|(?P<comment>(?<![^\s;&|()])#[^\n]*)', re.DOTALL)
 
 
-def is_shell_code(text: str, at: int) -> bool:
-    """Whether the shell reads position ``at`` as code: not inside a quoted string, a comment or ``(( ))``."""
-    last: list[re.Match[str]] = []
+# what a command or process substitution, a subshell or backticks hold is code again
+_CODE_INSIDE = frozenset(("", "$(", "(", "`"))
 
-    def blank(match: re.Match[str]) -> str:
-        last[:] = [match]
-        return " " * len(match.group(0))
 
-    before = _QUOTE_OR_COMMENT_RE.sub(blank, text[:at])
-    if last and last[0].lastgroup == "comment" and last[0].end() == at:
-        return False
-    if "'" in before or '"' in before:
-        return False  # a quote opened earlier is still open here
-    line = before[before.rfind("\n") + 1:]
-    return line.count("((") <= line.count("))")
+def shell_context(text: str, at: int) -> str:
+    """What position ``at`` of a shell command is inside of.
+
+    ``""``, ``"$("``, ``"("`` or a backtick where the shell reads code; else the
+    opener of the innermost construct that is not code: a quote, ``#`` for a
+    comment, ``((`` or ``$[`` for arithmetic. A command substitution inside a
+    double-quoted string is code, which is how a commit message or a pull
+    request text is usually passed: ``-m "$(cat <<'EOF'``.
+    """
+    stack: list[str] = []
+    comment = False
+    i = 0
+    while i < at:
+        char = text[i]
+        top = stack[-1] if stack else ""
+        if comment:
+            comment = char != "\n"
+        elif top == "'":
+            if char == "'":
+                stack.pop()
+        elif char == "\\":
+            i += 1  # the next character is escaped
+        elif top == "$'":
+            if char == "'":
+                stack.pop()
+        elif top == '"' or top in _CODE_INSIDE:
+            code = top != '"'
+            if char == '"':
+                stack.pop() if top == '"' else stack.append('"')
+            elif text.startswith("$((", i) or (code and text.startswith("((", i) and text[i - 1:i] in ("", " ", "\t", "\n", ";", "&", "|")):
+                stack.append("((")
+                i += 2 if char == "$" else 1
+            elif text.startswith("$(", i):
+                stack.append("$(")
+                i += 1
+            elif char == "`":
+                stack.pop() if top == "`" else stack.append("`")
+            elif not code:
+                pass  # the rest opens nothing inside a double-quoted string
+            elif char == "'":
+                stack.append("'")
+            elif text.startswith(("$'", "$["), i):
+                stack.append(text[i:i + 2])
+                i += 1
+            elif char == "#" and text[i - 1:i] in ("", " ", "\t", "\n", ";", "&", "|", "(", ")"):
+                comment = True
+            elif char == "(":
+                stack.append("(")
+            elif char == ")" and top in ("$(", "("):
+                stack.pop()
+        elif (top == "((" and text.startswith("))", i)) or (top == "$[" and char == "]"):
+            stack.pop()
+            i += 1 if top == "((" else 0
+        i += 1
+    return "#" if comment else stack[-1] if stack else ""
 
 
 def without_heredoc_bodies(command: str) -> str:
@@ -679,9 +723,15 @@ def without_heredoc_bodies(command: str) -> str:
     shell would read as one starts such a body: ``<<`` and a word inside a
     quoted string, a comment or an arithmetic expression hide nothing.
     """
-    text = _HEREDOC_RE.sub(lambda m: m.group(3) + "\n", command)
+    text = command
+    while True:
+        # again for a second heredoc opened on the same line: its opener was kept with the first one's line
+        shorter = _HEREDOC_RE.sub(lambda m: m.group(3) + "\n", text)
+        if shorter == text:
+            break
+        text = shorter
     for match in _HEREDOC_OPEN_RE.finditer(text):
-        if is_shell_code(text, match.start()):
+        if shell_context(text, match.start()) in _CODE_INSIDE:
             return text[:match.start()] + match.group(3) + "\n"
     return text
 
