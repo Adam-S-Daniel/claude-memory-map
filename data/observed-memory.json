@@ -859,10 +859,10 @@
    },
    "flags": {
     "compaction": true,
+    "made_in_temp_folder": true,
     "project_wake_envelope": true,
     "repo_clone_outside_start_folder": true,
-    "session_start_hook_silent": true,
-    "temp_folder_stand_in": true
+    "session_start_hook_silent": true
    },
    "side": "cloud-sandbox",
    "stores": {
@@ -968,11 +968,11 @@
    "flags": {
     "compaction": true,
     "cross_session_message": true,
+    "made_in_temp_folder": true,
     "no_event_extract": true,
     "path_probe_unverified": true,
     "repo_clone_outside_start_folder": true,
-    "session_start_hook_silent": true,
-    "temp_folder_stand_in": true
+    "session_start_hook_silent": true
    },
    "side": "cloud-sandbox",
    "stores": {
@@ -2039,11 +2039,11 @@
    "flags": {
     "compaction": true,
     "cross_session_message": true,
+    "made_in_temp_folder": true,
     "path_probe_unverified": true,
     "prompt_auto_memory_folder": true,
     "prompt_other_memory_folder": true,
-    "remote_control": true,
-    "temp_folder_stand_in": true
+    "remote_control": true
    },
    "side": "wsl",
    "stores": {
@@ -2080,7 +2080,7 @@
     "project_claude_md": {
      "loaded": true,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "session_start_hook_context": {
      "loaded": true,
@@ -2810,6 +2810,7 @@
     "export_transcript": true,
     "init_auto_memory_path": true,
     "init_team_memory_path": true,
+    "made_in_temp_folder": true,
     "memory_mcp_tagged": true,
     "memory_path_prefixes": true,
     "path_probe_unverified": true,
@@ -2819,8 +2820,7 @@
     "prompt_team_memory_folder": true,
     "repo_clone_outside_start_folder": true,
     "session_start_hook_silent": true,
-    "system_note": true,
-    "temp_folder_stand_in": true
+    "system_note": true
    },
    "side": "cloud-sandbox",
    "stores": {
@@ -2947,12 +2947,12 @@
    },
    "flags": {
     "compaction": true,
+    "made_in_temp_folder": true,
     "no_main_transcript": true,
     "path_probe_unverified": true,
     "repo_clone_outside_start_folder": true,
     "routine_fire_payload": true,
-    "session_start_hook_silent": true,
-    "temp_folder_stand_in": true
+    "session_start_hook_silent": true
    },
    "side": "cloud-sandbox",
    "stores": {
@@ -3084,7 +3084,8 @@
     "total_tokens_reminder": true
    },
    "flags": {
-    "compaction": true
+    "compaction": true,
+    "made_in_temp_folder": true
    },
    "side": "cloud-sandbox",
    "stores": {
@@ -3294,8 +3295,8 @@
    },
    "flags": {
     "compaction": true,
-    "path_probe_unverified": true,
-    "temp_folder_stand_in": true
+    "made_in_temp_folder": true,
+    "path_probe_unverified": true
    },
    "side": "windows",
    "stores": {
@@ -3377,8 +3378,8 @@
    },
    "flags": {
     "compaction": true,
-    "path_probe_unverified": true,
-    "temp_folder_stand_in": true
+    "made_in_temp_folder": true,
+    "path_probe_unverified": true
    },
    "side": "wsl",
    "stores": {

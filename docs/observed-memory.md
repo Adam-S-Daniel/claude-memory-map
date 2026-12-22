@@ -361,7 +361,7 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | duet-own-chat | cloud-ccs | R | · | · | R | · | · | · | · | · | L | L | L | L | L | L | · | R W | R W | R | R W | · | · | · | · | · | · |
 | duet-own-chat | cloud-sandbox | L | · | · | · | · | · | · | L | L | L | L | L | L | L | · | · | R W | · | · | R | L | · | · | · | · | · |
 | entrypoint:sdk-cli | windows | L | · | L | L | L | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| entrypoint:sdk-cli | wsl | L R | L R | L R W | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| entrypoint:sdk-cli | wsl | L R | L R | L R | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | no-entrypoint | windows | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | no-entrypoint | wsl | L | L | · | R | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | project-coordinator | cloud-ccs | · | · | · | · | · | · | · | · | · | L | L | · | L | L | L | L | R W | R W | · | R W | · | · | · | · | · | · |

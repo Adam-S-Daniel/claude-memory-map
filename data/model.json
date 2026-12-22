@@ -2514,19 +2514,23 @@
         },
         {
          "card": "wsl_scripted",
+         "quote": [
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
          "observed": [
           "observed-memory:entrypoint:sdk-cli@wsl:project_claude_md.loaded",
-          "observed-memory:entrypoint:sdk-cli@wsl:project_claude_md.read",
-          "observed-memory:entrypoint:sdk-cli@wsl:project_claude_md.wrote"
+          "observed-memory:entrypoint:sdk-cli@wsl:project_claude_md.read"
          ],
          "writes": true
         },
         {
          "card": "wsl_subagents",
+         "quote": [
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
          "observed": [
           "observed-memory:subagent@wsl:project_claude_md.loaded",
-          "observed-memory:subagent@wsl:project_claude_md.read",
-          "observed-memory:subagent@wsl:project_claude_md.wrote"
+          "observed-memory:subagent@wsl:project_claude_md.read"
          ],
          "writes": true
         },
