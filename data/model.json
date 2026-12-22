@@ -2427,19 +2427,6 @@
        ]
       },
       {
-       "chip": "project_memory",
-       "reach": [
-        {
-         "card": "wsl_thread",
-         "observed": [
-          "observed-memory:project-session-on-device@wsl:project_memory_block.loaded"
-         ],
-         "note": "Seen: a project memory block was handed to a project session in WSL. Anthropic’s page says a thread on your computer starts with the project’s instructions “but not with its memory files loaded”. The session record does not say whether the project’s conversation or one of its threads started the session that received the block.",
-         "listNote": "seen in WSL; Anthropic says not loaded"
-        }
-       ]
-      },
-      {
        "chip": "user_claude_md",
        "reach": [
         {
