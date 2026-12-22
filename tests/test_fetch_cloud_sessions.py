@@ -484,6 +484,21 @@ class Budget(unittest.TestCase):
             self.assertEqual(statuses[-1], "partial (errors), 5 runs in a row")
             self.assertFalse((state / "empty.json").exists())
 
+    def test_one_answered_session_does_not_hide_an_outage(self) -> None:
+        bad = ["cse_a", "cse_b", "cse_c"]
+        api = StreamApi([session(i, "t1") for i in bad] + [session("cse_ok", "t1")], main={i: 500 for i in bad})
+        with tempfile.TemporaryDirectory() as tmp:
+            for week in range(1, 6):
+                api.sessions[-1]["updated_at"] = "t%d" % week
+                status = run(api, Path(tmp), day="2026-12-0%d" % week)[0]
+            self.assertEqual(status, "partial (errors), 5 runs in a row")
+
+    def test_same_day_reruns_do_not_set_a_session_aside(self) -> None:
+        api = StreamApi([session("cse_bad", "t1")], main={"cse_bad": 500})
+        with tempfile.TemporaryDirectory() as tmp:
+            for _ in range(4):
+                self.assertEqual(run(api, Path(tmp), day="2026-12-01")[0], "partial (errors)")
+
     def test_the_status_line_carries_no_session_count(self) -> None:
         api = FakeApi([session("cse_" + str(i), "t" + str(i)) for i in range(12)])
         with tempfile.TemporaryDirectory() as tmp:

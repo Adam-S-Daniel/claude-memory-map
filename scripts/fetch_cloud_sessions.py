@@ -48,9 +48,10 @@ It writes, under ``--state DIR`` (keep it outside any repository):
   so ``--retry-unserved-every N`` retries them on one run in N (a session
   whose ``updated_at`` changed is due at once, whatever N);
 * ``errors.json``: per session, the ``updated_at`` it last failed at and how
-  many times it has failed there. From the third failure it joins
+  many days it has failed there. From the third it joins
   ``empty.json``'s slow retry cycle and no longer makes a run ``partial``; a
-  new ``updated_at`` starts the count again;
+  new ``updated_at`` starts the count again. When several fail in a run, and
+  more than are answered, none is set aside and the run stays ``partial``;
 * ``runs.json``: how many runs in a row have ended ``partial`` (counted at most
   once a UTC day, so a same-day rerun does not lengthen the streak), the day of
   the last partial run, and how many runs there have been.
@@ -434,7 +435,8 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
     status = "complete"
     failed: collections.Counter[str] = collections.Counter()
     done = 0
-    answered = False
+    answered = 0
+    today = (day or utc_day)()
     errored: dict[str, int] = {}  # session id -> runs in a row that ended in an error
     # Report even when a login or rate-limit error ends the run early.
     try:
@@ -457,12 +459,14 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
                 # session is served: it stays due (not in empty.json) and the run is partial.
                 failed["http " + str(err.status) if err.status else "other error"] += 1
                 before = failures.get(row["id"])
-                count = 1 + (before[1] if before and before[0] == row.get("updated_at") else 0)
-                failures[row["id"]] = [row.get("updated_at"), count]
+                same = bool(before) and before[0] == row.get("updated_at")
+                # Counted once a day, as the streak is, so same-day reruns in a short fault do not add up.
+                count = (before[1] + (before[2] != today) if same else 1)
+                failures[row["id"]] = [row.get("updated_at"), count, today]
                 write_atomic(failures_path, json.dumps(failures, sort_keys=True))
                 errored[row["id"]] = count
                 continue
-            answered = True
+            answered += 1
             if not lines:
                 failed[reason] += 1
                 empty[row["id"]] = row.get("updated_at")
@@ -480,15 +484,15 @@ def refresh(state: Path, fetch: Fetch, max_sessions: int, max_wait: int,
             report("cloud fetch: not fetched this run: "
                    + ", ".join(k + " " + str(v) for k, v in sorted(failed.items())))
     # A session that keeps failing would keep every run partial, so from ERROR_LIMIT it waits like an
-    # unserved one. When several fail and none is answered the fault is not theirs: none is set aside.
-    outage = len(errored) > 1 and not answered
+    # unserved one. When several fail, and more than are answered, the fault is not theirs: none is set aside.
+    outage = len(errored) > 1 and len(errored) > answered
     parked = set() if outage else {i for i, count in errored.items() if count >= ERROR_LIMIT}
     if parked:
         empty.update({r["id"]: r.get("updated_at") for r in due if r["id"] in parked})
         write_atomic(empty_path, json.dumps(empty, sort_keys=True))
     if len(errored) > len(parked) and status == "complete":
         status = "partial (errors)"
-    streak = record_run(state, status != "complete", (day or utc_day)())
+    streak = record_run(state, status != "complete", today)
     if streak > 1:
         status += ", " + str(streak) + " runs in a row"
     return status

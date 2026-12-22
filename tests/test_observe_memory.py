@@ -714,6 +714,39 @@ class ShellAccesses(unittest.TestCase):
         self.assertEqual(self.modes("npm install " + self.FILE + "/pkg.tgz"), set())
         self.assertEqual(self.modes("sudo install -m 600 a " + self.FILE), {"wrote"})
 
+    def test_an_option_s_value_is_not_a_file_the_command_touches(self) -> None:
+        for command in ("touch -r " + self.FILE + " a", "Set-Content -Path a.txt -Value " + self.FILE,
+                        "Set-Content a.txt " + self.FILE, "New-Item -ItemType SymbolicLink -Path l -Target " + self.FILE,
+                        "ln -s " + self.FILE, "rsync a b --exclude " + self.FILE, "grep -rn foo --include " + self.FILE + " .",
+                        "grep -m 1 " + self.FILE + " docs/a.md", "grep -e " + self.FILE + " docs/a.md"):
+            with self.subTest(command=command):
+                self.assertEqual(self.modes(command), set())
+        self.assertEqual(self.modes("Copy-Item -Destination D:/bk -Path " + self.FILE), {"read"})
+        self.assertEqual(self.modes("Copy-Item -Path a -Destination " + self.FILE), {"wrote"})
+        self.assertEqual(self.modes("rsync -t " + self.FILE + " b"), {"read"})
+        self.assertEqual(self.modes("grep -m 1 foo " + self.FILE), {"read"})
+
+    def test_a_wrapper_does_not_hide_the_command_it_runs(self) -> None:
+        for command in ("timeout -k 1 5 cat ", "nohup cat ", "sudo -u bob cat ", "time -p cat ", "nice -n 5 cat ", "find -L "):
+            with self.subTest(command=command):
+                self.assertEqual(self.modes(command + self.FILE), {"read"})
+        self.assertEqual(self.modes("command -v cat " + self.FILE), set())
+        self.assertEqual(self.modes("echo hi >| " + self.FILE), {"wrote"})
+        self.assertIn((self.FILE, "wrote", "hidden"), om.shell_accesses("echo hi 2>/dev/null >| " + self.FILE))
+
+    def test_a_powershell_backslash_escapes_nothing(self) -> None:
+        for between in ("; ", "\n"):
+            command = "cd C:\\r\\" + between + "cat CLAUDE.md"
+            self.assertIn(("CLAUDE.md", "read", ""),
+                          om.shell_instruction_accesses(om.shell_text("PowerShell", command)))
+        self.assertEqual(om.shell_text("Bash", "a\\ b"), "a\\ b")
+
+    def test_hook_output_cut_short_counts_only_when_it_names_context(self) -> None:
+        self.assertEqual(om.model_visible('{"systemMessage": "CLAUDE.md is lo', cut=True), "")
+        context = '{"hookSpecificOutput": {"additionalContext": "rules'
+        self.assertEqual(om.model_visible(context, cut=True), context)
+        self.assertEqual(om.model_visible("plain", cut=True), "plain")
+
 
 class FoundInReview(unittest.TestCase):
     """Inputs that once marked a store that was not reached, or missed one that was."""

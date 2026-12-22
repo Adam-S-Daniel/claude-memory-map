@@ -26,6 +26,10 @@ test('checks: one name in two check suites is two checks', () => {
   assert.equal(W.summarizeChecks(two, []).state, 'failure');
   const rerun = [inSuite(1, run('build', 1, 'completed', 'failure')), inSuite(1, run('build', 2, 'completed', 'success'))];
   assert.equal(W.summarizeChecks(rerun, []).state, 'success');
+  // a second run on the same commit cancels the first: only the newer one counts
+  const cancelled = [inSuite(1, run('build', 1, 'completed', 'cancelled')), inSuite(2, run('build', 2, 'completed', 'success'))];
+  assert.equal(W.summarizeChecks(cancelled, []).state, 'success');
+  assert.equal(W.summarizeChecks(cancelled.slice(0, 1), []).state, 'failure');
 });
 
 test('checks: a legacy status alone is not a verdict while no check run exists yet', () => {

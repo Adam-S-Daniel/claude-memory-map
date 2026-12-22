@@ -54,8 +54,12 @@ function summarizeChecks(checkRuns, statuses){
     const key = `${r.check_suite?.id}/${r.name}`;
     if (!latest.has(key) || r.id > latest.get(key).id) latest.set(key, r);
   }
+  // A run cancelled or gone stale says nothing once a newer run of its name exists, whichever suite that is in.
+  const superseded = r => ['cancelled', 'stale'].includes(r.conclusion) &&
+    [...latest.values()].some(other => other.name === r.name && other.id > r.id);
   const failed = [], pending = [];
   for (const r of latest.values()){
+    if (superseded(r)) continue;
     if (r.status !== 'completed') pending.push(r.name);
     else if (BAD.has(r.conclusion)) failed.push({ name: r.name, url: r.html_url || r.details_url });
     else if (!GOOD.has(r.conclusion)) pending.push(r.name);

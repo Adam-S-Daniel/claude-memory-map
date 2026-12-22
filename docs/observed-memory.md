@@ -62,9 +62,9 @@ of the session's file, after a first line that names the layout
 The first version of this script asked only for the second form, so every load
 it reported for a cloud session was a subagent's. A file saved in an older
 layout is fetched again. A network, server or bad-response failure leaves a session due and makes the
-run `partial`; from the third failure at one `updated_at` (`errors.json`) the
+run `partial`; from the third day of failure at one `updated_at` (`errors.json`) the
 session is retried like an unserved one (below) and no longer makes a run
-`partial`. When several fail and none is answered, it is an outage: none is
+`partial`. When several fail, and more than are answered, it is an outage: none is
 set aside and the run stays `partial`. A session that none of the three requests serves (403, 404 or
 no events on each) is not marked fetched: it goes in `empty.json` at
 its `updated_at`, and later runs try it again only after every session not yet

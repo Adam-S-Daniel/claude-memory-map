@@ -552,7 +552,7 @@ _ERRORS_DISCARDED_RE = re.compile(
     r"(?:2>>?|&>>?)\s*/dev/null|2>&-|>\s*/dev/null\s+2>&1|2>\s*\$null"
     r"|-ErrorAction\s+(?:SilentlyContinue|Ignore)|-ea\s+(?:0|SilentlyContinue|Ignore)", re.IGNORECASE)
 _EXISTENCE_TEST_RE = re.compile(r"^\s*(?:(?:el)?if\s|while\s|until\s)?\s*!?\s*(?:\[\[?\s|test\s)|\bTest-Path\b", re.IGNORECASE)
-_COMMAND_BREAK_RE = re.compile(r"\|\||&&|[;\n|(){}`]")
+_COMMAND_BREAK_RE = re.compile(r"\|\||&&|(?<!>)\||[;\n(){}`]")
 _OTHER_COMMANDS_RE = re.compile(r"\|\||&&|[;\n(){}`]")
 # Commands that print nothing when their file is missing and its error is thrown away,
 # and filters that print nothing when nothing reaches them.
@@ -563,6 +563,9 @@ _SILENT_WHEN_MISSING = frozenset((
 _PASS_THROUGH = frozenset((
     "head", "tail", "sort", "uniq", "cat", "grep", "egrep", "fgrep", "rg", "cut", "tr", "sed", "nl", "column", "fold",
 ))
+
+
+_FIND_LINK_OPTIONS = frozenset(("-L", "-H", "-P"))
 
 
 def mask_quotes(text: str) -> str:
@@ -587,6 +590,8 @@ def names_one_file(stage: str, verb: str) -> bool:
     named = 0
     for word in words[1:]:
         if re.match(r"^(?:\d*>>?|&>>?)", word) or word in ("/dev/null", "$null"):
+            continue
+        if verb == "find" and word in _FIND_LINK_OPTIONS:
             continue
         if verb == "find" and (word.startswith("-") or word in ("!", "\\(")):
             break
@@ -629,16 +634,23 @@ def proof_needed(masked: str, start: int, end: int) -> str:
 
 
 # The ampersand of a redirect (``2>&1``, ``&>file``) does not end a command.
-_SEGMENT_RE = re.compile(r"\|\||&&|(?<![>&])&(?![>&])|[|;()\n`]")
+_SEGMENT_RE = re.compile(r"\|\||&&|(?<![>&])&(?![>&])|(?<!>)\||[;()\n`]")
 # a quoted string, an escaped character or a comment, whichever starts first
 _QUOTE_OR_COMMENT_RE = re.compile(
     r'(?P<quoted>"(?:[^"\\]|\\.)*"|\'[^\']*\')|(?P<escaped>\\.)|(?P<comment>(?<![^\s;&|()])#[^\n]*)', re.DOTALL)
 # a redirection operator, a shell word (quoted parts included), or a quote that never closes
 _TOKEN_RE = re.compile(
-    r'(?P<op>(?:\d+|&)?>>?(?:&(?:\d+|-))?|<+(?:&(?:\d+|-))?)'
+    r'(?P<op>(?:\d+|&)?>>?(?:\||&(?:\d+|-))?|<+(?:&(?:\d+|-))?)'
     r'|(?P<word>(?:"(?:[^"\\]|\\.)*"|\'[^\']*\'|\\.|[^\s"\'<>\\])+)'
     r'|(?P<stray>["\'\\])', re.DOTALL)
-_COMMAND_PREFIXES = frozenset(("sudo", "time", "command", "exec", "nice", "env"))
+_COMMAND_PREFIXES = frozenset(("sudo", "time", "command", "exec", "nice", "env", "nohup", "timeout"))
+# The options of those that take the next word as their value. "command -v" and "exec -a" run nothing
+# or rename it, so the options of those two are left where they stand.
+_PREFIX_VALUE_OPTIONS = {
+    "sudo": frozenset(("-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-r", "-t", "-U")),
+    "nice": frozenset(("-n",)), "env": frozenset(("-u", "-C")), "timeout": frozenset(("-s", "-k")),
+    "time": frozenset(("-o", "-f")), "nohup": frozenset(),
+}
 # words that can stand before the command of a segment
 _SHELL_KEYWORDS = frozenset(("if", "then", "elif", "else", "while", "until", "do", "!", "{"))
 # Commands whose file arguments they read, and those that take a pattern or script first.
@@ -664,6 +676,42 @@ _OUTPUT_OPTIONS = {
     "curl": re.compile(r"^(?:-[a-zA-Z]*o|--output)$"),
     "wget": re.compile(r"^(?:-[a-zA-Z]*O|--output-document)$"),
 }
+
+
+# The options, by command, whose next word is a value and not a file the command reads or writes.
+_GREP_VALUES = frozenset(("-e", "-f", "-m", "-A", "-B", "-C", "-d", "-g", "-t", "--include", "--exclude", "--exclude-dir"))
+_VALUE_OPTIONS = {
+    **{verb: _GREP_VALUES for verb in ("grep", "egrep", "fgrep", "rg")},
+    "sed": frozenset(("-e", "-f", "-l")), "awk": frozenset(("-f", "-F", "-v")),
+    "touch": frozenset(("-r", "-d", "-t", "--reference", "--date")),
+    "truncate": frozenset(("-r", "-s", "--reference", "--size")),
+    "mkdir": frozenset(("-m",)), "install": frozenset(("-m", "-o", "-g", "-S")),
+    "rsync": frozenset(("-e", "-f", "--exclude", "--include", "--filter", "--exclude-from", "--include-from",
+                        "--files-from", "--log-file", "--rsh")),
+}
+_POWERSHELL_VALUES = frozenset((
+    "-value", "-target", "-itemtype", "-type", "-filter", "-include", "-exclude", "-encoding", "-name", "-pattern",
+    "-totalcount", "-head", "-first", "-tail", "-last", "-delimiter", "-stream", "-credential", "-depth", "-context",
+    "-inputobject", "-width", "-readcount", "-erroraction", "-attributes",
+))
+
+
+def _takes_value(verb: str, option: str) -> bool:
+    """Whether an option of this command is followed by a value that is no file it reads or writes."""
+    if verb == "gc" or "-" in verb:
+        return option.lower() in _POWERSHELL_VALUES
+    return option in _VALUE_OPTIONS.get(verb, ())
+
+
+def _past_prefix(words: list[tuple[str, int, int]]) -> list[tuple[str, int, int]]:
+    """The command a prefix such as ``sudo -u x`` or ``timeout 5`` runs."""
+    prefix, words = words[0][0].lower(), words[1:]
+    if prefix in _PREFIX_VALUE_OPTIONS:
+        while words and words[0][0].startswith("-"):
+            words = words[2 if words[0][0] in _PREFIX_VALUE_OPTIONS[prefix] else 1:]
+        if prefix == "timeout":
+            words = words[1:]
+    return words
 
 
 class ShellWord(NamedTuple):
@@ -703,16 +751,22 @@ def _arguments(verb: str, words: list[tuple[str, int, int]]) -> Iterator[tuple[s
     skip_pattern = verb in _PATTERN_FIRST and not any(raw.lower() in ("-e", "-f", "-pattern") for raw, _, _ in args)
     named: list[tuple[str, int, int]] = []
     into: list[tuple[str, int, int]] = []
-    target_next = False
+    target_next = value_next = False
     for raw, start, end in args:
+        if value_next:
+            value_next = False
+            continue
+        if verb == "find" and raw in _FIND_LINK_OPTIONS:
+            continue
         if verb == "find" and (raw.startswith("-") or raw in ("!", "\\(")):
             break
         if verb in _COPIERS and raw.startswith("--target-directory="):
             into.append((raw.partition("=")[2], start, end))
-        elif verb in _COPIERS and raw == "-t":
+        elif (verb in ("cp", "mv", "install", "ln") and raw in ("-t", "--target-directory")
+              or verb in _COPIERS and raw.lower() == "-destination"):
             target_next = True
         elif raw.startswith("-"):
-            continue
+            value_next = _takes_value(verb, raw)
         elif target_next:
             target_next = False
             into.append((raw, start, end))
@@ -722,7 +776,8 @@ def _arguments(verb: str, words: list[tuple[str, int, int]]) -> Iterator[tuple[s
         else:
             named.append((raw, start, end))
     if verb in _COPIERS:
-        if not into and named:
+        # with one file and no target, cp fails, rsync lists, and ln and Copy-Item write in the working folder
+        if not into and len(named) > 1:
             into = [named.pop()]
         # a link reads nothing of what it points at
         for word in [] if verb == "ln" else named:
@@ -730,6 +785,9 @@ def _arguments(verb: str, words: list[tuple[str, int, int]]) -> Iterator[tuple[s
         for word in into:
             yield (*word, "wrote")
         return
+    if verb in ("set-content", "add-content"):
+        # a second word is the content
+        named = named[:1]
     for word in named:
         yield (*word, "wrote" if in_place or verb in _FILE_WRITERS else "read")
 
@@ -777,7 +835,10 @@ def parse_shell(command: str) -> tuple[str, list[ShellWord]]:
             operator = ""
         while words and (words[0][0].lower() in _COMMAND_PREFIXES | _SHELL_KEYWORDS
                          or re.match(r"^\w+=", words[0][0]) or (len(words) > 1 and words[1][0] == "=")):
-            words = words[2:] if len(words) > 1 and words[1][0] == "=" else words[1:]
+            if words[0][0].lower() in _COMMAND_PREFIXES:
+                words = _past_prefix(words)
+            else:
+                words = words[2:] if len(words) > 1 and words[1][0] == "=" else words[1:]
         if words:
             verb = _unquoted(words[0][0]).rsplit("/", 1)[-1].lower()
             files += [(*arg, verb in _PATH_READERS) for arg in _arguments(verb, words)]
@@ -839,6 +900,16 @@ def instruction_store(path: str) -> str | None:
     return None
 
 
+def shell_text(name: str, command: str) -> str:
+    """A shell tool's command in the form ``parse_shell`` reads.
+
+    PowerShell escapes with a backquote, and its backslash is only a path separator.
+    """
+    if name != "PowerShell":
+        return command
+    return command.replace("`\r\n", "  ").replace("`\n", "  ").replace("\\", "/")
+
+
 def tool_targets(name: str, tool_input: dict[str, Any]) -> list[tuple[str, str | None, str]]:
     """The paths one file or shell tool call names as its target, never its content.
 
@@ -847,7 +918,7 @@ def tool_targets(name: str, tool_input: dict[str, Any]) -> list[tuple[str, str |
     """
     if name in ("Bash", "PowerShell"):
         command = tool_input.get("command")
-        return shell_accesses(command) if isinstance(command, str) else []
+        return shell_accesses(shell_text(name, command)) if isinstance(command, str) else []
     if name == "Grep":
         keys = ("path", "glob")
     elif name == "Glob":
@@ -916,7 +987,7 @@ def classify_tool(rec: Record, name: object, tool_input: object, tool_id: object
             if store:
                 accesses.append((store, mode, path.rstrip("/").rsplit("/", 1)[-1], ""))
         if kind_mode is None and isinstance(tool_input.get("command"), str):
-            for path, mode, proof in shell_instruction_accesses(tool_input["command"]):
+            for path, mode, proof in shell_instruction_accesses(shell_text(name, tool_input["command"])):
                 store = instruction_store(path)
                 if store:
                     accesses.append((store, mode, path.rsplit("/", 1)[-1], proof))
@@ -1122,19 +1193,21 @@ def foreign_instructions(files: list[Any], cwd: object) -> bool:
     return bool(paths) and all(elsewhere(path, cwd) for path in paths)
 
 
-def model_visible(stdout: str) -> str:
+def model_visible(stdout: str, cut: bool = False) -> str:
     """The part of a hook's stdout that reaches the model.
 
     A JSON object is the hook's answer to the harness: only its
     ``hookSpecificOutput.additionalContext`` is added to the session, and a
     ``systemMessage`` is a warning shown to the user. Other text is added as is.
+    With ``cut`` the text may end early, so an object that does not parse counts
+    only when it names ``additionalContext``.
     """
     if not stdout.lstrip().startswith("{"):
         return stdout
     try:
         answer = json.loads(stdout)
     except (ValueError, RecursionError):
-        return stdout
+        return "" if cut and '"additionalContext"' not in stdout else stdout
     if not isinstance(answer, dict):
         return stdout
     specific = answer.get("hookSpecificOutput")
@@ -1447,7 +1520,8 @@ def scan_cloud_events(task: tuple[str, dict[str, Any] | None]) -> list[Record]:
                     if event.get("event") == "SessionStart" and event.get("type") in (
                             None, "hook_success", "hook_additional_context"):
                         out = str(event.get("out") or "")
-                        session_start_hook(rec, out if event.get("type") == "hook_additional_context" else model_visible(out))
+                        session_start_hook(rec, out if event.get("type") == "hook_additional_context"
+                                           else model_visible(out, cut=True))
                 elif kind == "c":
                     rec.flags.add("compaction")
     except (OSError, EOFError):
