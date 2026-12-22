@@ -163,12 +163,13 @@ like a store, from passing as an access:
   temp folder (`/tmp`, a scratch folder, the temp folder of a background job)
   the first call of the session to reach the file decides what it is. A call
   that reads it, or edits it in place, found it there: a file of a repository
-  cloned or checked out there, and it counts. A call that writes it, whole or
-  by appending, made it: a test's stand-in, a scratch copy, a download. No
-  read or write of that file counts, and the session is flagged
-  `made_in_temp_folder`. A shell command that failed may still have written
-  the file before it failed, so its write is not counted but does mark the
-  file as made. A session that started in the temp folder has that folder as
+  cloned or checked out there, and it counts. Any other write made it (a
+  redirect, an append, a copy into place, `touch`): a test's stand-in, a
+  scratch copy, a download. No read or write of that file counts, and the
+  session is flagged `made_in_temp_folder`. The shell makes a redirect's file
+  before the command runs, so the redirect of a command that failed is not
+  counted but does mark the file as made, unless the same command read the
+  file first. A session that started in the temp folder has that folder as
   its project.
 - A bare name (`cat CLAUDE.md`) is read from the folder that an earlier `cd`
   of the same command names: after `cd ~/.claude` it is the user-level file,
@@ -176,8 +177,8 @@ like a store, from passing as an access:
   followed where the command runs it in its own shell and would show its
   failure: not inside a branch, a loop or a function, not after `||`, not in
   a pipeline or the background, not with its errors thrown away. One after
-  `&&` is taken to have run. When the result shows a `cd` failing, the names
-  that rested on a `cd` are not counted.
+  `&&` is taken to have run. When the result shows a `cd` into a folder of
+  that name failing, the names that rested on it are not counted.
 - Taking an instruction file away (`rm`) is not a write of it. Moving one
   aside reads it, and moving one into place writes it.
 
@@ -672,8 +673,8 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   throwaway project outside a temp folder counts like any other, and so does
   a fixture or a template kept inside a repository under an instruction
   file's name. The other way round, a repository's file in a temp clone that
-  a session overwrites or appends to without reading it first is taken for
-  one it made: a real write made that way is missed.
+  a session overwrites, appends to or touches without reading it first is
+  taken for one it made: a real write made that way is missed.
 - A "wrote" for an instruction file says a call put the file there or changed
   it, not that it holds notes Claude chose to keep: a file moved aside and
   back, or copied in for an experiment, is a write.

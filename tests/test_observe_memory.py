@@ -825,7 +825,7 @@ class ShellAccesses(unittest.TestCase):
     def test_a_powershell_backslash_escapes_nothing(self) -> None:
         for between in ("; ", "\n"):
             command = "cd C:\\r\\" + between + "cat CLAUDE.md"
-            self.assertIn(("C:/r/CLAUDE.md", "read", "", "", True),
+            self.assertIn(("C:/r/CLAUDE.md", "read", "", "", "r"),
                           om.shell_instruction_accesses(om.shell_text("PowerShell", command)))
         self.assertEqual(om.shell_text("Bash", "a\\ b"), "a\\ b")
 
@@ -880,11 +880,11 @@ class ShellAccesses(unittest.TestCase):
     def test_only_sed_in_place_edits_a_file_that_is_already_there(self) -> None:
         cases = [
             ("sed -i 's/a/b/' CLAUDE.md", [("wrote", "edit")]),
-            ("sed -n 1,5p CLAUDE.md > AGENTS.md", [("wrote", ""), ("read", "")]),
-            ("sed -i 's/a/b/' x.md > CLAUDE.md", [("wrote", "")]),
-            ("echo hi > CLAUDE.md", [("wrote", "")]),
+            ("sed -n 1,5p CLAUDE.md > AGENTS.md", [("wrote", "redirect"), ("read", "")]),
+            ("sed -i 's/a/b/' x.md > CLAUDE.md", [("wrote", "redirect")]),
+            ("echo hi > CLAUDE.md", [("wrote", "redirect")]),
             # an append makes the file when it is not there
-            ("echo hi >> CLAUDE.md", [("wrote", "")]),
+            ("echo hi >> CLAUDE.md", [("wrote", "redirect")]),
             ("echo hi | tee -a CLAUDE.md", [("wrote", "")]),
             ("cp a.md CLAUDE.md; touch CLAUDE.md", [("wrote", "")] * 2),
         ]
@@ -1496,13 +1496,25 @@ class StrictMatching(unittest.TestCase):
                          tool_use("Write", {"file_path": "/tmp/r/AGENTS.md", "content": "x"}, "toolu_03"),
                          tool_result("toolu_03", "ok")])
         self.assertEqual((rec["stores"], rec["flags"]), ({"project_agents_md": ["read", "wrote"]}, []))
+        # a command that read the file before it wrote it found it there, failed or not
+        rec = self.scan([tool_use("Bash", {"command": "cat /tmp/r/AGENTS.md; python3 gen.py > /tmp/r/AGENTS.md"}, "toolu_01"),
+                         tool_result("toolu_01", "# Repo\nTraceback (most recent call last): ...", is_error=True),
+                         tool_use("Read", {"file_path": "/tmp/r/AGENTS.md"}, "toolu_02"), tool_result("toolu_02", "# Repo")])
+        self.assertEqual((rec["stores"], rec["flags"]), ({"project_agents_md": ["read"]}, []))
+        # only a redirect makes its file whatever the command does: a copy that failed wrote nothing
+        rec = self.scan([tool_use("Bash", {"command": "cp /home/example/none.md /tmp/r/AGENTS.md"}, "toolu_01"),
+                         tool_result("toolu_01", "cp: cannot stat '/home/example/none.md': No such file or directory", is_error=True),
+                         tool_use("Read", {"file_path": "/tmp/r/AGENTS.md"}, "toolu_02"), tool_result("toolu_02", "# Repo")])
+        self.assertEqual((rec["stores"], rec["flags"]), ({"project_agents_md": ["read"]}, []))
 
     def test_a_cd_the_result_shows_failing_takes_its_names_with_it(self) -> None:
         command = "cd /home/example/.claude; cat CLAUDE.md; cat /home/example/repo/AGENTS.md"
         for error in ("/bin/bash: line 1: cd: /home/example/.claude: No such file or directory",
                       "cd: no such file or directory: /home/example/.claude",
+                      "cd: string not in pwd: /home/example/.claude",
                       "sh: 1: cd: can't cd to /home/example/.claude",
-                      "Set-Location: Cannot find path '/home/example/.claude' because it does not exist."):
+                      "cd: The directory '/home/example/.claude' does not exist",
+                      "Set-Location : Cannot find path '/home/example/.claude' because it does not\nexist."):
             with self.subTest(error=error):
                 rec = self.scan([tool_use("Bash", {"command": command}, "toolu_01"),
                                  tool_result("toolu_01", error + "\n# notes\n# Repo")])
@@ -1510,6 +1522,27 @@ class StrictMatching(unittest.TestCase):
                 self.assertEqual(rec["stores"], {"project_agents_md": ["read"]})
         rec = self.scan([tool_use("Bash", {"command": command}, "toolu_01"), tool_result("toolu_01", "# notes\n# Repo")])
         self.assertEqual(rec["stores"], {"project_agents_md": ["read"], "user_claude_md": ["read"]})
+        # the result came before its call: the line that shows the cd failing is kept for it
+        rec = self.scan([tool_result("toolu_01", "sh: 1: cd: can't cd to /home/example/.claude\n# Repo"),
+                         tool_use("Bash", {"command": command}, "toolu_01")])
+        self.assertEqual(rec["stores"], {"project_agents_md": ["read"]})
+
+    def test_a_cd_that_failed_takes_only_the_names_that_rested_on_it(self) -> None:
+        cases = [
+            # the read happened in the first folder; the cd that failed came after it
+            ("cd /home/example/.claude && cat CLAUDE.md; cd /nope", "# notes\nbash: line 1: cd: /nope: No such file or directory"),
+            # a line of the file's own text, and a step of a build, that only look like a cd failing
+            ("cd /home/example/.claude && cat CLAUDE.md", "If cd: fails with Permission denied, check the mount."),
+            ("cd /home/example/.claude && make && cat CLAUDE.md", "/bin/sh: 1: cd: can't cd to build\n# notes"),
+        ]
+        for command, output in cases:
+            with self.subTest(command=command):
+                rec = self.scan([tool_use("Bash", {"command": command}, "toolu_01"), tool_result("toolu_01", output)])
+                self.assertEqual(rec["stores"], {"user_claude_md": ["read"]})
+        # a cd to the root folder cannot fail
+        rec = self.scan([tool_use("Bash", {"command": "cd / && cat CLAUDE.md; cd nope"}, "toolu_01"),
+                         tool_result("toolu_01", "# notes\nbash: line 1: cd: nope: No such file or directory")])
+        self.assertEqual(rec["stores"], {"project_claude_md": ["read"]})
 
     def test_a_path_that_climbs_out_of_a_temp_folder_is_not_in_it(self) -> None:
         rec = self.scan([tool_use("Write", {"file_path": "/tmp/../home/example/repo/CLAUDE.md", "content": "x"})])
