@@ -141,8 +141,8 @@ terminator line runs to the end of the command: the compact extract cuts a
 long command, and prose in a cut body is not a command. That holds only where
 the shell would open a heredoc, not for `<<` inside a quoted string, a comment
 or an arithmetic expression. A Glob pattern or a Grep glob does not read an
-instruction file. Four more rules keep a mention
-from passing as an access:
+instruction file. Six more rules keep a mention, or a file that only looks
+like a store, from passing as an access:
 
 - A call whose result says it failed is not counted, and when any result
   reports a store's own folder missing, no call of that session reached it.
@@ -156,6 +156,22 @@ from passing as an access:
   "memory" in its name is not one.
 - A session moved here from another machine keeps that machine's records.
   They are dropped and the session is flagged `moved_session_earlier_phase`.
+- A file named `CLAUDE.md` or `AGENTS.md` is a project's wherever it sits,
+  with three exceptions. The one in the home folder's `.claude` is the
+  user-level file. Codex's own user-level file, `~/.codex/AGENTS.md`, is no
+  project's and is not counted. And in a temp folder (`/tmp`, a scratch
+  folder, the temp folder of a background job) such a file counts only if it
+  was there before the session first wrote it whole: a file of a repository
+  cloned there, which the session read or edited in place. One the session
+  wrote from nothing is a stand-in that a test made. No read or write of it
+  counts, and the session is flagged `temp_folder_stand_in`. A session that
+  started in the temp folder has that folder as its project.
+- A bare name (`cat CLAUDE.md`) is read from the folder that an earlier `cd`
+  of the same command names: after `cd ~/.claude` it is the user-level file,
+  after `cd` into a temp folder it falls under the rule above. A `cd` is
+  followed only where it is sure to run and to show a failure: not inside a
+  branch, a loop or a function, not after `||` or a pipe, not with its errors
+  thrown away.
 
 ## How to run it
 
@@ -640,6 +656,17 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   often a pattern or prose. A real access made that way is missed.
 - A Bash command is counted as a write only when it redirects, tees, copies or
   moves into the path, removes it or edits it in place.
+- A stand-in is told only from the session's own calls. One that a program
+  the session ran wrote, or that another session made (its parent, say),
+  counts like a repository's file once the session reads it. A throwaway
+  project outside a temp folder counts like any other. The other way round, a
+  repository's file in a temp clone that a session overwrites whole without
+  reading it first is taken for a stand-in: a real write made that way is
+  missed.
+- A folder change made in an earlier call is not followed: a bare
+  `CLAUDE.md` then counts as a project's file wherever the shell stood. For
+  the other stores a relative path is never counted, only the `cd` into the
+  store's folder.
 - The surface of an older project session on a device is told from its prompt
   and first message, not from a product mark.
 - A transcript holds more than what the session was handed: the model's own

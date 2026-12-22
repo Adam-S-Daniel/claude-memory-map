@@ -814,9 +814,62 @@ class ShellAccesses(unittest.TestCase):
     def test_a_powershell_backslash_escapes_nothing(self) -> None:
         for between in ("; ", "\n"):
             command = "cd C:\\r\\" + between + "cat CLAUDE.md"
-            self.assertIn(("CLAUDE.md", "read", ""),
+            self.assertIn(("C:/r/CLAUDE.md", "read", "", False),
                           om.shell_instruction_accesses(om.shell_text("PowerShell", command)))
         self.assertEqual(om.shell_text("Bash", "a\\ b"), "a\\ b")
+
+    def test_a_relative_instruction_name_is_read_from_the_folder_the_command_moved_to(self) -> None:
+        cases = [
+            ("cd /repo/sub && cat CLAUDE.md", [("/repo/sub/CLAUDE.md", "read")]),
+            ("cd ~/.claude; cat CLAUDE.md", [("~/.claude/CLAUDE.md", "read")]),
+            ('D=/work/x; cd "$D"\nprintf x > t/CLAUDE.md', [("/work/x/t/CLAUDE.md", "wrote")]),
+            ("cd /a/b; cd ..; cat ./AGENTS.md", [("/a/AGENTS.md", "read")]),
+            ("cd /a/b\ncd c/d\ncat ../AGENTS.md", [("/a/b/c/AGENTS.md", "read")]),
+            ("mkdir -p /a && cd /a && cat x/CLAUDE.md", [("/a/x/CLAUDE.md", "read")]),
+            # a subshell's cd ends with the subshell
+            ("cd /a && (cd b && cat CLAUDE.md); cat AGENTS.md", [("/a/b/CLAUDE.md", "read"), ("/a/AGENTS.md", "read")]),
+            ("x=$(cd /b && pwd); cat CLAUDE.md", [("CLAUDE.md", "read")]),
+            ("x=`cd /b && pwd`; cat CLAUDE.md", [("CLAUDE.md", "read")]),
+            # a path that says where it is needs no folder
+            ("cd /a; cat /other/CLAUDE.md ~/r/AGENTS.md", [("/other/CLAUDE.md", "read"), ("~/r/AGENTS.md", "read")]),
+            # from an unknown start a relative cd leads nowhere known
+            ("cd sub && cat CLAUDE.md", [("CLAUDE.md", "read")]),
+            # a cd that may not run, may fail unseen, or goes somewhere the command does not state
+            *((command, [("CLAUDE.md", "read")]) for command in (
+                "if [ -d /a ]; then cd /a; fi; cat CLAUDE.md",
+                "for d in x y; do cd /a/$d; done; cat CLAUDE.md",
+                "f() { cd /a; }; cat CLAUDE.md",
+                "{ cd /a; }; cat CLAUDE.md",
+                "case $1 in a) cd /a ;; esac\ncat CLAUDE.md",
+                "true || cd /a; cat CLAUDE.md",
+                "echo x | cd /a; cat CLAUDE.md",
+                "cd /a 2>/dev/null; cat CLAUDE.md",
+                "cd /a && cd - && cat CLAUDE.md",
+                "cd /a; cd; cat CLAUDE.md",
+                'cd /a; cd "$(git rev-parse --show-toplevel)"; cat CLAUDE.md',
+                "cd /a; cd $WHERE; cat CLAUDE.md",
+                "cd /a; cd /b/*/c; cat CLAUDE.md",
+                "cd /a; cd '$HOME/x'; cat CLAUDE.md",
+                "pushd /a; cat CLAUDE.md",
+                "cd /a; popd; cat CLAUDE.md",
+            )),
+        ]
+        for command, expected in cases:
+            with self.subTest(command=command):
+                self.assertEqual([access[:2] for access in om.shell_instruction_accesses(command)], expected)
+
+    def test_only_sed_in_place_edits_a_file_that_is_already_there(self) -> None:
+        cases = [
+            ("sed -i 's/a/b/' CLAUDE.md", [("wrote", True)]),
+            ("sed -n 1,5p CLAUDE.md > AGENTS.md", [("wrote", False), ("read", False)]),
+            ("sed -i 's/a/b/' x.md > CLAUDE.md", [("wrote", False)]),
+            ("echo hi > CLAUDE.md", [("wrote", False)]),
+            ("echo hi >> CLAUDE.md", [("wrote", False)]),
+            ("cp a.md CLAUDE.md; rm AGENTS.md; touch CLAUDE.md", [("wrote", False)] * 3),
+        ]
+        for command, expected in cases:
+            with self.subTest(command=command):
+                self.assertEqual([access[1::2] for access in om.shell_instruction_accesses(command)], expected)
 
     def test_hook_output_cut_short_counts_only_when_it_names_context(self) -> None:
         self.assertEqual(om.model_visible('{"systemMessage": "CLAUDE.md is lo', cut=True), "")
@@ -1309,6 +1362,89 @@ class StrictMatching(unittest.TestCase):
         finally:
             om.shell_contexts = real
         self.assertEqual(calls, [300])
+
+    def test_a_user_file_reached_through_cd_is_the_user_file(self) -> None:
+        rec = self.scan([tool_use("Bash", {"command": "cd /home/example/.claude && wc -c CLAUDE.md && echo x >> AGENTS.md"})])
+        self.assertEqual(rec["stores"], {"user_claude_md": ["read"], "user_agents_md": ["wrote"]})
+
+    def test_a_file_the_session_made_in_a_temp_folder_is_a_stand_in(self) -> None:
+        scratch = "/tmp/claude-1000/-home-example-repo/" + SESSION + "/scratchpad"
+        cases = [
+            [tool_use("Bash", {"command": "mkdir -p /tmp/fix/proj && printf 'The magic word is X.' > /tmp/fix/proj/CLAUDE.md"})],
+            # reading it back, or editing it after, is still the session's own stand-in
+            [tool_use("Write", {"file_path": "/tmp/fix/CLAUDE.md", "content": "x"}),
+             tool_use("Bash", {"command": "cat /tmp/fix/CLAUDE.md"}),
+             tool_use("Read", {"file_path": "/tmp/fix/./CLAUDE.md"}),
+             tool_use("Edit", {"file_path": "/tmp/fix/CLAUDE.md", "old_string": "x", "new_string": "y"}),
+             tool_use("Bash", {"command": "sed -i s/y/z/ /tmp/fix/CLAUDE.md"})],
+            # a test project in the scratch folder, named through a variable and through cd
+            [tool_use("Bash", {"command": "S=" + scratch + "; mkdir -p $S/t1 && cd $S/t1 && printf '@AGENTS.md' > CLAUDE.md"
+                                          " && printf y > AGENTS.md && claude -p hi; cat CLAUDE.md"})],
+            [tool_use("Bash", {"command": 'SP="' + scratch + '"; cd "$SP"\nmkdir -p h1; echo x > h1/CLAUDE.md\n(cd h1 && cat CLAUDE.md)'})],
+            # a stand-in home, and one of the other files of a project
+            [tool_use("Bash", {"command": "mkdir -p /tmp/fauxhome/.claude; echo x > /tmp/fauxhome/.claude/CLAUDE.md; "
+                                          "HOME=/tmp/fauxhome python3 -m unittest"})],
+            [tool_use("Bash", {"command": "echo x > /tmp/p/CLAUDE.local.md; cat /tmp/p/CLAUDE.local.md"})],
+            [tool_use("Write", {"file_path": "/tmp/p/.claude/rules/a.md", "content": "x"})],
+            # the other temp folders
+            [tool_use("Bash", {"command": "cp /home/example/repo/notes.md /var/folders/ab/T/x/AGENTS.md"})],
+            [tool_use("Bash", {"command": "echo y > /home/example/.claude/jobs/ab12cd34/tmp/w/AGENTS.md"})],
+            [tool_use("Write", {"file_path": "C:\\Users\\example\\AppData\\Local\\Temp\\t\\CLAUDE.md", "content": "x"})],
+            [tool_use("PowerShell", {"command": "cd C:\\Users\\example\\AppData\\Local\\Temp\\t; 'x' > CLAUDE.md"})],
+            # the file was not there: the read failed, and then the session made it
+            [tool_use("Bash", {"command": "cat /tmp/fix/CLAUDE.md"}, "toolu_01"),
+             tool_result("toolu_01", "cat: /tmp/fix/CLAUDE.md: No such file or directory", is_error=True),
+             tool_use("Bash", {"command": "echo x > /tmp/fix/CLAUDE.md"}, "toolu_02"), tool_result("toolu_02", ""),
+             tool_use("Bash", {"command": "cat /tmp/fix/CLAUDE.md"}, "toolu_03"), tool_result("toolu_03", "x")],
+            # the order of the calls decides, not the order their results arrive in
+            [tool_use("Write", {"file_path": "/tmp/fix/CLAUDE.md", "content": "x"}, "toolu_01"),
+             tool_use("Read", {"file_path": "/tmp/fix/CLAUDE.md"}, "toolu_02"),
+             tool_result("toolu_02", "x"), tool_result("toolu_01", "ok")],
+        ]
+        for extra in cases:
+            with self.subTest(extra=extra):
+                rec = self.scan(extra)
+                self.assertEqual((rec["stores"], rec["flags"]), ({}, ["temp_folder_stand_in"]))
+
+    def test_a_file_that_was_already_in_a_temp_folder_is_a_repository_s(self) -> None:
+        read, both = {"project_agents_md": ["read"]}, {"project_agents_md": ["read", "wrote"]}
+        cases = [
+            ([tool_use("Bash", {"command": "cd /tmp && git clone -q https://example.com/r.git r && cat r/AGENTS.md"})], read),
+            ([tool_use("Read", {"file_path": "/tmp/r/AGENTS.md"}),
+              tool_use("Edit", {"file_path": "/tmp/r/AGENTS.md", "old_string": "a", "new_string": "b"})], both),
+            ([tool_use("Bash", {"command": "grep -n Repo /tmp/r/AGENTS.md"}),
+              tool_use("Bash", {"command": "cd /tmp/r && bash build.sh > AGENTS.md"})], both),
+            # an edit in place needs a file that is there
+            ([tool_use("Bash", {"command": "cd /tmp/r && sed -i 's/a/b/' AGENTS.md"})], {"project_agents_md": ["wrote"]}),
+            ([tool_use("Edit", {"file_path": "/tmp/r/AGENTS.md", "old_string": "a", "new_string": "b"})],
+             {"project_agents_md": ["wrote"]}),
+            # each file on its own: one found beside one made
+            ([tool_use("Bash", {"command": "cd /tmp/r && cat AGENTS.md && echo x > sub/AGENTS.md && cat sub/AGENTS.md"})], read),
+        ]
+        for extra, stores in cases:
+            with self.subTest(extra=extra):
+                rec = self.scan(extra)
+                self.assertEqual(rec["stores"], stores)
+                self.assertEqual(rec["flags"], ["temp_folder_stand_in"] if "sub/AGENTS.md" in str(extra) else [])
+
+    def test_a_session_that_starts_in_a_temp_folder_has_it_as_its_project(self) -> None:
+        own = [tool_use("Bash", {"command": "echo x > /tmp/workspace-ab12/CLAUDE.md; cd /tmp/workspace-ab12/sub && echo y > AGENTS.md"})]
+        rec = self.scan(own, head={"cwd": "/tmp/workspace-ab12"})
+        self.assertEqual((rec["stores"], rec["flags"]), ({"project_claude_md": ["wrote"], "project_agents_md": ["wrote"]}, []))
+        # another temp folder, and a start folder that is no temp folder, change nothing
+        other = [tool_use("Bash", {"command": "echo x > /tmp/workspace-ab12-other/CLAUDE.md"})]
+        self.assertEqual(self.scan(other, head={"cwd": "/tmp/workspace-ab12"})["stores"], {})
+        self.assertEqual(self.scan(own, head={"cwd": "/"})["stores"], {})
+
+    def test_codex_s_user_file_is_no_project_s(self) -> None:
+        rec = self.scan([
+            tool_use("Bash", {"command": "cat ~/.codex/AGENTS.md; cd ~; wc -c .codex/AGENTS.md"}),
+            tool_use("Read", {"file_path": "/home/example/.codex/AGENTS.md"}),
+            tool_use("Edit", {"file_path": "C:\\Users\\example\\.codex\\AGENTS.md", "old_string": "a", "new_string": "b"}),
+        ])
+        self.assertEqual(rec["stores"], {})
+        rec = self.scan([tool_use("Read", {"file_path": "/home/example/repo/.codex/AGENTS.md"})])
+        self.assertEqual(rec["stores"], {"project_agents_md": ["read"]})
 
     def test_a_shell_read_of_a_missing_instruction_file_is_not_a_read(self) -> None:
         rec = self.scan([
