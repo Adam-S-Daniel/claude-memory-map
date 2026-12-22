@@ -146,6 +146,7 @@ jobs:
   teardown:
     if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    permissions: {} # every call here uses SITE_SYNC_TOKEN
     steps:
       - name: Close the mirror PR (if any)
         env:

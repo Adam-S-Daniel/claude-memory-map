@@ -46,10 +46,14 @@ function config(env){
 
 // checkRuns: the check-runs API list for one sha; statuses: the combined-status API's
 // `statuses` (already the latest per context). A re-run leaves several check runs with
-// one name, so only the newest of each counts.
+// one name in one check suite, so only the newest of each counts; the same name in
+// another suite (a second trigger) is a check of its own.
 function summarizeChecks(checkRuns, statuses){
   const latest = new Map();
-  for (const r of checkRuns || []) if (!latest.has(r.name) || r.id > latest.get(r.name).id) latest.set(r.name, r);
+  for (const r of checkRuns || []){
+    const key = `${r.check_suite?.id}/${r.name}`;
+    if (!latest.has(key) || r.id > latest.get(key).id) latest.set(key, r);
+  }
   const failed = [], pending = [];
   for (const r of latest.values()){
     if (r.status !== 'completed') pending.push(r.name);
@@ -91,7 +95,9 @@ function syncDecision({ sourceBlob, liveBlob, syncPr, lastRun, since, now, grace
     reasons.push(`The latest \`site-sync\` run ended \`${lastRun.conclusion}\`: ${lastRun.html_url}`);
   if (syncPr && syncPr.state === 'open' && syncPr.checks.state === 'failure')
     reasons.push(`Site checks fail on the sync PR ${syncPr.url}: ${syncPr.checks.failed.map(f => `[${f.name}](${f.url})`).join(', ')}`);
-  if (syncPr && syncPr.state === 'closed' && !syncPr.merged)
+  // A run still going has not opened its PR yet, so an earlier closed one says nothing about it.
+  const running = lastRun && lastRun.status !== 'completed';
+  if (syncPr && syncPr.state === 'closed' && !syncPr.merged && !running)
     reasons.push(`The newest sync PR was closed without merging: ${syncPr.url}`);
   const hours = since ? (now - since) / 3600e3 : Infinity;
   if (hours > graceHours)
@@ -202,11 +208,14 @@ async function watchLive(gh, cfg, now){
     checks: newest.state === 'open' ? await checksFor(gh, cfg.siteRepo, newest.head.sha) : null };
   const runs = await gh('GET', `/repos/${cfg.repo}/actions/workflows/${cfg.syncWorkflow}/runs?branch=main&per_page=1`);
   const lastRun = runs?.workflow_runs?.[0] || null;
-  // When the current file started waiting: the newer of the last sync run and the last
-  // main commit that touched the file (a merge commit is not listed for the path).
+  // When the copy first fell behind. An open sync PR is force-pushed and reused, so it
+  // dates from then, whatever merged or ran since. Without one: the newer of the last
+  // sync run and the last main commit that touched the file (a merge commit is not
+  // listed for the path).
   const commits = await gh('GET', `/repos/${cfg.repo}/commits?sha=main&path=${encodeURIComponent(cfg.sourceFile)}&per_page=1`) || [];
   const times = [lastRun && Date.parse(lastRun.created_at), commits[0] && Date.parse(commits[0].commit.committer.date)].filter(Boolean);
-  const since = times.length ? Math.max(...times) : null;
+  const opened = newest?.state === 'open' ? Date.parse(newest.created_at) : NaN;
+  const since = opened || (times.length ? Math.max(...times) : null);
   return syncDecision({ sourceBlob, liveBlob, syncPr, lastRun, since, now, graceHours: cfg.graceHours });
 }
 
@@ -238,15 +247,15 @@ async function actOnIssue(gh, cfg, decision, issue, text){
 
 // Site-repo calls go through the site token; everything else through GITHUB_TOKEN.
 // A fine-grained PAT without Checks or Commit statuses read gets 403 on those
-// endpoints, while a public site answers them with GITHUB_TOKEN, so a site GET that
-// gets 403 is retried with it.
+// endpoints, and an expired one gets 401 everywhere, while a public site answers
+// with GITHUB_TOKEN, so a site GET that gets 401 or 403 is retried with it.
 function siteRouter(gh, site, siteRepo){
   return async (method, path, payload) => {
     if (!path.startsWith(`/repos/${siteRepo}/`)) return gh(method, path, payload);
     try { return await site(method, path, payload); }
     catch (err){
-      if (site === gh || method !== 'GET' || !/HTTP 403$/.test(err.message)) throw err;
-      // A private site answers GITHUB_TOKEN with 404 (read as absent): keep the 403.
+      if (site === gh || method !== 'GET' || !/HTTP 40[13]$/.test(err.message)) throw err;
+      // A private site answers GITHUB_TOKEN with 404 (read as absent): keep the refusal.
       const retry = await gh(method, path, payload);
       if (retry === null) throw err;
       return retry;

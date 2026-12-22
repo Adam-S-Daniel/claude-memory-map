@@ -20,6 +20,14 @@ test('checks: the newest run of each name counts, skipped is fine, none yet is p
   assert.deepEqual(s.failed, [{ name: 'e2e', url: 'https://example.com/2' }]);
 });
 
+test('checks: one name in two check suites is two checks', () => {
+  const inSuite = (suite, r) => ({ ...r, check_suite: { id: suite } });
+  const two = [inSuite(1, run('build', 1, 'completed', 'failure')), inSuite(2, run('build', 2, 'completed', 'success'))];
+  assert.equal(W.summarizeChecks(two, []).state, 'failure');
+  const rerun = [inSuite(1, run('build', 1, 'completed', 'failure')), inSuite(1, run('build', 2, 'completed', 'success'))];
+  assert.equal(W.summarizeChecks(rerun, []).state, 'success');
+});
+
 test('checks: a legacy status alone is not a verdict while no check run exists yet', () => {
   assert.equal(W.summarizeChecks([], [{ context: 'deploy/preview', state: 'success' }]).state, 'pending');
 });
@@ -143,6 +151,13 @@ test('site reads that the site token may not make fall back to GITHUB_TOKEN; wri
   await assert.rejects(W.siteRouter(async () => null, denied, 'o/site')('GET', '/repos/o/site/commits/x/check-runs'), /HTTP 403/);
 });
 
+test('an expired site token falls back to GITHUB_TOKEN too', async () => {
+  const expired = async () => { throw new Error('GitHub API GET /repos/o/site/contents/x: HTTP 401'); };
+  const route = W.siteRouter(async () => 'repo-token', expired, 'o/site');
+  assert.equal(await route('GET', '/repos/o/site/contents/x'), 'repo-token');
+  await assert.rejects(route('POST', '/repos/o/site/x', {}), /HTTP 401/);
+});
+
 test('watchPreviews leaves fork PRs and PRs without a mirror alone', async () => {
   const { gh, calls } = fakeGh([
     ['GET', /^\/repos\/o\/tool\/pulls\?/, [{ number: 8, head: { sha: 'h8', repo: { full_name: 'x/fork' } } },
@@ -163,6 +178,25 @@ test('watchLive reads the blobs, the sync PR, the run and the file\'s last commi
     ['GET', /^\/repos\/o\/tool\/commits\?/, [{ commit: { committer: { date: '2026-12-21T15:00:00Z' } } }]]]);
   assert.equal((await W.watchLive(gh, CFG, NOW)).action, 'wait'); // 1 h since the run, not 5 h since the commit
   assert.equal((await W.watchLive(gh, CFG, NOW + 3 * HOUR)).action, 'problem');
+});
+
+test('watchLive counts the grace period from when an open sync PR was opened', async () => {
+  const { gh } = fakeGh([
+    ['GET', /^\/repos\/o\/tool\/contents\/\?ref=main$/, [{ name: 'index.html', type: 'file', sha: 'new' }]],
+    ['GET', /^\/repos\/o\/site\/contents\//, [{ name: 'index.html', type: 'file', sha: 'old' }]],
+    ['GET', /^\/repos\/o\/site\/pulls\?state=all/, [{ html_url: 'p', state: 'open', merged_at: null,
+      created_at: '2026-12-20T20:00:00Z', head: { sha: 's' } }]],
+    ['GET', /\/actions\/workflows\/site-sync\.yml\/runs/, { workflow_runs: [{ status: 'completed', conclusion: 'success', created_at: '2026-12-21T19:00:00Z' }] }],
+    ['GET', /^\/repos\/o\/tool\/commits\?/, [{ commit: { committer: { date: '2026-12-21T19:00:00Z' } } }]]]);
+  const decision = await W.watchLive(gh, CFG, NOW);
+  assert.equal(decision.action, 'problem');
+  assert.match(decision.reasons[0], /24\.0 h/);
+});
+
+test('live: a closed sync PR waits while a newer run is still going', () => {
+  const closed = { url: 'u', state: 'closed', merged: false };
+  for (const status of ['queued', 'in_progress'])
+    assert.equal(W.syncDecision({ ...base, since: NOW, syncPr: closed, lastRun: { status, conclusion: null } }).action, 'wait');
 });
 
 test('the issue opens, updates only when the reasons change, reopens, and closes', async () => {
@@ -217,6 +251,11 @@ test('site-watch.yml: scheduler-dispatched, minimal permissions, no expressions 
   assert.ok(sched['site-watch.yml'].schedules.length && !wf.on.schedule && 'workflow_dispatch' in wf.on);
   for (const s of wf.jobs.watch.steps) if (s.run) assert.ok(!s.run.includes('${{'), `step "${s.name}" interpolates an expression into run`);
   for (const k of ['SITE_REPO', 'TOOL_SLUG', 'STATUS_CONTEXT']) assert.ok(wf.env[k], `${k} is set`);
+});
+
+test('site-watch.yml: runs queue rather than overlap; site-preview.yml teardown holds no repo permission', () => {
+  assert.deepEqual(load('site-watch.yml').concurrency, { group: 'site-watch', 'cancel-in-progress': false });
+  assert.deepEqual(load('site-preview.yml').jobs.teardown.permissions, {});
 });
 
 test('site-preview.yml marks the same status context pending on each mirrored head', () => {
