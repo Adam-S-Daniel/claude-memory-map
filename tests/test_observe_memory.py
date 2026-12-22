@@ -1180,6 +1180,9 @@ class StrictMatching(unittest.TestCase):
             # the opening line still redirects the command
             ("cat > CLAUDE.md <<EOF\nsee > AGENTS.md", {"project_claude_md": ["wrote"]}),
             ("cat >> /mnt/project-files/log.md <<'EOF'\nnotes > ~/.claude/CLAUDE.md", {"project_files": ["wrote"]}),
+            # a delimiter can hold a hyphen
+            ("cat > /tmp/report.md <<'END-DOC'\nprose > AGENTS.md", {}),
+            ("cat > /tmp/report.md <<'END-DOC'\nprose > AGENTS.md\nEND-DOC\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
             # with its terminator, what follows the heredoc is read as before
             ("cat > /tmp/report.md <<'EOF'\nprose > AGENTS.md\nEOF\ncat CLAUDE.md", {"project_claude_md": ["read"]}),
             # a closed heredoc, then a cut one
@@ -1218,6 +1221,60 @@ class StrictMatching(unittest.TestCase):
             with self.subTest(command=command):
                 call = [tool_use("Bash", {"command": command}, "toolu_01"), tool_result("toolu_01", "some output")]
                 self.assertEqual(self.scan(call)["stores"], want)
+
+    def test_a_variable_the_command_opens_by_setting_to_one_path_is_followed(self) -> None:
+        read, wrote = {"project_claude_md": ["read"]}, {"project_claude_md": ["wrote"]}
+        f, to_d = "F=/repo/CLAUDE.md", "echo hi > $D/CLAUDE.md"
+        cases = [
+            (f + '; cat "$F"', read),
+            ("# look\n" + f + "\ncat ${F}", read),
+            (f + "\nsed -n '1,50p' \"$F\"", read),
+            ("cd /tmp; D='/repo' && echo hi > \"$D/CLAUDE.md\"", wrote),
+            ("set -e\nexport D=/repo\n" + to_d, wrote),
+            ("F=$HOME/.claude/CLAUDE.md; cat $F", {"user_claude_md": ["read"]}),
+            ("L=/mnt/project-files/log.md; echo hi >> $L", {"project_files": ["wrote"]}),
+            # a value the command does not state could be anything
+            *((value + "; " + to_d, {}) for value in (
+                "D=$(mktemp -d)", 'D="$(mktemp -d)"', "D=`mktemp -d`", "D=/repo/`date +%F`", "D=$X/sub", "true",
+                "D=/repo; D=$(mktemp -d)", 'D=/repo; export "D=$(mktemp -d)"', 'D=/repo; eval "D=/tmp/y"',
+                "D=/repo; . ./env.sh", "D=/repo; read -r <&3 D", "D=/repo; D[0]=/tmp/x")),
+            ("export HOME=$(mktemp -d); D=$HOME/.claude; echo hi > $D/CLAUDE.md", {}),
+            ("D=$HOME/.claude; export HOME=$(mktemp -d); echo hi > $D/CLAUDE.md", {}),
+            ("export HOME=/tmp/h; F=~/.claude/CLAUDE.md; echo hi > $F", {}),
+            ("D=/repo; if [ -f env.sh ]; then . ./env.sh; fi; " + to_d, {}),
+            ("D=/repo; { . ./env.sh; }; " + to_d, {}),
+            ("cd $P; P=/mnt/project-files; ls x", {}),
+            # an assignment that may not reach the word that uses it
+            *((before + "\n" + to_d, {}) for before in (
+                "(export D=/repo; make)", "x=$(D=/repo; ls $D)", "echo a | D=/repo", "D=/repo &",
+                "setup() {\nlocal D=/repo\nls $D\n}", "if [ -d /nope ]; then\nD=/repo\nfi",
+                "[ -d /nope ] && D=/repo", "cd /nope && D=/repo", "D=/repo true")),
+            (f + "; for F in a b; do cat $F; done", {}),
+            (f + "; while getopts 'f:' F; do cat $F; done", {}),
+            ("cat $F; " + f, {}),
+            (f + " cat $F", {}),
+            # quotes that keep the text as it is
+            (f + "; cat '$F'", {}),
+            ("F='$HOME/.claude/CLAUDE.md'; cat \"$F\"", {}),
+            ('F="~/.claude/CLAUDE.md"; cat "$F"', {}),
+            # text to search for, a label, an option, a list: not a file the command touches
+            (f + '; grep -F "$F" notes.txt', {}),
+            (f + '; grep -rnA 3 "$F" docs', {}),
+            (f + '; diff --label "$F" x y', {}),
+            ('O="--exclude=docs/CLAUDE.md"; grep -rn z $O docs', {}),
+            ('F="/repo/README.md /root/.claude/CLAUDE.md"; cat $F', {}),
+            (f + "; echo $F", {}),
+            (f + "; cat $FILE", {}),
+        ]
+        for command, want in cases:
+            call = [tool_use("Bash", {"command": command}, "toolu_01"), tool_result("toolu_01", "some output")]
+            self.assertEqual(self.scan(call)["stores"], want, command)
+
+    def test_the_text_a_fixed_string_grep_looks_for_is_not_a_read(self) -> None:
+        for option in ("-F", "-E"):
+            call = [tool_use("Bash", {"command": f"grep -rn {option} /mnt/project-files src"}, "toolu_01"),
+                    tool_result("toolu_01", "some output")]
+            self.assertEqual(self.scan(call)["stores"], {}, option)
 
     def test_shell_context_tells_code_from_quotes_comments_and_arithmetic(self) -> None:
         code = [

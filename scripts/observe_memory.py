@@ -127,7 +127,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from collections.abc import Iterator
 
-COLLECTOR_VERSION = "0.6.6"
+COLLECTOR_VERSION = "0.6.7"
 SCHEMA_VERSION = 2
 COUNTS_SCHEMA_VERSION = 1
 SUPPRESS_BELOW = 3
@@ -512,9 +512,9 @@ def classify_instruction_file(rec: Record, entry: object) -> None:
 
 
 # the rest of the opening line stays: it can redirect the command
-_HEREDOC_RE = re.compile(r"(?<!<)<<-?[^\S\n]*\\?(['\"]?)([A-Za-z_]\w*)\1([^\n]*)(?=\n)(?s:.*?)\n\s*\2\b")
+_HEREDOC_RE = re.compile(r"(?<!<)<<-?[^\S\n]*\\?(['\"]?)([A-Za-z_][\w-]*(?![\w-]))\1([^\n]*)(?=\n)(?s:.*?)\n\s*\2(?![\w-])")
 # an opening line alone: what is left of a heredoc whose terminator line never comes
-_HEREDOC_OPEN_RE = re.compile(r"(?<!<)<<-?[^\S\n]*\\?(['\"]?)([A-Za-z_]\w*)\1([^\n]*)\n")
+_HEREDOC_OPEN_RE = re.compile(r"(?<!<)<<-?[^\S\n]*\\?(['\"]?)([A-Za-z_][\w-]*(?![\w-]))\1([^\n]*)\n")
 _SHELL_PATH_RE = re.compile(r"(?:~|\$HOME|\$\{HOME\}|/|[A-Za-z]:[\\/])[^\s\"'|;&<>()]*")
 _INPUT_KEY_RE = re.compile(r'"(file_path|notebook_path|path|path_prefix|command|glob|pattern)":\s*"((?:[^"\\]|\\.)*)')
 
@@ -781,6 +781,7 @@ _GREP_VALUES = frozenset(("-e", "-f", "-m", "-A", "-B", "-C", "-d", "-g", "-t", 
 _VALUE_OPTIONS = {
     **{verb: _GREP_VALUES for verb in ("grep", "egrep", "fgrep", "rg")},
     "sed": frozenset(("-e", "-f", "-l")), "awk": frozenset(("-f", "-F", "-v")),
+    "diff": frozenset(("-L", "--label")),
     "touch": frozenset(("-r", "-d", "-t", "--reference", "--date")),
     "truncate": frozenset(("-r", "-s", "--reference", "--size")),
     "mkdir": frozenset(("-m",)), "install": frozenset(("-m", "-o", "-g", "-S")),
@@ -846,7 +847,8 @@ def _arguments(verb: str, words: list[tuple[str, int, int]]) -> Iterator[tuple[s
     if verb not in _FILE_READERS | _PATH_READERS | _FILE_WRITERS | _COPIERS:
         return
     in_place = verb == "sed" and any(re.match(r"^-[a-zA-Z]*i", raw) or raw.startswith("--in-place") for raw, _, _ in args)
-    skip_pattern = verb in _PATTERN_FIRST and not any(raw.lower() in ("-e", "-f", "-pattern") for raw, _, _ in args)
+    skip_pattern = verb in _PATTERN_FIRST and not any(
+        raw in ("-e", "-f") or raw.lower() == "-pattern" for raw, _, _ in args)
     named: list[tuple[str, int, int]] = []
     into: list[tuple[str, int, int]] = []
     target_next = value_next = False
@@ -890,6 +892,51 @@ def _arguments(verb: str, words: list[tuple[str, int, int]]) -> Iterator[tuple[s
         yield (*word, "wrote" if in_place or verb in _FILE_WRITERS else "read")
 
 
+# One plain statement at the start of a command: "cd" or "set", or an assignment of one absolute path.
+_OPENING_STATEMENT_RE = re.compile(
+    r"\s*(?:(?:cd|set)(?:[^\S\n]+[\w./~-]+)*[^\S\n]*[;\n]"
+    r"|(?:export[^\S\n]+)?(?P<name>[A-Za-z_]\w*)=(?:(?P<bare>(?:~|\$HOME|\$\{HOME\}|[A-Za-z]:)?/[\w./@+-]*)"
+    r"|\"(?P<double>(?:\$HOME|\$\{HOME\}|[A-Za-z]:)?/[\w./@+-]*)\"|'(?P<single>(?:[A-Za-z]:)?/[\w./@+-]*)')"
+    r"[^\S\n]*(?:;|&&|\n))")
+_RUNS_OTHER_CODE_RE = re.compile(
+    r"(?:^|[\s;&|(])(?:eval|source)\s|(?:^|[\n;&|({]|\b(?:then|do|else)\b)[^\S\n]*\.[^\S\n]")
+_VARIABLE_PATH_RE = re.compile(r"\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})(?=/|$)")
+# In these a word can be the text searched for, and a wrong guess would be a read that never happened.
+_SEARCHERS = frozenset(("grep", "egrep", "fgrep", "rg", "select-string"))
+
+
+def fixed_paths(text: str) -> dict[str, str]:
+    """The variables a command sets to one absolute path before it does anything else.
+
+    Only the opening statements count: an assignment further on may stand in a
+    branch, a subshell or a function that never reaches the word that uses it.
+    A name that comes up again other than as ``$NAME`` may have been set again.
+    """
+    values: dict[str, str] = {}
+    end = 0
+    while statement := _OPENING_STATEMENT_RE.match(text, end):
+        end = statement.end()
+        if statement["name"]:
+            values[statement["name"]] = statement["bare"] or statement["double"] or statement["single"]
+    rest = text[end:]
+    if not values or _RUNS_OTHER_CODE_RE.search(rest):
+        return {}
+    named_again = set(re.findall(r"(?<![\w$])(?<!\$\{)[A-Za-z_]\w*", rest))
+    home_changes = "HOME" in values or "HOME" in named_again
+    return {name: value for name, value in values.items()
+            if name not in named_again and not (home_changes and ("HOME" in value or value.startswith("~")))}
+
+
+def _followed(raw: str, known: dict[str, str]) -> str | None:
+    """The path a word names through one of the fixed variables; None when it names none."""
+    if not known or raw.startswith("'"):
+        return None
+    text = _unquoted(raw)
+    match = _VARIABLE_PATH_RE.match(text)
+    value = known.get(match.group(1) or match.group(2)) if match else None
+    return None if match is None or value is None else value + text[match.end():]
+
+
 def parse_shell(command: str) -> tuple[str, list[ShellWord]]:
     """The files a shell command reads or writes, and the command with quoted text and comments blanked.
 
@@ -897,6 +944,7 @@ def parse_shell(command: str) -> tuple[str, list[ShellWord]]:
     (``cat``, ``grep`` after its pattern, ``ls``, ...) or stands after ``<``,
     and written when it is a redirect's target or an argument a known writer
     changes. Any other command, a heredoc body and a comment name nothing.
+    A path that starts with a variable is followed as ``fixed_paths`` allows.
     """
     text = without_heredoc_bodies(command.replace("\\\n", "  "))
 
@@ -913,6 +961,7 @@ def parse_shell(command: str) -> tuple[str, list[ShellWord]]:
     breaks = [(m.start(), m.end()) for m in _SEGMENT_RE.finditer(masked)]
     spans = zip([0] + [end for _, end in breaks], [start for start, _ in breaks] + [len(masked)])
     found: list[ShellWord] = []
+    known = fixed_paths(text)
     for segment, (left, right) in enumerate(spans):
         discarded = bool(_ERRORS_DISCARDED_RE.search(masked[left:right]))
         words: list[tuple[str, int, int]] = []
@@ -937,12 +986,16 @@ def parse_shell(command: str) -> tuple[str, list[ShellWord]]:
                 words = _past_prefix(words)
             else:
                 words = words[2:] if len(words) > 1 and words[1][0] == "=" else words[1:]
+        redirects = len(files)
+        verb = ""
         if words:
             verb = _unquoted(words[0][0]).rsplit("/", 1)[-1].lower()
             files += [(*arg, verb in _PATH_READERS) for arg in _arguments(verb, words)]
-        for raw, start, end, mode, listing in files:
-            quoted = raw[:1] in ("\"", "'", "`", "$", "<") and not re.match(r"^\$(HOME|\{HOME\})/", raw)
-            found.append(ShellWord(_unquoted(raw), quoted, mode, listing and mode == "read", start, end, segment, discarded))
+        for index, (raw, start, end, mode, listing) in enumerate(files):
+            followed = None if verb in _SEARCHERS and index >= redirects else _followed(raw, known)
+            quoted = followed is None and raw[:1] in ("\"", "'", "`", "$", "<") and not re.match(r"^\$(HOME|\{HOME\})/", raw)
+            found.append(ShellWord(_unquoted(raw) if followed is None else followed, quoted, mode,
+                                   listing and mode == "read", start, end, segment, discarded))
     return masked, found
 
 
