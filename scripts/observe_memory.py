@@ -11,7 +11,7 @@ Five inputs, all optional but at least one required:
   ``--transcripts wsl=/path/to/.claude/projects``.
 * A compact extract of cloud session logs (``<dir>/**/<session>.jsonl[.gz]``,
   one event per line with a ``k`` kind: ``u`` user text, ``t`` tool call,
-  ``h`` hook, ``c`` compaction) plus the account's session list
+  ``r`` tool result, ``h`` hook, ``c`` compaction) plus the account's session list
   (``--cloud-session-list``, one JSON object per line with ``id``,
   ``origin_kind``, ``environment_kind``, ``tags``, ``cc_version``,
   ``created_at``, and the optional ``f.cfg.memory_mode`` and
@@ -26,7 +26,9 @@ Five inputs, all optional but at least one required:
   list; the subagents' records (``isSidechain``, or an event with a
   ``parent_tool_use_id``) make a second record on surface ``subagent`` and the
   same side, so what a subagent loaded is never reported as what the session
-  loaded. Where the compact extract has the same session, the two are merged.
+  loaded. Where the compact extract has the same session, the two are merged;
+  an extract with no ``r`` lines adds no tool call to a thread the transcript
+  holds, as it cannot show which of its calls failed.
   A session with no main-thread section is flagged ``no_main_transcript``. A
   file from before the layout marker is read by the same rules, record by
   record; an empty file is a session the API did not serve.
@@ -83,13 +85,14 @@ Stdlib only. Deterministic: the same inputs give the same bytes.
 What counts, and what does not:
 
 * **loaded** comes from a record the harness wrote: an ``instructions``
-  attachment (each file with its type), a hook's output that is not empty, a
+  attachment (each file with its type), a hook's output that reaches the model
+  (not a warning shown to the user), a
   recorded system prompt (``prompt_snapshot``) that holds a whole element with
   a body, a context section, a recalled memory, or a block in a user turn that
   carries the harness's nonce. A tag without its nonce is a quotation.
 * **read** and **wrote** come from what a tool call targets (a file path, a
-  path word of a shell command outside heredocs and quoted text, a memory
-  tool's own argument), never from text a call carries. A call whose result
+  path a shell command's reader or writer takes or redirects, a memory tool's
+  own path argument), never from text a call carries. A call whose result
   says it failed is not counted, and when any result reports a store's own
   folder missing, no call of that session reached the store.
 * The auto memory folder is the documented one under the home folder, or one
@@ -117,10 +120,10 @@ import sys
 from datetime import datetime, timezone, tzinfo
 from multiprocessing import Pool
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from collections.abc import Iterator
 
-COLLECTOR_VERSION = "0.6.1"
+COLLECTOR_VERSION = "0.6.2"
 SCHEMA_VERSION = 2
 COUNTS_SCHEMA_VERSION = 1
 SUPPRESS_BELOW = 3
@@ -209,7 +212,7 @@ _LINE_NEEDLES = tuple(
     n.encode()
     for n in (
         '"attachment"', "compact", "bridge", "mcp__", "memory", "CLAUDE", "AGENTS.md",
-        "/mnt/project-files", ".claude/rules", '"init"', "git clone", "hook_response", "composer_notice",
+        "/mnt/project-files", ".claude/rules", ".claude\\\\rules", '"init"', "git clone", "hook_response", "composer_notice",
         '"is_error":true', '"is_error": true', "No such file or directory", "cannot access", "File does not exist",
         "Cannot find path",
         "wake reason=", "relay from=", "cross-session-message", "routine-fire-payload", "system-note",
@@ -264,6 +267,9 @@ class Record:
         self.foreign_phase = False
         self.environment_seen = False
         self.records = 0
+        # compact extract: whether any line is a tool result; cloud transcript: whether it has this thread's own section
+        self.has_results = False
+        self.has_thread = False
         # whether the main thread's first prompt is a project's envelope; None until that prompt is read
         self.first_prompt: bool | None = None
         # auto memory folders the session's own records name (a setting can put one anywhere)
@@ -494,9 +500,10 @@ def classify_instruction_file(rec: Record, entry: object) -> None:
         rec.unmodeled.add("instructions-type:" + safe_token(kind.lower()))
 
 
-_HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_]\w*)\1.*?\n\s*\2\b", re.DOTALL)
+# the rest of the opening line stays: it can redirect the command
+_HEREDOC_RE = re.compile(r"(?<!<)<<-?[^\S\n]*\\?(['\"]?)([A-Za-z_]\w*)\1([^\n]*)(?=\n)(?s:.*?)\n\s*\2\b")
 _SHELL_PATH_RE = re.compile(r"(?:~|\$HOME|\$\{HOME\}|/|[A-Za-z]:[\\/])[^\s\"'|;&<>()]*")
-_INPUT_KEY_RE = re.compile(r'"(file_path|notebook_path|path|command|glob|pattern)":\s*"((?:[^"\\]|\\.)*)')
+_INPUT_KEY_RE = re.compile(r'"(file_path|notebook_path|path|path_prefix|command|glob|pattern)":\s*"((?:[^"\\]|\\.)*)')
 
 
 def real_input(tool_input: object) -> object:
@@ -621,131 +628,200 @@ def proof_needed(masked: str, start: int, end: int) -> str:
     return "hidden"
 
 
-_BLANKS_RE = re.compile(r"[^\S\n]*")
-# one redirection: to a file (> out, 2>> err, &> all) or to another descriptor (2>&1, >&-)
-_REDIRECT_RE = re.compile(r"(?:\d*>>?|&>>?)[^\S\n]*(?:&(?:\d+|-)|[^\s|;&<>]+)[^\S\n]*")
-
-
-def only_redirections_follow(after: str) -> bool:
-    """True when nothing but redirections stands between a path and the end of its command.
-
-    ``after`` is the text that follows the path. This walks it with one flat
-    pattern per redirection. One nested pattern for the whole tail backtracks
-    exponentially on a long run of ``>`` and other characters, and a transcript
-    can hold any text.
-    """
-    pos = 1 if after[:1] in ('"', "'") else 0
-    pos = _BLANKS_RE.match(after, pos).end()  # type: ignore[union-attr]  # the pattern matches the empty string
-    while found := _REDIRECT_RE.match(after, pos):
-        pos = found.end()
-    return pos == len(after) or after[pos] in "|;&\n"
-
-
-def shell_accesses(command: str) -> list[tuple[str, str, str]]:
-    """The path words of a shell command, each with ``read`` or ``wrote`` and the proof it still owes.
-
-    Heredoc bodies are left out, and so is a path inside a quoted string that
-    began before the path did (prose, a pattern, a program passed with ``-c``):
-    all are text about a path, not a use of it. A path that is itself quoted
-    counts. ``wrote`` is a redirect or ``tee`` into the path, the destination of
-    ``cp``, ``mv``, ``rsync`` or ``install``, or the target of ``rm`` or ``sed -i``.
-    """
-    text = _HEREDOC_RE.sub("\n", command)
-    masked = mask_quotes(text)
-    found = []
-    for match in _SHELL_PATH_RE.finditer(text):
-        before = text[: match.start()]
-        if before and before[-1] not in " \t\n\"'=(<>|;&":
-            continue
-        if open_quote(text, match.start()) not in (-1, match.start() - 1):
-            continue
-        line = before.rsplit("\n", 1)[-1]
-        after = text[match.end():]
-        mode = "read"
-        if re.search(r"(>>?|\btee\b(\s+-a)?)\s*[\"']?$", before):
-            mode = "wrote"
-        elif re.search(r"\b(cp|mv|rsync|install)\b[^|;&\n]*\s[\"']?$", line) and only_redirections_follow(after):
-            mode = "wrote"
-        elif re.search(r"\b(rm|sed\s+-i\S*)\b[^|;&\n]*\s[\"']?$", line):
-            mode = "wrote"
-        proof = proof_needed(masked, match.start(), match.end())
-        found.append((norm(match.group(0)), mode, "hidden" if proof and mode == "wrote" else proof))
-    return found
-
-
 # The ampersand of a redirect (``2>&1``, ``&>file``) does not end a command.
-_SEGMENT_RE = re.compile(r"\|\||&&|(?<![>&])&(?![>&])|[|;()\n]")
+_SEGMENT_RE = re.compile(r"\|\||&&|(?<![>&])&(?![>&])|[|;()\n`]")
+# a quoted string, an escaped character or a comment, whichever starts first
+_QUOTE_OR_COMMENT_RE = re.compile(
+    r'(?P<quoted>"(?:[^"\\]|\\.)*"|\'[^\']*\')|(?P<escaped>\\.)|(?P<comment>(?<![^\s;&|()])#[^\n]*)', re.DOTALL)
+# a redirection operator, a shell word (quoted parts included), or a quote that never closes
+_TOKEN_RE = re.compile(
+    r'(?P<op>(?:\d+|&)?>>?(?:&(?:\d+|-))?|<+(?:&(?:\d+|-))?)'
+    r'|(?P<word>(?:"(?:[^"\\]|\\.)*"|\'[^\']*\'|\\.|[^\s"\'<>\\])+)'
+    r'|(?P<stray>["\'\\])', re.DOTALL)
 _COMMAND_PREFIXES = frozenset(("sudo", "time", "command", "exec", "nice", "env"))
+# words that can stand before the command of a segment
+_SHELL_KEYWORDS = frozenset(("if", "then", "elif", "else", "while", "until", "do", "!", "{"))
 # Commands whose file arguments they read, and those that take a pattern or script first.
 _FILE_READERS = frozenset((
     "cat", "head", "tail", "less", "more", "nl", "tac", "bat", "wc", "diff", "cmp", "sed", "awk", "grep", "egrep",
     "fgrep", "rg", "get-content", "gc", "type", "select-string",
 ))
 _PATTERN_FIRST = frozenset(("sed", "awk", "grep", "egrep", "fgrep", "rg", "select-string"))
+# Commands that reach a store's path without printing a file's text: listings, tests, and other readers of a path.
+_PATH_READERS = frozenset((
+    "ls", "find", "stat", "tree", "du", "file", "dir", "get-childitem", "get-item", "test", "[", "[[", "test-path",
+    "cd", "pushd", "for", "source", ".", "sort", "uniq", "cut", "jq", "yq", "md5sum", "sha256sum", "comm", "paste",
+    "column", "od", "xxd", "strings", "zcat", "realpath", "readlink",
+))
+# Commands that write every file they name, and those that write their last argument (or -t's) from the others.
+_FILE_WRITERS = frozenset((
+    "rm", "rmdir", "unlink", "mkdir", "touch", "tee", "truncate", "set-content", "add-content", "out-file",
+    "new-item", "remove-item",
+))
+_COPIERS = frozenset(("cp", "mv", "install", "rsync", "ln", "copy-item", "move-item"))
+# The options that name the file a download writes.
+_OUTPUT_OPTIONS = {
+    "curl": re.compile(r"^(?:-[a-zA-Z]*o|--output)$"),
+    "wget": re.compile(r"^(?:-[a-zA-Z]*O|--output-document)$"),
+}
+
+
+class ShellWord(NamedTuple):
+    """One file a shell command may read or write."""
+
+    text: str  # the word without its quotes
+    quoted: bool  # written as a quoted string or a substitution: not a file name to the instruction rules
+    mode: str  # "read" or "wrote"
+    listing: bool  # read only by a command that does not print the file
+    start: int
+    end: int
+    segment: int
+    errors_discarded: bool
+
+
+def _unquoted(raw: str) -> str:
+    return re.sub(r'"((?:[^"\\]|\\.)*)"|\'([^\']*)\'', lambda m: m.group(1) if m.group(1) is not None else m.group(2), raw)
+
+
+def _arguments(verb: str, words: list[tuple[str, int, int]]) -> Iterator[tuple[str, int, int, str]]:
+    """The arguments of one command that name a file it reads or writes, each with its mode."""
+    args = words[1:]
+    if verb in _OUTPUT_OPTIONS or verb == "dd":
+        for index, (raw, start, end) in enumerate(args):
+            option, separator, value = raw.partition("=")
+            if verb == "dd":
+                if option in ("if", "of") and separator:
+                    yield value, start, end, "read" if option == "if" else "wrote"
+            elif separator and _OUTPUT_OPTIONS[verb].match(option):
+                yield value, start, end, "wrote"
+            elif _OUTPUT_OPTIONS[verb].match(raw) and index + 1 < len(args):
+                yield (*args[index + 1], "wrote")
+        return
+    if verb not in _FILE_READERS | _PATH_READERS | _FILE_WRITERS | _COPIERS:
+        return
+    in_place = verb == "sed" and any(re.match(r"^-[a-zA-Z]*i", raw) or raw.startswith("--in-place") for raw, _, _ in args)
+    skip_pattern = verb in _PATTERN_FIRST and not any(raw.lower() in ("-e", "-f", "-pattern") for raw, _, _ in args)
+    named: list[tuple[str, int, int]] = []
+    into: list[tuple[str, int, int]] = []
+    target_next = False
+    for raw, start, end in args:
+        if verb == "find" and (raw.startswith("-") or raw in ("!", "\\(")):
+            break
+        if verb in _COPIERS and raw.startswith("--target-directory="):
+            into.append((raw.partition("=")[2], start, end))
+        elif verb in _COPIERS and raw == "-t":
+            target_next = True
+        elif raw.startswith("-"):
+            continue
+        elif target_next:
+            target_next = False
+            into.append((raw, start, end))
+        elif skip_pattern:
+            # the first word that is not an option is the pattern or script, quoted or not
+            skip_pattern = False
+        else:
+            named.append((raw, start, end))
+    if verb in _COPIERS:
+        if not into and named:
+            into = [named.pop()]
+        # a link reads nothing of what it points at
+        for word in [] if verb == "ln" else named:
+            yield (*word, "read")
+        for word in into:
+            yield (*word, "wrote")
+        return
+    for word in named:
+        yield (*word, "wrote" if in_place or verb in _FILE_WRITERS else "read")
+
+
+def parse_shell(command: str) -> tuple[str, list[ShellWord]]:
+    """The files a shell command reads or writes, and the command with quoted text and comments blanked.
+
+    A file is read when it is an argument of a command known to read
+    (``cat``, ``grep`` after its pattern, ``ls``, ...) or stands after ``<``,
+    and written when it is a redirect's target or an argument a known writer
+    changes. Any other command, a heredoc body and a comment name nothing.
+    """
+    text = _HEREDOC_RE.sub(lambda m: m.group(3) + "\n", command.replace("\\\n", "  "))
+
+    def blank(match: re.Match[str]) -> str:
+        found = match.group(0)
+        if match.lastgroup == "quoted":
+            return found[0] + " " * (len(found) - 2) + found[-1]
+        return "_" * len(found) if match.lastgroup == "escaped" else " " * len(found)
+
+    masked = _QUOTE_OR_COMMENT_RE.sub(blank, text)
+    # the text the words are cut from: comments gone, everything else as written
+    text = _QUOTE_OR_COMMENT_RE.sub(
+        lambda m: " " * len(m.group(0)) if m.lastgroup == "comment" else m.group(0), text)
+    breaks = [(m.start(), m.end()) for m in _SEGMENT_RE.finditer(masked)]
+    spans = zip([0] + [end for _, end in breaks], [start for start, _ in breaks] + [len(masked)])
+    found: list[ShellWord] = []
+    for segment, (left, right) in enumerate(spans):
+        discarded = bool(_ERRORS_DISCARDED_RE.search(masked[left:right]))
+        words: list[tuple[str, int, int]] = []
+        files: list[tuple[str, int, int, str, bool]] = []
+        operator = ""
+        for token in _TOKEN_RE.finditer(text, left, right):
+            if token.lastgroup == "stray":
+                words, files = [], []
+                break
+            if token.lastgroup == "op":
+                operator = "" if re.search(r"&[\d-]", token.group(0)) else token.group(0)
+                continue
+            word = (token.group(0), token.start(), token.end())
+            if not operator:
+                words.append(word)
+            elif not operator.startswith("<<"):
+                files.append((*word, "read" if operator == "<" else "wrote", False))
+            operator = ""
+        while words and (words[0][0].lower() in _COMMAND_PREFIXES | _SHELL_KEYWORDS
+                         or re.match(r"^\w+=", words[0][0]) or (len(words) > 1 and words[1][0] == "=")):
+            words = words[2:] if len(words) > 1 and words[1][0] == "=" else words[1:]
+        if words:
+            verb = _unquoted(words[0][0]).rsplit("/", 1)[-1].lower()
+            files += [(*arg, verb in _PATH_READERS) for arg in _arguments(verb, words)]
+        for raw, start, end, mode, listing in files:
+            quoted = raw[:1] in ("\"", "'", "`", "$", "<") and not re.match(r"^\$(HOME|\{HOME\})/", raw)
+            found.append(ShellWord(_unquoted(raw), quoted, mode, listing and mode == "read", start, end, segment, discarded))
+    return masked, found
+
+
+def shell_accesses(command: str) -> list[tuple[str, str, str]]:
+    """The paths a shell command reads or writes, each with ``read`` or ``wrote`` and the proof it still owes.
+
+    Only a word that starts as a path counts (quoted or not): a path inside a
+    longer quoted string is prose, a pattern or a program passed with ``-c``.
+    """
+    masked, words = parse_shell(command)
+    found = []
+    for word in words:
+        match = _SHELL_PATH_RE.match(word.text)
+        if not match:
+            continue
+        proof = proof_needed(masked, word.start, word.end)
+        found.append((norm(match.group(0)), word.mode, "hidden" if proof and word.mode == "wrote" else proof))
+    return found
 
 
 def shell_instruction_accesses(command: str) -> list[tuple[str, str, str]]:
     """The instruction files a shell command reads or writes, each with its mode and the proof it still owes.
 
-    A file counts when it is an argument of a command that reads files
-    (``cat``, ``head``, ``grep`` after its pattern, ...) or the target of a
-    redirect or of ``cp``, ``mv``, ``rm``, ``tee`` or ``sed -i``. A quoted word
-    is a pattern or prose, and a heredoc body is text, so neither counts; nor
-    does a command that only names the file (``git add``, ``ls``, ``echo``).
+    A file counts when a command that prints files reads it or a command writes
+    it (see ``parse_shell``). A quoted word is a pattern or prose, so it does
+    not count, and neither does a command that only names the file (``git
+    add``, ``ls``, ``echo``).
     """
+    shows_reads = pipeline_prints_only_what_it_read(_QUOTED_RE.sub('""', _HEREDOC_RE.sub(r"\3\n", command)))
     found = []
-    # a quoted string is a pattern, prose or a program: emptied, so nothing in it reads as a command or a file
-    emptied = _QUOTED_RE.sub('""', _HEREDOC_RE.sub("\n", command))
-    shows_reads = pipeline_prints_only_what_it_read(emptied)
-    for position, segment in enumerate(_SEGMENT_RE.split(emptied)):
+    for word in parse_shell(command)[1]:
+        name = norm(word.text)
+        if word.quoted or word.listing or name.rsplit("/", 1)[-1] not in INSTRUCTION_NAMES:
+            continue
         hidden = ""
-        if _ERRORS_DISCARDED_RE.search(segment):
-            hidden = "output" if shows_reads and position == 0 else "hidden"
-        lexer = shlex.shlex(segment, posix=False)
-        lexer.whitespace_split = True
-        try:
-            words = list(lexer)
-        except ValueError:
-            continue
-        while words and (words[0].lower() in _COMMAND_PREFIXES or re.match(r"^\w+=", words[0])):
-            words = words[1:]
-        if not words:
-            continue
-        verb = words[0].rsplit("/", 1)[-1].lower()
-        in_place = verb == "sed" and any(re.match(r"^-[a-zA-Z]*i", word) or word.startswith("--in-place") for word in words)
-        skip_pattern = verb in _PATTERN_FIRST and not any(word in ("-e", "-f") for word in words)
-        redirect = False
-        arguments = []
-        for word in words[1:]:
-            if re.match(r"^\d*>>?$", word):
-                redirect = True
-                continue
-            target = re.match(r"^\d*>>?(.+)$", word)
-            if redirect or target:
-                redirect = False
-                name = norm(target.group(1) if target else word)
-                if name.rsplit("/", 1)[-1] in INSTRUCTION_NAMES:
-                    found.append((name, "wrote", "hidden" if hidden else ""))
-                continue
-            if word.startswith("-"):
-                continue
-            if skip_pattern:
-                # the first word that is not an option is the pattern or script, quoted or not
-                skip_pattern = False
-                continue
-            if word[0] in "\"'`$<" and not re.match(r"^\$(HOME|\{HOME\})/", word):
-                # quoted words (patterns, prose) and substitutions; ~ and plain paths pass
-                continue
-            arguments.append(norm(word))
-        for index, name in enumerate(arguments):
-            if name.rsplit("/", 1)[-1] not in INSTRUCTION_NAMES:
-                continue
-            if in_place or verb in ("rm", "tee", "set-content", "add-content", "out-file"):
-                found.append((name, "wrote", "hidden" if hidden else ""))
-            elif verb in ("cp", "mv", "install", "rsync"):
-                found.append((name, "wrote" if index == len(arguments) - 1 else "read", "hidden" if hidden else ""))
-            elif verb in _FILE_READERS:
-                found.append((name, "read", hidden))
+        if word.errors_discarded:
+            hidden = "output" if word.mode == "read" and shows_reads and word.segment == 0 else "hidden"
+        found.append((name, word.mode, hidden))
     return found
 
 
@@ -792,14 +868,16 @@ def classify_tool(rec: Record, name: object, tool_input: object, tool_id: object
     tool_input = real_input(tool_input)
     accesses: list[tuple[str, str, str, str]] = []
     if name.startswith("mcp__"):
-        serialized = norm(tool_input if isinstance(tool_input, str) else json.dumps(tool_input, sort_keys=True))
         parts = name.split("__")
         server = parts[1] if len(parts) > 1 else ""
         tool = "__".join(parts[2:]).lower()
         if "memory" in server.lower() or "memory" in tool:
-            mode = "read" if re.search(r"read|list|view|search|get", tool) else "wrote"
+            mode = "read" if re.search(r"read|list|view|search|(?<!for)get", tool) else "wrote"
             if server == "memory":
-                classes = [c for c in MEMORY_FOLDER_CLASSES if "/" + c + "/" in serialized]
+                # the folder is named by the call's own path arguments, never by the content or query it carries
+                paths = [norm(tool_input[key]) + "/" for key in ("path", "path_prefix")
+                         if isinstance(tool_input, dict) and isinstance(tool_input.get(key), str)]
+                classes = [c for c in MEMORY_FOLDER_CLASSES if any(path.startswith("/" + c + "/") for path in paths)]
                 for folder in classes:
                     accesses.append(("memory_tool_" + folder, mode, "\0", ""))
                 if not classes:
@@ -822,6 +900,8 @@ def classify_tool(rec: Record, name: object, tool_input: object, tool_id: object
             kind_mode = None
         else:
             return
+        # a Glob's pattern and a Grep's glob filter names, so neither says a file was opened
+        grep_path = norm(str(tool_input.get("path") or ""))
         for path, mode, proof in tool_targets(name, tool_input):
             mode = mode or kind_mode or "read"
             # the harness loaded an index from this folder, so the folder is there
@@ -831,7 +911,8 @@ def classify_tool(rec: Record, name: object, tool_input: object, tool_id: object
                     accesses.append((store, mode, root, "" if known and store == "auto_memory_files" else proof))
             if known and not AUTO_MEMORY_RE.search(path):
                 accesses.append(("auto_memory_files", mode, "/memory", ""))
-            store = instruction_store(path) if kind_mode else None
+            opened = name not in ("Grep", "Glob") or (name == "Grep" and path == grep_path)
+            store = instruction_store(path) if kind_mode and opened else None
             if store:
                 accesses.append((store, mode, path.rstrip("/").rsplit("/", 1)[-1], ""))
         if kind_mode is None and isinstance(tool_input.get("command"), str):
@@ -1041,6 +1122,26 @@ def foreign_instructions(files: list[Any], cwd: object) -> bool:
     return bool(paths) and all(elsewhere(path, cwd) for path in paths)
 
 
+def model_visible(stdout: str) -> str:
+    """The part of a hook's stdout that reaches the model.
+
+    A JSON object is the hook's answer to the harness: only its
+    ``hookSpecificOutput.additionalContext`` is added to the session, and a
+    ``systemMessage`` is a warning shown to the user. Other text is added as is.
+    """
+    if not stdout.lstrip().startswith("{"):
+        return stdout
+    try:
+        answer = json.loads(stdout)
+    except (ValueError, RecursionError):
+        return stdout
+    if not isinstance(answer, dict):
+        return stdout
+    specific = answer.get("hookSpecificOutput")
+    context = specific.get("additionalContext") if isinstance(specific, dict) else None
+    return context if isinstance(context, str) else ""
+
+
 def session_start_hook(rec: Record, shown: str) -> None:
     """A SessionStart hook that ran: what it printed joins the session; one that printed nothing adds nothing."""
     if not shown.strip():
@@ -1070,11 +1171,15 @@ def _apply_attachment(rec: Record, obj: dict[str, Any], att: dict[str, Any]) -> 
         for entry in files:
             classify_instruction_file(rec, entry)
     elif att_type == "nested_memory":
-        rec.add("nested_claude_md", "loaded")
+        nested_rule = "/.claude/rules/" in norm(str(att.get("path") or ""))
+        rec.add("claude_rules" if nested_rule else "nested_claude_md", "loaded")
     elif att_type == "skill_listing":
         rec.add("skills_listing", "loaded")
-    elif att_type in ("hook_success", "hook_additional_context", "hook_system_message"):
-        shown = flat_text(att.get("content")) + str(att.get("stdout") or "")
+    elif att_type in ("hook_success", "hook_additional_context"):
+        # a hook_system_message record is not here: its text is shown to the user only
+        content = flat_text(att.get("content"))
+        shown = model_visible(content) if att_type == "hook_success" else content
+        shown += model_visible(str(att.get("stdout") or ""))
         if att.get("hookEvent") == "SessionStart":
             session_start_hook(rec, shown)
         elif att_type == "hook_additional_context" and shown.strip():
@@ -1129,10 +1234,11 @@ def _apply_system(rec: Record, obj: dict[str, Any]) -> None:
         # the SDK event stream's form of a hook's output
         if obj.get("outcome") not in (None, "success") or obj.get("exit_code") not in (None, 0):
             return
-        shown = str(obj.get("stdout") or "") + str(obj.get("output") or "")
+        stdout = model_visible(str(obj.get("stdout") or ""))
+        shown = stdout + model_visible(str(obj.get("output") or ""))
         if obj.get("hook_event") == "SessionStart":
             session_start_hook(rec, shown)
-        elif obj.get("hook_event") == "UserPromptSubmit" and str(obj.get("stdout") or "").strip():
+        elif obj.get("hook_event") == "UserPromptSubmit" and stdout.strip():
             rec.add("other_hook_context", "loaded")
     elif subtype == "memory_recall":
         for memory in obj.get("memories") if isinstance(obj.get("memories"), list) else []:
@@ -1335,11 +1441,13 @@ def scan_cloud_events(task: tuple[str, dict[str, Any] | None]) -> list[Record]:
                 elif kind == "t":
                     classify_tool(rec, event.get("name"), event.get("inp"), event.get("id"))
                 elif kind == "r":
+                    main.has_results = subs.has_results = True
                     rec.result(event.get("id"), event.get("err") is True, str(event.get("out") or ""))
                 elif kind == "h":
                     if event.get("event") == "SessionStart" and event.get("type") in (
-                            None, "hook_success", "hook_additional_context", "hook_system_message"):
-                        session_start_hook(rec, str(event.get("out") or ""))
+                            None, "hook_success", "hook_additional_context"):
+                        out = str(event.get("out") or "")
+                        session_start_hook(rec, out if event.get("type") == "hook_additional_context" else model_visible(out))
                 elif kind == "c":
                     rec.flags.add("compaction")
     except (OSError, EOFError):
@@ -1541,14 +1649,20 @@ def _load_json(path: Path) -> Any:
         return None
 
 
-def _chat_tool(rec: Record, name: str, tool_input: object) -> None:
+def _chat_tool(rec: Record, name: str, tool_input: object, tool_id: object) -> None:
+    """One chat tool call; with an id, its access waits for the result (``Record.settle``)."""
+    def access(store: str, mode: str) -> None:
+        if isinstance(tool_id, str) and tool_id:
+            rec.pending.setdefault(tool_id, []).append((store, mode, "\0", ""))
+        else:
+            rec.add(store, mode)
+
     base = name.rsplit("__", 1)[-1] if name.startswith("mcp__") else name
     if base == "memory_user_edits":
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        rec.add("chat_memory_edits", "read" if command == "view" else "wrote")
+        access("chat_memory_edits", "read" if command == "view" else "wrote")
     elif base in CHAT_MEMORY_TOOLS:
-        store, mode = CHAT_MEMORY_TOOLS[base]
-        rec.add(store, mode)
+        access(*CHAT_MEMORY_TOOLS[base])
     if name in TASK_TOOLS or name.startswith("mcp__claude-in-chrome__"):
         rec.flags.add("agent_tools")
 
@@ -1580,9 +1694,12 @@ def scan_conversation(conv: dict[str, Any]) -> Record:
                 if isinstance(source, str):
                     rec.attachment_types.add(safe_token(source))
             elif kind == "tool_use" and isinstance(block.get("name"), str):
-                _chat_tool(rec, block["name"], block.get("input"))
+                _chat_tool(rec, block["name"], block.get("input"), block.get("id"))
+            elif kind == "tool_result":
+                rec.result(block.get("tool_use_id"), block.get("is_error") is True, "")
             elif kind == "voice_note":
                 rec.flags.add("voice")
+    rec.settle_all()
     rec.surface = "claude-ai-task" if rec.flags & {"agent_harness", "agent_tools"} else "claude-ai-chat"
     return rec
 
@@ -1659,7 +1776,9 @@ def scan_export_transcripts(root: Path) -> list[Record]:
                             tool_input = json.loads(tool_input)
                         except ValueError:
                             pass
-                    classify_tool(rec, block.get("name"), tool_input)
+                    classify_tool(rec, block.get("name"), tool_input, block.get("id"))
+                elif block.get("type") == "tool_result":
+                    rec.result(block.get("tool_use_id"), block.get("is_error") is True, flat_text(block.get("content")))
                 elif block.get("type") == "text" and row.get("role") == "user":
                     scan_user_text(rec, block.get("text"))
     for rec in by_id.values():
@@ -2013,12 +2132,18 @@ def scan_cloud_transcript(task: tuple[str, dict[str, Any] | None]) -> list[Recor
             "wrote" in modes for store, modes in main.stores.items() if store.startswith(("memory_tool_", "project_memory_tool"))):
         # memory was saved in a session whose own tool calls wrote none: the save came from outside its turns
         main.flags.add("memory_saved_without_session_write")
+    main.has_thread = "no_main_transcript" not in main.flags
+    subs.has_thread = SUBAGENT_SECTION in sections or (layout == 0 and main.has_thread)
     apply_cloud_meta(main, meta)
     return [main] + _subagent_record(subs, meta)
 
 
 def merge_same_session(recs: list[Record]) -> list[Record]:
-    """Fold a compact-extract record into the cloud transcript record of the same session and thread kind."""
+    """Fold a compact-extract record into the cloud transcript record of the same session and thread kind.
+
+    An extract with no result lines cannot show that a call failed, so where the
+    transcript holds that thread, only what the extract saw loaded is added.
+    """
     pair = {"cloud-extract": "cloud-transcript", "cloud-extract-subagents": "cloud-subagents"}
     transcripts = {(r.session_id, r.source): r for r in recs if r.source in pair.values()}
     out = []
@@ -2027,9 +2152,12 @@ def merge_same_session(recs: list[Record]) -> list[Record]:
         if target is None:
             out.append(rec)
             continue
+        unsettled = target.has_thread and not rec.has_results
         for store, modes in rec.stores.items():
-            target.stores[store].update(modes)
-        target.flags.update(rec.flags)
+            kept = modes & {"loaded"} if unsettled else modes
+            if kept:
+                target.stores[store].update(kept)
+        target.flags.update(rec.flags - {"path_probe_unverified"} if unsettled else rec.flags)
     return out
 
 

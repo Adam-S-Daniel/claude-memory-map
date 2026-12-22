@@ -14,7 +14,7 @@ asks no model and sends nothing anywhere.
 | Input | Shape | What it gives |
 |---|---|---|
 | Claude Code transcripts | `<root>/**/*.jsonl`, one root per side (`wsl`, `windows`, `linux`, `macos`, `desktop-app`) | the `entrypoint`, the version, `instructions` attachments (each file the harness loaded, with its type: User, Project, AutoMem, Local), `nested_memory`, `skill_listing` and hook attachments, the recorded system prompt (`prompt_snapshot`), tool calls with their results, compaction and Remote Control records |
-| A compact extract of cloud session logs | `<dir>/**/<session id>.jsonl[.gz]`, one event per line with a kind `k`: `u` user text, `t` tool call, `h` hook, `c` compaction | tool calls, hooks and injected blocks of sessions that ran in the cloud |
+| A compact extract of cloud session logs | `<dir>/**/<session id>.jsonl[.gz]`, one event per line with a kind `k`: `u` user text, `t` tool call, `r` tool result, `h` hook, `c` compaction. An extract with no `r` lines adds no tool call to a thread that a cloud transcript of the same session holds | tool calls, hooks and injected blocks of sessions that ran in the cloud |
 | The account's cloud session list | one JSON object per line: `id`, `origin_kind`, `environment_kind`, `tags`, `cc_version`, `created_at`, and when present `f.cfg.memory_mode` and `f.chat_project_id` | the surface and the runtime of each cloud session, and the memory features the product switched on for it (tags such as `config:post-turn-memory`). A listed session with no extract still counts, flagged `no_event_extract` |
 | Cloud session transcripts from the sessions API | `<dir>/<session id>.jsonl` as [`scripts/fetch_cloud_sessions.py`](../scripts/fetch_cloud_sessions.py) writes them: a layout marker, then up to three sections, each behind its own marker line: the session's main thread, its subagents' threads, and its event stream | the same records as a local transcript (`instructions` attachments and the recorded system prompt included), classified by the session list. The main thread and the event stream make the session's record; the subagents' threads make a second record on surface `subagent` and the same side, so what a subagent loaded is never reported as what the session loaded. A session with no main-thread section is flagged `no_main_transcript`; a session the API did not serve is flagged `transcript_unserved`. The event stream's start-up `init` event gives the working folder (flagged `no_start_folder` when empty) and the memory folders the product set; a `git clone` outside the working folder is flagged `repo_clone_outside_start_folder` |
 | The Claude desktop app's data folder | `local-agent-mode-sessions/**/local_<id>.json` (Cowork) and `claude-code-sessions/**/local_<id>.json` (desktop Code), one metadata file per session | for Cowork, the prompt text stored for the session and a selected chat Project; the memory rules template stored there is a flag (`cowork_memory_template_stored`), not a load, because only a recorded prompt shows what a session was sent. For desktop Code: a scheduled task, a session started from another device (`remote_control_spawn`) or steered from one (`steered_by_remote_client`), a session the app ran on another host (`desktop_app_remote_host`), and a CLI session the app adopted. Each file is folded into the transcript of the same session and never makes a session of its own |
@@ -114,16 +114,21 @@ Each store is seen in up to three ways:
 
 - **loaded**: the harness injected it. The evidence is a record the harness
   wrote: an `instructions` attachment (each file with its type), a hook's
-  output that is not empty, a recorded system prompt that holds a whole element
+  output that reaches the model (not a warning shown to the user; of a JSON
+  answer, only `additionalContext`), a recorded system prompt that holds a whole element
   with a body, a context section, a recalled memory, or a block in a user turn
   that carries the harness's nonce. A tag without its nonce is a quotation and
   does not count.
 - **read**: a tool call in the session named it as its target and did not fail;
 - **wrote**: a tool call in the session wrote to it and did not fail.
 
-A read or a write is counted from what a call targets (a file path, a path
-word of a shell command outside heredocs and quoted text, a memory tool's own
-argument), never from text the call carries. Four more rules keep a mention
+A read or a write is counted from what a call targets (a file path, a memory
+tool's own path argument, or a path a shell command reads or writes), never
+from text the call carries. In a shell command only known readers (`cat`,
+`grep` after its pattern, `ls`, `cd` and the like) read, and only known writers
+(`cp`, `mkdir`, `curl -o` and the like) and redirections write; other commands,
+heredoc bodies and comments are not accesses. A Glob pattern or a Grep glob
+does not read an instruction file. Four more rules keep a mention
 from passing as an access:
 
 - A call whose result says it failed is not counted, and when any result

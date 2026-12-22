@@ -655,29 +655,148 @@ class CloudTranscripts(unittest.TestCase):
 
 
 class RedirectionTail(unittest.TestCase):
-    """The tail of a copy or move command: only redirections may follow its destination."""
+    """Redirections after a copy's destination are not arguments of the copy."""
 
-    def test_only_redirections_may_follow_a_destination(self) -> None:
-        for tail in ("", "\n", " ", '"', "' > out.log", " >out.log 2>>err.log", " &> all.log", " > a.log; echo done",
-                     " | tee x", " && ls", " 2> err.log\necho next", " 2>&1", " > out.log 2>&1 | wc", " >&-"):
-            with self.subTest(tail=tail):
-                self.assertTrue(om.only_redirections_follow(tail))
-        for tail in (" other.md", " > out.log other.md", " >", " 2>&", "x", " > a.log b.md | wc", " 2>&1 other.md"):
-            with self.subTest(tail=tail):
-                self.assertFalse(om.only_redirections_follow(tail))
+    MEMORY = "/home/example/.claude/projects/-home-example-repo/memory/note.md"
 
     def test_a_destination_followed_by_redirections_is_a_write(self) -> None:
-        memory = "/home/example/.claude/projects/-home-example-repo/memory/note.md"
-        self.assertEqual(om.shell_accesses("cp draft.md " + memory + " 2> err.log")[0][1], "wrote")
-        self.assertEqual(om.shell_accesses("cp " + memory + " copy.md")[0][1], "read")
-        self.assertEqual(om.shell_accesses("cp draft.md " + memory + " 2>&1")[0][1], "wrote")
+        for tail in ("", "\n", " ", " > out.log", " >out.log 2>>err.log", " &> all.log", " > a.log; echo done",
+                     " | tee x", " && ls", " 2> err.log\necho next", " 2>&1", " > out.log 2>&1 | wc", " >&-"):
+            with self.subTest(tail=tail):
+                self.assertEqual(om.shell_accesses("cp draft.md " + self.MEMORY + tail)[0][1], "wrote")
+
+    def test_a_path_with_another_argument_after_it_is_a_source(self) -> None:
+        for tail in (" other.md", " > out.log other.md", " > a.log b.md | wc", " 2>&1 other.md"):
+            with self.subTest(tail=tail):
+                self.assertEqual(om.shell_accesses("cp " + self.MEMORY + tail)[0][1], "read")
 
     def test_a_long_run_of_redirection_like_text_is_walked_once(self) -> None:
-        # the nested pattern this replaced took four times as long for every two more repeats: seconds at 22, never at 5,000
-        hostile = ">" + ">!" * 5000 + " x!"
+        # a nested pattern once took four times as long for every two more repeats: seconds at 22, never at 5,000
+        hostile = "cp a b >" + ">!" * 5000 + " x!" + "1" * 5000
         started = time.monotonic()
-        self.assertFalse(om.only_redirections_follow(hostile))
+        om.shell_accesses(hostile)
         self.assertLess(time.monotonic() - started, 1.0)
+
+
+class ShellAccesses(unittest.TestCase):
+    """Only a known reader reads and only a known writer or a redirection writes."""
+
+    FILE = "/mnt/project-files/x"
+
+    def modes(self, command: str) -> set[str]:
+        return {mode for path, mode, _ in om.shell_accesses(command) if path.startswith("/mnt/project-files")}
+
+    def test_known_writers_and_redirections_write(self) -> None:
+        for command in ("mkdir -p " + self.FILE, "touch " + self.FILE, "curl -sSL -o " + self.FILE + " https://example.com",
+                        "wget --output-document=" + self.FILE + " https://example.com", "dd if=/dev/zero of=" + self.FILE,
+                        "cp -t " + self.FILE + " a b", "cp --target-directory=" + self.FILE + " a b",
+                        "echo hi>" + self.FILE, "cat <<\\EOF >" + self.FILE + "\nbody\nEOF", "ln -s a " + self.FILE):
+            with self.subTest(command=command):
+                self.assertEqual(self.modes(command), {"wrote"})
+
+    def test_known_readers_read(self) -> None:
+        for command in ("cd " + self.FILE + " && cat a.md", "wc -l < " + self.FILE, "for f in " + self.FILE + "/*; do cat $f; done",
+                        "if [ -f " + self.FILE + " ]; then echo y; fi", "x=$(cat " + self.FILE + ")",
+                        "$text = Get-Content " + self.FILE, "Select-String -Path " + self.FILE + " -Pattern a",
+                        "python3 -V # don't\ncat " + self.FILE):
+            with self.subTest(command=command):
+                self.assertEqual(self.modes(command), {"read"})
+
+    def test_anything_else_is_no_access(self) -> None:
+        for command in ("OUT=" + self.FILE, "echo see " + self.FILE, "ls /tmp # note " + self.FILE,
+                        "# note; cat " + self.FILE, "python3 gen.py --out " + self.FILE, "git add " + self.FILE,
+                        "cat <<\\EOF >/tmp/x\n" + self.FILE + "\nEOF", "grep " + self.FILE + " docs/a.md",
+                        "cat <<< " + self.FILE):
+            with self.subTest(command=command):
+                self.assertEqual(self.modes(command), set())
+
+    def test_an_install_elsewhere_on_the_line_does_not_make_a_write(self) -> None:
+        self.assertEqual(self.modes("npm install " + self.FILE + "/pkg.tgz"), set())
+        self.assertEqual(self.modes("sudo install -m 600 a " + self.FILE), {"wrote"})
+
+
+class FoundInReview(unittest.TestCase):
+    """Inputs that once marked a store that was not reached, or missed one that was."""
+
+    def scan(self, rows: list[dict[str, Any]]) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "-home-example-repo", SESSION + ".jsonl")
+            write_jsonl(path, rows)
+            return om.scan_transcript((path, "wsl")).as_dict(timezone.utc)
+
+    def test_a_memory_folder_comes_from_the_call_s_path_never_its_content_or_query(self) -> None:
+        rec = self.scan(transcript_rows(extra=[
+            tool_use("mcp__memory__memory_write", {"path": "/channel_private/a.md", "content": "moved from /account/a.md"}),
+            tool_use("mcp__memory__memory_search", {"query": "what is in /account/a.md", "path_prefix": "/channel_public/"}),
+        ]))
+        self.assertEqual(rec["stores"], {"memory_tool_channel_private": ["wrote"], "memory_tool_channel_public": ["read"]})
+
+    def test_forget_is_not_a_read(self) -> None:
+        rec = self.scan(transcript_rows(extra=[tool_use("mcp__example__forget_memory", {"id": 1})]))
+        self.assertEqual(rec["stores"], {"memory_tool_other_server": ["wrote"]})
+
+    def test_a_name_filter_does_not_read_an_instruction_file(self) -> None:
+        rec = self.scan(transcript_rows(extra=[
+            tool_use("Glob", {"pattern": "**/CLAUDE.md"}),
+            tool_use("Grep", {"pattern": "x", "glob": "!**/CLAUDE.md"}),
+            tool_use("Glob", {"pattern": "/home/example/repo/AGENTS.md"}),
+        ]))
+        self.assertEqual(rec["stores"], {})
+        rec = self.scan(transcript_rows(extra=[tool_use("Grep", {"pattern": "x", "path": "/home/example/repo/CLAUDE.md"})]))
+        self.assertEqual(rec["stores"], {"project_claude_md": ["read"]})
+
+    def test_hook_output_shown_to_the_user_is_not_context(self) -> None:
+        for row in (attachment("hook_success", hookEvent="SessionStart", stdout='{"suppressOutput": true}\n', content=""),
+                    attachment("hook_success", hookEvent="SessionStart", stdout='{"systemMessage": "CLAUDE.md is long"}'),
+                    attachment("hook_system_message", hookEvent="SessionStart", content="CLAUDE.md is long"),
+                    {"type": "system", "subtype": "hook_response", "hook_event": "SessionStart",
+                     "stdout": '{"systemMessage": "CLAUDE.md is long"}', "output": ""}):
+            with self.subTest(row=row):
+                self.assertEqual(self.scan(transcript_rows(extra=[row]))["stores"], {})
+        answer = json.dumps({"systemMessage": "x", "hookSpecificOutput": {"additionalContext": "read CLAUDE.md"}})
+        rec = self.scan(transcript_rows(extra=[attachment("hook_success", hookEvent="SessionStart", stdout=answer)]))
+        self.assertEqual(sorted(rec["stores"]), ["session_start_hook_context", "session_start_hook_names_claude_md"])
+
+    def test_a_nested_rules_file_is_a_rule(self) -> None:
+        row = attachment("nested_memory", path="/home/example/repo/.claude/rules/py.md", content="x")
+        self.assertEqual(self.scan(transcript_rows(extra=[row]))["stores"], {"claude_rules": ["loaded"]})
+
+    def test_a_windows_rules_read_past_the_head_is_parsed(self) -> None:
+        filler = [{"type": "progress", "n": i} for i in range(om._HEAD_LINES + 5)]
+        call = tool_use("Read", {"file_path": "C:\\Users\\example\\repo\\.claude\\rules\\a.md"})
+        rec = self.scan(transcript_rows(extra=filler + [call]))
+        self.assertEqual(rec["stores"], {"claude_rules": ["read"]})
+
+    def test_an_extract_without_results_does_not_override_the_transcript_s_failure(self) -> None:
+        meta = {"tags": ["hearth-thread"], "origin_kind": "claude-in-hearth", "environment_kind": "anthropic_cloud"}
+        call = {"file_path": "/mnt/project-files/x"}
+        with tempfile.TemporaryDirectory() as tmp:
+            listing = os.path.join(tmp, "sessions_list.jsonl")
+            write_jsonl(listing, [dict(meta, id="cse_01EXAMPLE")])
+            write_jsonl(os.path.join(tmp, "events", "cse_01EXAMPLE.jsonl"), [
+                {"k": "t", "id": "t1", "name": "Read", "inp": call},
+                {"k": "h", "type": "hook_success", "event": "SessionStart", "out": "hello"}])
+            write_jsonl(os.path.join(tmp, "transcripts", "cse_01EXAMPLE.jsonl"), [
+                transcript_rows()[0], tool_use("Read", call, "t1"), tool_result("t1", "denied", is_error=True)])
+            records = om.collect([], os.path.join(tmp, "events"), listing, timezone.utc,
+                                 cloud_transcripts=os.path.join(tmp, "transcripts"))
+        self.assertEqual([r["stores"] for r in records], [{"session_start_hook_context": ["loaded"]}])
+
+    def test_a_failed_chat_or_export_call_is_not_counted(self) -> None:
+        blocks = [{"type": "tool_use", "id": "a", "name": "memory_read", "input": {}},
+                  {"type": "tool_result", "tool_use_id": "a", "is_error": True, "content": "no"},
+                  {"type": "tool_use", "id": "b", "name": "memory_write", "input": {}},
+                  {"type": "tool_result", "tool_use_id": "b", "is_error": False, "content": "ok"}]
+        chat = om.scan_conversation({"uuid": "conv", "chat_messages": [{"content": blocks}]})
+        self.assertEqual(dict(chat.stores), {"chat_memory_files": {"wrote"}})
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "channel_session_transcripts.json").write_text(json.dumps({"claude_code_cloud": [
+                {"session_id": "cse_new", "role": "assistant", "content": [
+                    {"type": "tool_use", "id": "a", "name": "mcp__hearthbot__read_memory", "input": "{}"}]},
+                {"session_id": "cse_new", "role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": "a", "is_error": True, "content": "no"}]}]}), encoding="utf-8")
+            rec = om.scan_export_transcripts(Path(tmp))[0]
+        self.assertEqual(dict(rec.stores), {})
 
 
 class StrictMatching(unittest.TestCase):
