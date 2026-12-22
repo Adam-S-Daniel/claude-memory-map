@@ -372,6 +372,93 @@ One finding of this audit was itself wrong, and the map showed it for a day.
   prompt. On the same data the two flags are the only keys that change. Both
   rules have tests that fail on the collector before them.
 
+## Second correction, 2026-12-22: files that are no project's memory
+
+Six "writes · seen" claims that the map cited had no real write behind them.
+
+- **What was shown.** The data said that cloud sessions started on the web,
+  cloud sessions that other sessions started, and project threads in a cloud
+  sandbox had each written a repository's `CLAUDE.md`; that a scripted CLI run
+  in WSL had written a `CLAUDE.md` and a `CLAUDE.local.md`; and that a
+  subagent in WSL had written a `CLAUDE.md`. The map cited all six as seen. A
+  seventh key, which the map did not cite, said a cloud session running on a
+  device had written a project's `CLAUDE.md`.
+- **Where it came from.** The collector took an instruction file anywhere
+  outside the user-level folder for a project's, and any change to one for a
+  write.
+  - In four groups every write was to a file the session had itself just made
+    in a temp folder: a small test project built to try how instruction files
+    load, or a stand-in home folder for a test. No such file is memory for
+    anything.
+  - Behind the scripted CLI run's `CLAUDE.md` there were many sessions and one
+    kind of call: each deleted a `CLAUDE.md` that a scaffolding tool had just
+    put in a benchmark's working folder. Nothing was written.
+  - Behind the subagent's there were a few sessions: fixtures, an
+    experiment's copies of another file under that name, and one real file
+    that was moved aside and back around a check.
+  - The seventh key was the user's own `CLAUDE.md`, written by its bare name
+    after the command had moved into the user-level folder, so the collector
+    filed it under the folder the session started in.
+- **What the records show.** In those groups no session put notes into an
+  instruction file that belongs to a repository. Their reads and loads stand.
+  The seventh group wrote the user-level file, and the data now says so.
+- **What changed in the collector.**
+  - The first call in a session to reach an instruction file in a temp folder
+    decides what the file is. A call that writes it, whole or by appending,
+    made it: a stand-in, a scratch copy or a download. Nothing done to it
+    counts, and the group gets the flag `made_in_temp_folder`. A call that
+    reads it, or edits it in place, found it there: a clone's or a worktree's
+    own file, counted as before. A session that starts in a temp folder has
+    that folder as its project.
+  - A bare instruction-file name is read from the folder an earlier `cd` in
+    the same command names, where the command runs that `cd` in its own shell
+    and would show its failure. When the result shows the `cd` failing, the
+    names that rested on it are not counted.
+  - Taking an instruction file away is not a write of it.
+  - Codex's own user file is no project's.
+  - Each rule has a test that fails on the collector without it.
+- **What the map shows now.** A project thread in the cloud, a scripted CLI
+  run in WSL and a subagent in WSL: reads seen, writes documented. A scripted
+  CLI run in WSL: `CLAUDE.local.md` loads, with no write mark. A cloud session
+  started on the web or by another session no longer backs the write mark on
+  its card; that mark stays, because sessions started from the phone app and
+  from the desktop app did edit a repository's own file. The subagent key is
+  still in the data (a file moved back into place is a write), so a test of
+  the map model keeps it from being cited until the sessions behind it have
+  been read again.
+- **How it was found.** The first four by reading the calls behind every
+  instruction-file key that only a few sessions carry, after PR 165 changed
+  which shell commands count. The four keys were older than that change. The
+  other two by a second agent that was given the collector and the records,
+  not the finding, and told to look for what still counted wrongly.
+- **How it was checked.** Three second agents worked apart: one on the code,
+  one on every session whose counts the rules change, one on what still
+  counts. The second read every changed session and agreed with each removal
+  and each addition. The third read every session behind each
+  instruction-file key the map cites that only a few sessions carry, and a
+  fixed random sample of the rest; apart from the two keys above, each rests
+  on a repository's own file or on the real user file. Each doubt they raised
+  about a rule was then tried as a rule on all the records, and kept only
+  where it made the data more right:
+  - an append that comes first counts as making the file, because every such
+    append in the records built a fixture;
+  - a `cd` after `&&` is taken to have run, because not following it brought
+    one of the false claims back;
+  - a write made by a shell command that failed still marks the file as made;
+  - a first, stricter rule (no write in a temp folder counts) was dropped,
+    because it threw out real edits in clones and worktrees that live in temp
+    folders.
+- **What it can still get wrong.** The rules see only a session's own calls,
+  inside one command. A file that a program wrote, or that another session
+  made, is found already there and counts; a few such cases are known, and
+  none is the only support of a key the map cites. A throwaway project
+  outside any temp
+  folder counts, and so does a fixture kept in a repository under an
+  instruction file's name. A "wrote" says a call put the file there or
+  changed it, not that it holds notes Claude chose to keep. These are listed
+  with the other limits in
+  [`docs/observed-memory.md`](../observed-memory.md).
+
 ## Limits
 
 See "Limits of this evidence" in

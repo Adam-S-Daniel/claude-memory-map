@@ -99,6 +99,13 @@ What counts, and what does not:
   own path argument), never from text a call carries. A call whose result
   says it failed is not counted, and when any result reports a store's own
   folder missing, no call of that session reached the store.
+* An instruction file (CLAUDE.md, AGENTS.md, CLAUDE.local.md, a rules file)
+  is a project's wherever it sits, but for the user-level one, Codex's own
+  user-level file (not counted), and one in a temp folder that the session
+  itself made: a test's stand-in, a scratch copy or a download, and nothing
+  done with it counts (``made_in_temp_folder``). A bare name is read from the
+  folder an earlier ``cd`` of the command names. Taking an instruction file
+  away (``rm``) is not a write of it.
 * The auto memory folder is the documented one under the home folder, or one
   the session's own ``instructions`` record types ``AutoMem``.
 * A session moved here from another machine keeps that machine's records;
@@ -127,7 +134,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from collections.abc import Iterator, Sequence
 
-COLLECTOR_VERSION = "0.6.8"
+COLLECTOR_VERSION = "0.6.9"
 SCHEMA_VERSION = 2
 COUNTS_SCHEMA_VERSION = 1
 SUPPRESS_BELOW = 3
@@ -212,6 +219,17 @@ ABSENT_ROOTS = {
 }
 _REPORTED_PATH_RE = re.compile(r"/[^\s'\":`]*")
 INSTRUCTION_NAMES = ("CLAUDE.md", "AGENTS.md", "CLAUDE.local.md")
+# Where throwaway files go on Linux, macOS and Windows, and the temp folder Claude Code gives a background job.
+# Claude Code's scratch folders sit under the first three.
+TEMP_FOLDER_RE = re.compile(
+    r"^(?:/private)?/(?:tmp|var/tmp|var/folders|dev/shm)(?:/|$)|/AppData/Local/Temp(?:/|$)|/\.claude/jobs/[^/]+/tmp(?:/|$)",
+    re.IGNORECASE)
+# A shell's own report that a folder change failed (bash, zsh, dash, fish, PowerShell), as one line of output.
+_CD_FAILED_RE = re.compile(
+    r"(?:^|[\s:])(?:cd|chdir|pushd|set-location|sl)\s?:.*(?:no such file or directory|not a directory|permission denied"
+    r"|too many arguments|can't cd to|cannot find path|does not exist|not set|string not in pwd)", re.IGNORECASE)
+# Codex's own user-level file: it sits in the home folder, so it is no project's.
+CODEX_USER_INSTRUCTIONS_RE = re.compile(r"^" + _HOME + r"/\.codex/AGENTS\.md$")
 # What a failed read or write says, wherever the tool reports it.
 _MISSING_RE = re.compile(r"No such file or directory|cannot access|File does not exist|Cannot find path", re.IGNORECASE)
 
@@ -260,8 +278,9 @@ class Record:
         self.start_cwd = None
         # cwd of the first transcript record that has one
         self.first_cwd = None
-        # tool calls waiting for their result: tool_use id -> [(store, mode, what a failure names, proof needed)]
-        self.pending: dict[str, list[tuple[str, str, str, str]]] = {}
+        # tool calls waiting for their result: tool_use id -> [(store, mode, what a failure names, proof needed)],
+        # with a fifth item where ``instruction_access`` holds the access back until the end of the scan
+        self.pending: dict[str, list[tuple[Any, ...]]] = {}
         # results seen before their call (some streams are not in order): id -> (failed, lines that report a missing path)
         self.early: dict[str, tuple[bool, str]] = {}
         # accesses by path, held until the end of the scan: store -> modes; and stores a result said are not there
@@ -285,9 +304,41 @@ class Record:
         self.subagent = False
         # auto memory folders the session's own records name (a setting can put one anywhere)
         self.memory_dirs: set[str] = set()
+        # accesses to instruction files in a temp folder, held until the end of the scan:
+        # ((order of the call, path, how a write changes the file), store, mode, what a failure names, proof needed)
+        self.temp_held: list[tuple[Any, ...]] = []
+        self.temp_calls = 0
 
     def add(self, store: str, mode: str) -> None:
         self.stores[store].add(mode)
+
+    def instruction_access(self, store: str, mode: str, path: str, proof: str, how: str = "",
+                           through_cd: str = "") -> tuple[Any, ...]:
+        """An instruction file's access in the form ``pending`` holds.
+
+        A file by such a name in a temp folder may be a repository's, cloned
+        there, or one the session made itself: a test's stand-in, a scratch
+        copy, a download. Its accesses wait for the end of the scan (see
+        ``settle_all``): they count only if the file was there before the
+        session first wrote it. A session that started in the temp folder has
+        that folder as its project.
+
+        ``how`` is how a write changes the file (see ``ShellWord.how``), and
+        ``through_cd`` is the last part of the folder when the path rests on a
+        ``cd`` of the same command: such an access is dropped when the result
+        shows a ``cd`` to a folder of that name failing.
+        """
+        base = path.rstrip("/").rsplit("/", 1)[-1]
+        if _SHELL_PATH_RE.match(path):
+            path = joined("", path)  # "/tmp/../home/x" is not in a temp folder
+        held = None
+        if TEMP_FOLDER_RE.search(path) and not any(
+                isinstance(cwd, str) and TEMP_FOLDER_RE.search(norm(cwd))
+                and (path + "/").lower().startswith(joined("", norm(cwd)).rstrip("/").lower() + "/")
+                for cwd in (self.start_cwd, self.first_cwd)):
+            self.temp_calls += 1
+            held = (self.temp_calls, path, how)
+        return (store, mode, base, proof, held, through_cd) if held or through_cd else (store, mode, base, proof)
 
     def settle(self, tool_id: object, failed: bool, output: str) -> None:
         """Count a waiting tool call's accesses, unless its result says it failed.
@@ -297,19 +348,32 @@ class Record:
         the ones that hid their errors included.
         """
         missing = [line for line in output.splitlines() if _MISSING_RE.search(line)]
-        for store, mode, root, proof in self.pending.pop(tool_id, ()) if isinstance(tool_id, str) else ():
+        cd_failed = [line for line in output.splitlines() if _CD_FAILED_RE.search(line)]
+        read_here: set[str] = set()  # the temp-folder files this call read before it wrote them
+        for store, mode, root, proof, *more in self.pending.pop(tool_id, ()) if isinstance(tool_id, str) else ():
+            held, through_cd = more if more else (None, "")
             if store in ABSENT_ROOTS:
                 reported = {path.rstrip("/*") for line in missing for path in _REPORTED_PATH_RE.findall(line)}
                 if reported & set(ABSENT_ROOTS[store]):
                     self.absent.add(store)
-            if failed or any(root in line for line in missing):
+            named_missing = any(root in line for line in missing)
+            if held and mode == "read" and not named_missing:
+                read_here.add(held[1].lower())
+            if failed or named_missing or (through_cd and any(through_cd in line for line in cd_failed)):
+                if failed and held and held[2] == "redirect" and not named_missing and held[1].lower() not in read_here:
+                    # the shell makes a redirect's file before the command runs, so a command that failed
+                    # still made it: not counted, but it says whose file it is ("" for the store: see settle_all)
+                    self.temp_held.append((held, "", mode, root, proof))
                 continue
             if proof == "output" and output.strip():
                 proof = ""
-            self.count(store, mode, root, proof)
+            self.count(store, mode, root, proof, held)
 
-    def count(self, store: str, mode: str, root: str, proof: str) -> None:
+    def count(self, store: str, mode: str, root: str, proof: str, held: tuple[int, str, str] | None = None) -> None:
         """One access that did not fail. With proof still owed it waits for the session to show the store is there."""
+        if held:
+            self.temp_held.append((held, store, mode, root, proof))
+            return
         if proof:
             self.unverified.setdefault(store, set()).add(mode)
             return
@@ -327,7 +391,8 @@ class Record:
         if tool_id in self.pending:
             self.settle(tool_id, failed, output)
         elif len(self.early) < 4096:
-            missing = "\n".join(line[:400] for line in output.splitlines() if _MISSING_RE.search(line))
+            missing = "\n".join(line[:400] for line in output.splitlines()
+                                if _MISSING_RE.search(line) or _CD_FAILED_RE.search(line))
             if failed or missing:
                 self.early[tool_id] = (failed, missing[:4000])
 
@@ -351,6 +416,7 @@ class Record:
             self.reached.clear()
             self.first_prompt = None
             self.memory_dirs.clear()
+            self.temp_held.clear()
         self.phase_known = True
         self.foreign_phase = foreign
         if foreign:
@@ -360,6 +426,17 @@ class Record:
         """A call whose result never came is counted: nothing says it failed."""
         for tool_id in list(self.pending):
             self.settle(tool_id, False, "")
+        made: dict[str, bool] = {}
+        for (_, path, how), store, mode, root, proof in sorted(self.temp_held):
+            # the first call to reach the file says where it came from: one that writes it made it, unless it
+            # edits in place, which needs a file that is there. In the records every append that came first
+            # built a fixture. (Temp folders on Windows and macOS do not tell upper case from lower.)
+            if made.setdefault(path.lower(), mode == "wrote" and how != "edit"):
+                if store:
+                    self.flags.add("made_in_temp_folder")
+            elif store:
+                self.count(store, mode, root, proof)
+        self.temp_held.clear()
         for store, modes in self.by_path.items():
             if store not in self.absent:
                 self.stores[store].update(modes)
@@ -753,7 +830,7 @@ _TOKEN_RE = re.compile(
     r'(?P<op>(?:\d+|&)?>>?(?:\||&(?:\d+|-))?|<+(?:&(?:\d+|-))?)'
     r'|(?P<word>(?:"(?:[^"\\]|\\.)*"|\'[^\']*\'|\\.|[^\s"\'<>\\])+)'
     r'|(?P<stray>["\'\\])', re.DOTALL)
-_COMMAND_PREFIXES = frozenset(("sudo", "time", "command", "exec", "nice", "env", "nohup", "timeout"))
+_COMMAND_PREFIXES = frozenset(("sudo", "time", "command", "builtin", "exec", "nice", "env", "nohup", "timeout"))
 # The options of those that take the next word as their value. "command -v" and "exec -a" run nothing
 # or rename it, so the options of those two are left where they stand.
 _PREFIX_VALUE_OPTIONS = {
@@ -836,6 +913,11 @@ class ShellWord(NamedTuple):
     end: int
     segment: int
     errors_discarded: bool
+    folder: str = ""  # the folder an earlier ``cd`` of the same command named; "" when it names none for sure
+    # of a write: "edit" (``sed -i``) changes a file that is there, "remove" takes it away, and the rest make
+    # it when it is not there: "redirect" (the shell opens it, even if the command then fails) and "" (the
+    # command writes it: ``tee``, ``cp``, ``touch``)
+    how: str = ""
 
 
 def _unquoted(raw: str) -> str:
@@ -949,6 +1031,46 @@ def _followed(raw: str, known: dict[str, str]) -> str | None:
     return None if match is None or value is None else value + text[match.end():]
 
 
+# ``eval`` may run a cd: after it the folder is not known.
+_FOLDER_CHANGERS = frozenset(("cd", "pushd", "popd", "chdir", "set-location", "sl", "push-location", "pop-location", "eval"))
+# A cd inside one of these may never run: a branch, a loop body, a function.
+_BLOCK_OPENERS = frozenset(("if", "while", "until", "for", "case", "select", "function", "{"))
+_BLOCK_CLOSERS = frozenset(("fi", "done", "esac", "}"))
+
+
+def joined(folder: str, name: str) -> str:
+    """``name`` as a command standing in ``folder`` reads it, with "." and ".." worked out."""
+    path = name if _SHELL_PATH_RE.match(name) else folder.rstrip("/") + "/" + name
+    root, *parts = path.split("/")
+    kept: list[str] = []
+    for part in parts:
+        if part == "..":
+            if kept and kept[-1] != "..":
+                kept.pop()
+            elif root:
+                kept.append(part)  # above "~" or a drive: left as written, so it names no known folder
+        elif part not in ("", "."):
+            kept.append(part)
+    return "/".join([root, *kept]) or "/"
+
+
+_REMOVERS = frozenset(("rm", "unlink", "rmdir", "remove-item"))
+
+
+def _moved(folder: str, words: list[tuple[str, int, int]], known: dict[str, str]) -> str:
+    """The folder one ``cd`` leaves a command in; "" when its words do not say for sure."""
+    targets = [raw for raw, _, _ in words[1:] if raw == "-" or not raw.startswith("-")]
+    if _unquoted(words[0][0]).rsplit("/", 1)[-1].lower() not in ("cd", "chdir", "set-location", "sl") or len(targets) != 1:
+        return ""  # back to an earlier folder, or to one this does not work out
+    target = _followed(targets[0], known)
+    if target is None:
+        target = _unquoted(targets[0])
+        if target == "-" or targets[0].startswith("'") or re.search(r"[$`*?\[]", re.sub(r"^\$(?:HOME|\{HOME\})(?=/|$)", "", target)):
+            return ""
+    target = norm(target)
+    return joined(folder, target) if folder or _SHELL_PATH_RE.match(target) else ""
+
+
 def parse_shell(command: str) -> tuple[str, list[ShellWord]]:
     """The files a shell command reads or writes, and the command with quoted text and comments blanked.
 
@@ -957,6 +1079,14 @@ def parse_shell(command: str) -> tuple[str, list[ShellWord]]:
     and written when it is a redirect's target or an argument a known writer
     changes. Any other command, a heredoc body and a comment name nothing.
     A path that starts with a variable is followed as ``fixed_paths`` allows.
+
+    Each word also carries the folder the command stood in, where an earlier
+    ``cd`` of the same command names it. A ``cd`` is followed where the
+    command runs it in its own shell and would show its failure: not inside a
+    branch, a loop or a function, not after ``||``, not in a pipeline or the
+    background, not with its errors thrown away. One after ``&&`` is taken to
+    have run (in the records that is how a test project is built: ``mkdir -p
+    x && cd x``). A subshell's ``cd`` ends with the subshell.
     """
     text = without_heredoc_bodies(command.replace("\\\n", "  "))
 
@@ -974,7 +1104,18 @@ def parse_shell(command: str) -> tuple[str, list[ShellWord]]:
     spans = zip([0] + [end for _, end in breaks], [start for start, _ in breaks] + [len(masked)])
     found: list[ShellWord] = []
     known = fixed_paths(text)
+    folder = ""
+    outer: list[str] = []  # the folder outside each open subshell or substitution
+    blocks = 0
+    in_backticks = False
     for segment, (left, right) in enumerate(spans):
+        opener = masked[breaks[segment - 1][0]:breaks[segment - 1][1]] if segment else ""
+        if opener == "(" or (opener == "`" and not in_backticks):
+            outer.append(folder)
+        elif opener in (")", "`") and outer:
+            folder = outer.pop()
+        if opener == "`":
+            in_backticks = not in_backticks
         discarded = bool(_ERRORS_DISCARDED_RE.search(masked[left:right]))
         words: list[tuple[str, int, int]] = []
         files: list[tuple[str, int, int, str, bool]] = []
@@ -992,6 +1133,13 @@ def parse_shell(command: str) -> tuple[str, list[ShellWord]]:
             elif not operator.startswith("<<"):
                 files.append((*word, "read" if operator == "<" else "wrote", False))
             operator = ""
+        for raw, _, _ in words:
+            if raw in _BLOCK_OPENERS:
+                blocks += 1
+            elif raw in _BLOCK_CLOSERS:
+                blocks = max(blocks - 1, 0)
+            elif raw not in _SHELL_KEYWORDS:
+                break
         while words and (words[0][0].lower() in _COMMAND_PREFIXES | _SHELL_KEYWORDS
                          or re.match(r"^\w+=", words[0][0]) or (len(words) > 1 and words[1][0] == "=")):
             if words[0][0].lower() in _COMMAND_PREFIXES:
@@ -1006,8 +1154,15 @@ def parse_shell(command: str) -> tuple[str, list[ShellWord]]:
         for index, (raw, start, end, mode, listing) in enumerate(files):
             followed = None if verb in _SEARCHERS and index >= redirects else _followed(raw, known)
             quoted = followed is None and raw[:1] in ("\"", "'", "`", "$", "<") and not re.match(r"^\$(HOME|\{HOME\})/", raw)
+            how = ("" if mode == "read" else "redirect" if index < redirects else "edit" if verb == "sed"
+                   else "remove" if verb in _REMOVERS else "")
             found.append(ShellWord(_unquoted(raw) if followed is None else followed, quoted, mode,
-                                   listing and mode == "read", start, end, segment, discarded))
+                                   listing and mode == "read", start, end, segment, discarded, folder, how))
+        if verb in _FOLDER_CHANGERS:
+            # a cd that is piped or sent to the background moves a subshell, not the command
+            closer = masked[breaks[segment][0]:breaks[segment][1]] if segment < len(breaks) else ""
+            sure = not blocks and not discarded and opener not in ("||", "|") and closer not in ("|", "&")
+            folder = _moved(folder, words, known) if sure else ""
     return masked, found
 
 
@@ -1028,24 +1183,33 @@ def shell_accesses(command: str) -> list[tuple[str, str, str]]:
     return found
 
 
-def shell_instruction_accesses(command: str) -> list[tuple[str, str, str]]:
-    """The instruction files a shell command reads or writes, each with its mode and the proof it still owes.
+def shell_instruction_accesses(command: str) -> list[tuple[str, str, str, str, str]]:
+    """The instruction files a shell command reads or writes.
+
+    Each is its path, its mode, the proof still owed, how a write changes the
+    file (``ShellWord.how``) and, when the path rests on a ``cd``, the last
+    part of that folder's name ("" otherwise).
 
     A file counts when a command that prints files reads it or a command writes
     it (see ``parse_shell``). A quoted word is a pattern or prose, so it does
     not count, and neither does a command that only names the file (``git
-    add``, ``ls``, ``echo``).
+    add``, ``ls``, ``echo``). A relative name after a ``cd`` is given as the
+    path under that folder.
     """
     shows_reads = pipeline_prints_only_what_it_read(_QUOTED_RE.sub('""', without_heredoc_bodies(command)))
     found = []
     for word in parse_shell(command)[1]:
         name = norm(word.text)
-        if word.quoted or word.listing or name.rsplit("/", 1)[-1] not in INSTRUCTION_NAMES:
+        if word.quoted or word.listing or word.how == "remove" or name.rsplit("/", 1)[-1] not in INSTRUCTION_NAMES:
             continue
+        through_cd = ""
+        if word.folder and not _SHELL_PATH_RE.match(name):
+            name = joined(word.folder, name)
+            through_cd = word.folder.rstrip("/").rsplit("/", 1)[-1]  # "" for the root folder: a cd there cannot fail
         hidden = ""
         if word.errors_discarded:
             hidden = "output" if word.mode == "read" and shows_reads and word.segment == 0 else "hidden"
-        found.append((name, word.mode, hidden))
+        found.append((name, word.mode, hidden, word.how, through_cd))
     return found
 
 
@@ -1058,6 +1222,8 @@ def instruction_store(path: str) -> str | None:
         return "claude_local_md"
     if USER_INSTRUCTIONS_RE.search(path):
         return "user_agents_md" if base == "AGENTS.md" else "user_claude_md"
+    if CODEX_USER_INSTRUCTIONS_RE.search(path):
+        return None
     if base in INSTRUCTION_NAMES:
         return "project_agents_md" if base == "AGENTS.md" else "project_claude_md"
     return None
@@ -1100,7 +1266,7 @@ def classify_tool(rec: Record, name: object, tool_input: object, tool_id: object
     if not isinstance(name, str):
         return
     tool_input = real_input(tool_input)
-    accesses: list[tuple[str, str, str, str]] = []
+    accesses: list[tuple[Any, ...]] = []
     if name.startswith("mcp__"):
         parts = name.split("__")
         server = parts[1] if len(parts) > 1 else ""
@@ -1148,12 +1314,13 @@ def classify_tool(rec: Record, name: object, tool_input: object, tool_id: object
             opened = name not in ("Grep", "Glob") or (name == "Grep" and path == grep_path)
             store = instruction_store(path) if kind_mode and opened else None
             if store:
-                accesses.append((store, mode, path.rstrip("/").rsplit("/", 1)[-1], ""))
+                accesses.append(rec.instruction_access(
+                    store, mode, path, "", "edit" if name in ("Edit", "MultiEdit", "NotebookEdit") else "tool"))
         if kind_mode is None and isinstance(tool_input.get("command"), str):
-            for path, mode, proof in shell_instruction_accesses(shell_text(name, tool_input["command"])):
+            for path, mode, proof, how, through_cd in shell_instruction_accesses(shell_text(name, tool_input["command"])):
                 store = instruction_store(path)
                 if store:
-                    accesses.append((store, mode, path.rsplit("/", 1)[-1], proof))
+                    accesses.append(rec.instruction_access(store, mode, path, proof, how, through_cd))
     if not accesses:
         return
     if isinstance(tool_id, str) and tool_id:
@@ -1164,8 +1331,8 @@ def classify_tool(rec: Record, name: object, tool_input: object, tool_id: object
             rec.settle(next(iter(rec.pending)), False, "")
     else:
         # no id to match a result to: nothing can show output, so proof owed stays owed
-        for store, mode, root, proof in accesses:
-            rec.count(store, mode, root, proof)
+        for access in accesses:
+            rec.count(*access[:5])
 
 
 # git clone options that take the next word as their value
@@ -1712,7 +1879,7 @@ def _subagent_record(subs: Record, meta: dict[str, Any] | None) -> list[Record]:
     if not subs.records:
         return []
     apply_cloud_meta(subs, meta)
-    subs.flags.intersection_update({"compaction"})
+    subs.flags.intersection_update({"compaction", "made_in_temp_folder"})
     subs.surface = "subagent"
     return [subs]
 

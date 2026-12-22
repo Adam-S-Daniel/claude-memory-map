@@ -144,8 +144,8 @@ terminator line runs to the end of the command: the compact extract cuts a
 long command, and prose in a cut body is not a command. That holds only where
 the shell would open a heredoc, not for `<<` inside a quoted string, a comment
 or an arithmetic expression. A Glob pattern or a Grep glob does not read an
-instruction file. Four more rules keep a mention
-from passing as an access:
+instruction file. Six more rules keep a mention, or a file that only looks
+like a store, from passing as an access:
 
 - A call whose result says it failed is not counted, and when any result
   reports a store's own folder missing, no call of that session reached it.
@@ -159,6 +159,31 @@ from passing as an access:
   "memory" in its name is not one.
 - A session moved here from another machine keeps that machine's records.
   They are dropped and the session is flagged `moved_session_earlier_phase`.
+- An instruction file (`CLAUDE.md`, `AGENTS.md`, `CLAUDE.local.md`, a rules
+  file) is a project's wherever it sits, with three exceptions. The one in
+  the home folder's `.claude` is the user-level file. Codex's own user-level
+  file, `~/.codex/AGENTS.md`, is no project's and is not counted. And in a
+  temp folder (`/tmp`, a scratch folder, the temp folder of a background job)
+  the first call of the session to reach the file decides what it is. A call
+  that reads it, or edits it in place, found it there: a file of a repository
+  cloned or checked out there, and it counts. Any other write made it (a
+  redirect, an append, a copy into place, `touch`): a test's stand-in, a
+  scratch copy, a download. No read or write of that file counts, and the
+  session is flagged `made_in_temp_folder`. The shell makes a redirect's file
+  before the command runs, so the redirect of a command that failed is not
+  counted but does mark the file as made, unless the same command read the
+  file first. A session that started in the temp folder has that folder as
+  its project.
+- A bare name (`cat CLAUDE.md`) is read from the folder that an earlier `cd`
+  of the same command names: after `cd ~/.claude` it is the user-level file,
+  after `cd` into a temp folder it falls under the rule above. A `cd` is
+  followed where the command runs it in its own shell and would show its
+  failure: not inside a branch, a loop or a function, not after `||`, not in
+  a pipeline or the background, not with its errors thrown away. One after
+  `&&` is taken to have run. When the result shows a `cd` into a folder of
+  that name failing, the names that rested on it are not counted.
+- Taking an instruction file away (`rm`) is not a write of it. Moving one
+  aside reads it, and moving one into place writes it.
 
 ## How to run it
 
@@ -320,16 +345,16 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | cli | windows | L R | · | L | L R W | L | · | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cli | wsl | L R W | L R | L R W | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-cli | cloud-sandbox | · | · | · | R | · | · | · | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-cli | remote-control-device | L R | R | R W | R W | L | R W | · | L | L | L | · | · | · | · | · | · | · | · | · | R | · | · | · | · | · | · |
+| cloud-from-cli | remote-control-device | L R W | R | R | R W | L | R W | · | L | L | L | · | · | · | · | · | · | · | · | · | R | · | · | · | · | · | · |
 | cloud-from-desktop | cloud-sandbox | L | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-desktop | remote-control-device | L R | · | · | R | L | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-ios | cloud-sandbox | L | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-ios | cloud-unknown | · | · | W | R W | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-ios | remote-control-device | L R | L R | · | R | L | R | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-from-web | cloud-sandbox | L R W | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-from-web | cloud-sandbox | L R W | · | L R | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | cloud-unknown | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-from-web | remote-control-device | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| cloud-other | cloud-sandbox | L R W | · | L R W | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| cloud-other | cloud-sandbox | L R W | · | L R | L R W | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cloud-other | remote-control-device | L R W | · | R W | R W | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cowork | desktop-app | L | · | · | · | · | · | · | L | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | cowork-remote | cloud-sandbox | · | · | · | · | · | · | L | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
@@ -340,7 +365,7 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | duet-own-chat | cloud-ccs | R | · | · | R | · | · | · | · | · | L | L | L | L | L | L | · | R W | R W | R | R W | · | · | · | · | · | · |
 | duet-own-chat | cloud-sandbox | L | · | · | · | · | · | · | L | L | L | L | L | L | L | · | · | R W | · | · | R | L | · | · | · | · | · |
 | entrypoint:sdk-cli | windows | L | · | L | L | L | · | · | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| entrypoint:sdk-cli | wsl | L R | L R | L R W | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| entrypoint:sdk-cli | wsl | L R | L R | L R | L R W | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | no-entrypoint | windows | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | no-entrypoint | wsl | L | L | · | R | L | R W | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | project-coordinator | cloud-ccs | · | · | · | · | · | · | · | · | · | L | L | · | L | L | L | L | R W | R W | · | R W | · | · | · | · | · | · |
@@ -348,13 +373,13 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | project-session-on-device | windows | L | · | R | R W | L | R W | L | L | L | L | · | · | · | L | · | · | · | · | · | R | · | · | · | · | · | · |
 | project-session-on-device | wsl | L R | R | R W | R W | L | R W | L | L | L | L | · | · | · | L | · | · | · | · | · | R | · | · | · | · | · | · |
 | project-thread | cloud-ccs | L R | · | L | L R | · | · | · | L | L | L | L | · | L | L | L | L | · | R W | · | R W | R | · | · | · | · | · |
-| project-thread | cloud-sandbox | L R | · | L R W | L R W | · | · | L | L | L | L | L | · | L | L | L | L | · | R W | · | R W | L R W | · | · | · | · | · |
+| project-thread | cloud-sandbox | L R | · | L R | L R W | · | · | L | L | L | L | L | · | L | L | L | L | · | R W | · | R W | L R W | · | · | · | · | · |
 | routine | cloud-sandbox | L R | · | L R | L R W | · | · | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | cloud-ccs | R | · | · | R | · | · | · | · | · | L | · | · | · | · | · | · | · | R | · | R W | · | · | · | · | · | · |
 | subagent | cloud-sandbox | L R | · | L R W | L R W | · | · | L | L | · | L | · | L | · | · | · | · | · | R | · | R W | R | · | · | · | · | · |
 | subagent | cloud-unknown | · | · | · | R | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | desktop-app | · | · | · | · | · | · | · | · | · | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| subagent | remote-control-device | L R | L | R | R W | L | · | L | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
+| subagent | remote-control-device | L R | L R | R | R W | L | · | L | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | windows | L | · | L R W | L R W | L | R | L | · | · | L | · | · | · | · | · | · | · | · | · | R | · | · | · | · | · | · |
 | subagent | wsl | L R | L R W | L R W | L R W | L | R | L | · | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 <!-- observed-table:end -->
@@ -642,7 +667,26 @@ The model is the tables in [`prototypes/SPEC.md`](../prototypes/SPEC.md).
   than through such a variable, is not counted, because a quoted name is most
   often a pattern or prose. A real access made that way is missed.
 - A Bash command is counted as a write only when it redirects, tees, copies or
-  moves into the path, removes it or edits it in place.
+  moves into the path, removes it or edits it in place. For an instruction
+  file a removal is not a write.
+- A file the session made in a temp folder is told only from the session's
+  own calls. One that a program the session ran wrote, or that another
+  session made (its parent, say), counts like a repository's file once the
+  session reads it; so does a copy of a whole folder of such files. A
+  throwaway project outside a temp folder counts like any other, and so does
+  a fixture or a template kept inside a repository under an instruction
+  file's name. The other way round, a repository's file in a temp clone that
+  a session overwrites, appends to or touches without reading it first is
+  taken for one it made: a real write made that way is missed.
+- A "wrote" for an instruction file says a call put the file there or changed
+  it, not that it holds notes Claude chose to keep: a file moved aside and
+  back, or copied in for an experiment, is a write.
+- A folder change is followed only inside one command and only where its
+  target can be worked out. After a `cd` in an earlier call, or one into a
+  folder named by a command's output, a bare `CLAUDE.md` counts as a
+  project's file wherever the shell stood. A `cd` after `&&` is taken to have
+  run even when the command before it failed. For the other stores a relative
+  path is never counted, only the `cd` into the store's folder.
 - The surface of an older project session on a device is told from its prompt
   and first message, not from a product mark.
 - A transcript holds more than what the session was handed: the model's own

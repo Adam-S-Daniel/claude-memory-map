@@ -1917,7 +1917,6 @@
          "observed": [
           "observed-memory:cloud-from-web@cloud-sandbox:project_claude_md.loaded",
           "observed-memory:cloud-from-web@cloud-sandbox:project_claude_md.read",
-          "observed-memory:cloud-from-web@cloud-sandbox:project_claude_md.wrote",
           "observed-memory:cloud-from-ios@cloud-sandbox:project_claude_md.loaded",
           "observed-memory:cloud-from-ios@cloud-sandbox:project_claude_md.read",
           "observed-memory:cloud-from-ios@cloud-sandbox:project_claude_md.wrote",
@@ -1925,8 +1924,7 @@
           "observed-memory:cloud-from-desktop@cloud-sandbox:project_claude_md.read",
           "observed-memory:cloud-from-desktop@cloud-sandbox:project_claude_md.wrote",
           "observed-memory:cloud-other@cloud-sandbox:project_claude_md.loaded",
-          "observed-memory:cloud-other@cloud-sandbox:project_claude_md.read",
-          "observed-memory:cloud-other@cloud-sandbox:project_claude_md.wrote"
+          "observed-memory:cloud-other@cloud-sandbox:project_claude_md.read"
          ],
          "writes": true
         },
@@ -1944,13 +1942,13 @@
         {
          "card": "cloud_threads",
          "quote": [
-          "projects-docs/thread-reads-repo-claude-md"
+          "projects-docs/thread-reads-repo-claude-md",
+          "memory-docs/ask-claude-add-to-claude-md"
          ],
          "observed": [
           "observed-memory:project-thread@cloud-ccs:project_claude_md.loaded",
           "observed-memory:project-thread@cloud-sandbox:project_claude_md.loaded",
-          "observed-memory:project-thread@cloud-sandbox:project_claude_md.read",
-          "observed-memory:project-thread@cloud-sandbox:project_claude_md.wrote"
+          "observed-memory:project-thread@cloud-sandbox:project_claude_md.read"
          ],
          "writes": true
         }
@@ -2516,19 +2514,23 @@
         },
         {
          "card": "wsl_scripted",
+         "quote": [
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
          "observed": [
           "observed-memory:entrypoint:sdk-cli@wsl:project_claude_md.loaded",
-          "observed-memory:entrypoint:sdk-cli@wsl:project_claude_md.read",
-          "observed-memory:entrypoint:sdk-cli@wsl:project_claude_md.wrote"
+          "observed-memory:entrypoint:sdk-cli@wsl:project_claude_md.read"
          ],
          "writes": true
         },
         {
          "card": "wsl_subagents",
+         "quote": [
+          "memory-docs/ask-claude-add-to-claude-md"
+         ],
          "observed": [
           "observed-memory:subagent@wsl:project_claude_md.loaded",
-          "observed-memory:subagent@wsl:project_claude_md.read",
-          "observed-memory:subagent@wsl:project_claude_md.wrote"
+          "observed-memory:subagent@wsl:project_claude_md.read"
          ],
          "writes": true
         },
@@ -2634,10 +2636,8 @@
         {
          "card": "wsl_scripted",
          "observed": [
-          "observed-memory:entrypoint:sdk-cli@wsl:claude_local_md.loaded",
-          "observed-memory:entrypoint:sdk-cli@wsl:claude_local_md.wrote"
-         ],
-         "writes": true
+          "observed-memory:entrypoint:sdk-cli@wsl:claude_local_md.loaded"
+         ]
         },
         {
          "card": "wsl_cli",

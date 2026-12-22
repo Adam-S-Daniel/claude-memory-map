@@ -323,6 +323,13 @@ test('write marks: a seen write is always marked, and a write that was not seen 
   assert.ok(seenWrites > 30 && documented > 5, `${seenWrites} seen and ${documented} documented writes`);
   // what the 2026-12-21 audit took off the map stays off: none of these was ever loaded into a session
   for (const gone of ['memory_path_prefixes', 'task_memory_rules', 'repo_agents_md']) assert.equal(model.chips[gone], undefined, gone);
+  // The second correction of 2026-12-22: the data shows a subagent in WSL writing a project's CLAUDE.md, but every
+  // session behind that key wrote a fixture or an experiment's copy, or moved the file aside and back. It is not
+  // cited as a seen write until someone has read the sessions behind it again (docs/audits/2026-12-21-real-data-audit.md).
+  for (const key of ['observed-memory:subagent@wsl:project_claude_md.wrote']) {
+    const cited = placements.some(({p}) => p.reach.some(r => (r.observed || []).includes(key)));
+    assert.equal(cited, false, `${key}: cited as seen without a real write behind it`);
+  }
   // a subagent was seen reading auto memory files, never writing one
   for (const c of ['wsl_subagents', 'win_subagents']) {
     const r = placements.find(x => x.p.chip === 'auto_memory_files' && x.p.reach.some(y => y.card === c)).p.reach.find(y => y.card === c);

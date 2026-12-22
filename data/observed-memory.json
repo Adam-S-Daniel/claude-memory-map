@@ -1,5 +1,5 @@
 {
- "collector_version": "0.6.8",
+ "collector_version": "0.6.9",
  "groups": [
   {
    "attachment_types": {},
@@ -413,7 +413,7 @@
     "project_claude_md": {
      "loaded": false,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "project_files": {
      "loaded": false,
@@ -443,7 +443,7 @@
     "user_claude_md": {
      "loaded": true,
      "read": true,
-     "wrote": false
+     "wrote": true
     }
    },
    "surface": "cloud-from-cli"
@@ -859,6 +859,7 @@
    },
    "flags": {
     "compaction": true,
+    "made_in_temp_folder": true,
     "project_wake_envelope": true,
     "repo_clone_outside_start_folder": true,
     "session_start_hook_silent": true
@@ -878,7 +879,7 @@
     "project_claude_md": {
      "loaded": true,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "session_start_hook_context": {
      "loaded": true,
@@ -967,6 +968,7 @@
    "flags": {
     "compaction": true,
     "cross_session_message": true,
+    "made_in_temp_folder": true,
     "no_event_extract": true,
     "path_probe_unverified": true,
     "repo_clone_outside_start_folder": true,
@@ -987,7 +989,7 @@
     "project_claude_md": {
      "loaded": true,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "session_start_hook_context": {
      "loaded": true,
@@ -2037,6 +2039,7 @@
    "flags": {
     "compaction": true,
     "cross_session_message": true,
+    "made_in_temp_folder": true,
     "path_probe_unverified": true,
     "prompt_auto_memory_folder": true,
     "prompt_other_memory_folder": true,
@@ -2057,7 +2060,7 @@
     "claude_local_md": {
      "loaded": true,
      "read": false,
-     "wrote": true
+     "wrote": false
     },
     "nested_claude_md": {
      "loaded": true,
@@ -2077,7 +2080,7 @@
     "project_claude_md": {
      "loaded": true,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "session_start_hook_context": {
      "loaded": true,
@@ -2807,6 +2810,7 @@
     "export_transcript": true,
     "init_auto_memory_path": true,
     "init_team_memory_path": true,
+    "made_in_temp_folder": true,
     "memory_mcp_tagged": true,
     "memory_path_prefixes": true,
     "path_probe_unverified": true,
@@ -2843,7 +2847,7 @@
     "project_claude_md": {
      "loaded": true,
      "read": true,
-     "wrote": true
+     "wrote": false
     },
     "project_files": {
      "loaded": false,
@@ -2943,6 +2947,7 @@
    },
    "flags": {
     "compaction": true,
+    "made_in_temp_folder": true,
     "no_main_transcript": true,
     "path_probe_unverified": true,
     "repo_clone_outside_start_folder": true,
@@ -3079,7 +3084,8 @@
     "total_tokens_reminder": true
    },
    "flags": {
-    "compaction": true
+    "compaction": true,
+    "made_in_temp_folder": true
    },
    "side": "cloud-sandbox",
    "stores": {
@@ -3249,7 +3255,7 @@
     },
     "user_agents_md": {
      "loaded": true,
-     "read": false,
+     "read": true,
      "wrote": false
     },
     "user_claude_md": {
@@ -3289,6 +3295,7 @@
    },
    "flags": {
     "compaction": true,
+    "made_in_temp_folder": true,
     "path_probe_unverified": true
    },
    "side": "windows",
@@ -3371,6 +3378,7 @@
    },
    "flags": {
     "compaction": true,
+    "made_in_temp_folder": true,
     "path_probe_unverified": true
    },
    "side": "wsl",
