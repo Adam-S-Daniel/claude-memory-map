@@ -329,6 +329,38 @@ Ordered by how far the statement would mislead a reader.
     belong on the map as documented, not as seen.
 11. **"Memory path prefixes" is seen.** Only a tag of that name is.
 
+## Correction, 2026-12-22
+
+One finding of this audit was itself wrong, and the map showed it for a day.
+
+- **What was shown.** The corrected dataset said a project session on a device
+  in WSL was handed a project-memory block. The map drew that as seen, and
+  noted that it differed from Anthropic's page, which says a thread on your
+  computer starts "but not with its memory files loaded". Two flags on the
+  same group (a cross-session message, a routine-fire payload) came from the
+  same place.
+- **Where it came from.** One record in one session: the session that ran this
+  audit. When a long session is compacted, the model's summary of it is stored
+  in the transcript as a user record. That summary quoted the collector's own
+  patterns, and the collector read the quotes as blocks the harness had handed
+  over.
+- **What the records show.** No project session on a device, in WSL or on
+  Windows, was handed a project-memory block. The data agrees with Anthropic's
+  page. A run of the unchanged collector a day later no longer showed the
+  three keys, because that transcript had been replaced by its continuation.
+- **What changed.** The collector leaves compaction summaries out, as evidence
+  and as a session's first prompt, and takes a block for the harness's own
+  only when its nonce is a real value, not a placeholder. Each rule has a test
+  that fails on the old collector. The data and table were made again, and
+  the map no longer shows project memory at the start of a thread in WSL.
+- **How it was found.** By running the published collector again on the next
+  day's data and comparing the result with the published file. A key that is
+  present one day and gone the next, with more data, is a defect by itself.
+- **What this means for the rest.** No other key rested on a summary or a
+  placeholder: on the same day's data, the corrected collector and the
+  unchanged one report the same keys. Against the published file, the three
+  keys above are gone and three new ones came in with a day's more sessions.
+
 ## Limits
 
 See "Limits of this evidence" in
