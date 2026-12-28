@@ -20,7 +20,7 @@
     "dev": "npm run build && node scripts/dev-server.js"
   },
   "devDependencies": {
-    "@sparticuz/chromium": "^153.0.0",
+    "@sparticuz/chromium": "^158.0.0",
     "puppeteer-core": "^25.19.0",
     "yaml": "2.9.1"
   },
