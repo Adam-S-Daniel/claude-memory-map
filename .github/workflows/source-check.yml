@@ -17,6 +17,9 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # Runs take about half a minute. A hung one would hold the runner for GitHub's
+    # 6-hour default and make the scheduler skip the next slot. Not a required check.
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
