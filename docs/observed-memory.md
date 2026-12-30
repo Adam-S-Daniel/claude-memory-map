@@ -372,10 +372,10 @@ python3 scripts/observe_memory.py --table-from data/observed-memory.json
 | project-coordinator | cloud-sandbox | L | · | · | · | · | · | · | L | L | L | L | · | L | · | · | L | R W | · | · | · | L | · | · | · | · | · |
 | project-session-on-device | windows | L | · | R | R W | L | R W | L | L | L | L | · | · | · | L | · | · | · | · | · | R | · | · | · | · | · | · |
 | project-session-on-device | wsl | L R | R | R W | R W | L | R W | L | L | L | L | · | · | · | L | · | · | · | · | · | R | · | · | · | · | · | · |
-| project-thread | cloud-ccs | L R | · | L | L R | · | · | · | L | L | L | L | · | L | L | L | L | · | R W | · | R W | R | · | · | · | · | · |
+| project-thread | cloud-ccs | L R | · | L R | L R | · | · | L | L | L | L | L | · | L | L | L | L | · | R W | · | R W | R | · | · | · | · | · |
 | project-thread | cloud-sandbox | L R | · | L R | L R W | · | · | L | L | L | L | L | · | L | L | L | L | · | R W | · | R W | L R W | · | · | · | · | · |
 | routine | cloud-sandbox | L R | · | L R | L R W | · | · | L | L | L | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
-| subagent | cloud-ccs | R | · | · | R | · | · | · | · | · | L | · | · | · | · | · | · | · | R | · | R W | · | · | · | · | · | · |
+| subagent | cloud-ccs | L R | · | L R | L R W | · | · | L | · | · | L | · | · | · | · | · | · | · | R | · | R W | · | · | · | · | · | · |
 | subagent | cloud-sandbox | L R | · | L R W | L R W | · | · | L | L | · | L | · | L | · | · | · | · | · | R | · | R W | R | · | · | · | · | · |
 | subagent | cloud-unknown | · | · | · | R | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | subagent | desktop-app | · | · | · | · | · | · | · | · | · | L | · | L | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
