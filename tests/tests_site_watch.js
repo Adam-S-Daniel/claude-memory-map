@@ -297,3 +297,26 @@ fi
     }
   }
 });
+
+const netError = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
+
+test('client: a GET that gets no response is tried again (issue #176)', async () => {
+  let calls = 0;
+  const waits = [];
+  const gh = W.client({ token: 't', sleep: async ms => { waits.push(ms); },
+    fetchImpl: async () => { if (++calls < 3) throw netError(); return { ok: true, status: 200, json: async () => ({ n: 1 }) }; } });
+  assert.deepEqual(await gh('GET', '/repos/o/tool/pulls?state=open'), { n: 1 });
+  assert.equal(calls, 3);
+  assert.equal(waits.length, 2);
+});
+
+test('client: the retries end, a write is not retried, and the error names the call', async () => {
+  let calls = 0;
+  const gh = W.client({ token: 't', sleep: async () => {}, fetchImpl: async () => { calls++; throw netError(); } });
+  await assert.rejects(gh('GET', '/repos/o/tool/pulls?state=open'),
+    { message: 'GitHub API GET /repos/o/tool/pulls: no response (ECONNRESET)' });
+  assert.equal(calls, 3);
+  calls = 0;
+  await assert.rejects(gh('POST', '/repos/o/tool/issues', {}), /POST \/repos\/o\/tool\/issues: no response/);
+  assert.equal(calls, 1);
+});
