@@ -123,15 +123,29 @@ function issueBody(decision, ctx){
 
 // --- GitHub I/O ---
 
-// Minimal REST client over fetch; errors carry only the status, never a response body.
-function client({ token, fetchImpl = fetch, api = 'https://api.github.com' }){
+// Waits before each retry of a GET whose request never got an answer (issue #176).
+const RETRY_DELAYS_MS = [1000, 5000];
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// Minimal REST client over fetch; errors carry only the status or a network error
+// code, never a response body. Writes are not retried: one may already have landed.
+function client({ token, fetchImpl = fetch, api = 'https://api.github.com', sleep = pause }){
   return async function gh(method, path, payload){
-    const res = await fetchImpl(`${api}${path}`, {
-      method,
-      headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json',
-                 'x-github-api-version': '2022-11-28', 'user-agent': 'site-watch' },
-      body: payload ? JSON.stringify(payload) : undefined,
-    });
+    let res;
+    for (let attempt = 0; !res; attempt++){
+      try {
+        res = await fetchImpl(`${api}${path}`, {
+          method,
+          headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json',
+                     'x-github-api-version': '2022-11-28', 'user-agent': 'site-watch' },
+          body: payload ? JSON.stringify(payload) : undefined,
+        });
+      } catch (err){
+        if (method !== 'GET' || attempt >= RETRY_DELAYS_MS.length)
+          throw new Error(`GitHub API ${method} ${path.split('?')[0]}: no response (${err.cause?.code || err.name})`);
+        await sleep(RETRY_DELAYS_MS[attempt]);
+      }
+    }
     if (res.status === 404 && method === 'GET') return null;
     if (!res.ok) throw new Error(`GitHub API ${method} ${path.split('?')[0]}: HTTP ${res.status}`);
     return res.status === 204 ? null : res.json();
